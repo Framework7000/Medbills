@@ -519,6 +519,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   }
 }
 
+IconData _paymentIcon(PaymentMode mode) => switch (mode) {
+      PaymentMode.cash => PhosphorIconsRegular.money,
+      PaymentMode.upi => PhosphorIconsRegular.qrCode,
+      PaymentMode.split => PhosphorIconsRegular.arrowsSplit,
+      PaymentMode.card => PhosphorIconsRegular.creditCard,
+      PaymentMode.credit => PhosphorIconsRegular.notebook,
+    };
+
 /// Opens [sale] for correcting, on a cart of its own (a bill half-made at
 /// the counter is left alone). Returns the corrected bill once saved.
 Future<SaleInvoice?> openBillEditor(BuildContext context, WidgetRef ref, SaleInvoice sale) async {
@@ -659,8 +667,8 @@ class _CartList extends ConsumerWidget {
         icon: PhosphorIconsRegular.basket,
         title: 'New bill',
         message: DeviceFeatures.isPhone
-            ? 'Search a medicine above, or tap the scanner icon to scan its barcode.'
-            : 'Search a medicine above, or press F3 / "Scan" — USB scanner, camera or phone.',
+            ? 'Search or scan a medicine to start.'
+            : 'Search a medicine, or press F3 to scan.',
       );
     }
     final text = Theme.of(context).textTheme;
@@ -950,33 +958,39 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
     return ListView(
       padding: const EdgeInsets.all(Space.l),
       children: [
-        Text('Customer', style: text.titleMedium),
-        const SizedBox(height: Space.s),
+        const SectionHeader('Customer', icon: PhosphorIconsRegular.userCircle),
         if (credit)
           _CreditCustomerPicker(selected: cart.creditCustomer, onChanged: notifier.setCreditCustomer)
         else ...[
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Name (optional)'),
+            decoration: const InputDecoration(
+              labelText: 'Name (optional)',
+              prefixIcon: Icon(PhosphorIconsRegular.user, size: 18),
+            ),
             textCapitalization: TextCapitalization.words,
             onChanged: (v) => notifier.setCustomer(name: v),
           ),
           const SizedBox(height: Space.s),
           TextField(
             controller: _phone,
-            decoration: const InputDecoration(labelText: 'Mobile (for WhatsApp bill)'),
+            decoration: const InputDecoration(
+              labelText: 'Mobile (WhatsApp bill)',
+              prefixIcon: Icon(PhosphorIconsRegular.whatsappLogo, size: 18),
+            ),
             keyboardType: TextInputType.phone,
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(15)],
             onChanged: (v) => notifier.setCustomer(phone: v),
           ),
         ],
         const SizedBox(height: Space.l),
-        Text('Payment', style: text.titleMedium),
-        const SizedBox(height: Space.s),
+        const SectionHeader('Payment', icon: PhosphorIconsRegular.wallet),
         Wrap(spacing: Space.s, runSpacing: Space.s, children: [
           for (final mode in PaymentMode.values.where((m) => udhaarEnabled || m != PaymentMode.credit))
             ChoiceChip(
               key: ValueKey('pay-${mode.name}'),
+              showCheckmark: false,
+              avatar: Icon(_paymentIcon(mode), size: 16),
               label: Text(mode == PaymentMode.credit ? 'Udhaar' : mode.label),
               selected: cart.paymentMode == mode,
               onSelected: (_) => notifier.setPaymentMode(mode),

@@ -239,8 +239,11 @@ class _BarsPainter extends CustomPainter {
 
 /// One big figure with a label, for the top of a statement.
 class StatTile extends StatelessWidget {
-  const StatTile({super.key, required this.label, required this.paise, this.color, this.caption, this.signed = false, this.onTap});
+  const StatTile(
+      {super.key, required this.label, required this.paise, this.color, this.caption, this.signed = false, this.onTap, this.icon});
   final String label;
+  /// A small icon next to the label, in the figure's colour.
+  final IconData? icon;
   final int paise;
   final Color? color;
   final String? caption;
@@ -260,7 +263,16 @@ class StatTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(Space.m),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(label, style: text.labelMedium?.copyWith(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Row(children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: c),
+                const SizedBox(width: Space.xs),
+              ],
+              Expanded(
+                child: Text(label,
+                    style: text.labelMedium?.copyWith(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ]),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,

@@ -220,6 +220,7 @@ class _ReportBody extends ConsumerWidget {
     final cards = <Widget>[
       _Section(
         title: 'Sales by payment · $rangeLabel',
+        icon: PhosphorIconsRegular.chartPieSlice,
         children: [
           DonutChart(
             centerLabel: 'net sales',
@@ -234,6 +235,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Money in and out',
+        icon: PhosphorIconsRegular.arrowsDownUp,
         children: [
           DonutChart(
             centerLabel: t.netCashPaise >= 0 ? 'plus' : 'minus',
@@ -251,6 +253,7 @@ class _ReportBody extends ConsumerWidget {
       if (days.length > 1)
         _Section(
           title: 'Day by day',
+        icon: PhosphorIconsRegular.chartBar,
           children: [
             GroupedBarChart(
               labels: [for (final d in days) dayFormat.format(d)],
@@ -265,6 +268,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 1 — Sales.
       _Section(
         title: '1 · Sales',
+        icon: PhosphorIconsRegular.receipt,
         children: [
           AmountRow('Bills', '${t.bills}${t.cancelledBills > 0 ? ' (+${t.cancelledBills} cancelled)' : ''}'),
           AmountRow('Sales (after discount)', formatRupees(t.salesPaise)),
@@ -291,6 +295,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 2 — Purchase & Payment.
       _Section(
         title: '2 · Purchase & Payment',
+        icon: PhosphorIconsRegular.truck,
         children: [
           AmountRow('Purchases in cash', formatRupees(t.cashPurchasePaise)),
           AmountRow('Purchases on udhaar', formatRupees(t.creditPurchasePaise)),
@@ -338,6 +343,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 3 — Totals.
       _Section(
         title: '3 · Total',
+        icon: PhosphorIconsRegular.calculator,
         children: [
           AmountRow('Total sales (net)', formatRupees(t.netSalesPaise)),
           AmountRow('Money came in (cash + UPI + card)', formatRupees(t.cashInPaise)),
@@ -351,6 +357,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'GST summary (intra-state)',
+        icon: PhosphorIconsRegular.percent,
         children: [
           if (rates.isEmpty) const Text('No taxable sales.'),
           for (final r in rates) ...[
@@ -364,6 +371,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Stock alerts (now)',
+        icon: PhosphorIconsRegular.warning,
         children: [
           AmountRow('Low stock', '$low'),
           AmountRow('Out of stock', '$out'),
@@ -373,6 +381,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Top medicines',
+        icon: PhosphorIconsRegular.trophy,
         children: [
           if (top.isEmpty) const Text('No sales.'),
           for (final t in top.take(10))
@@ -381,6 +390,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Schedule H1 / X register',
+        icon: PhosphorIconsRegular.shieldCheck,
         children: [
           if (register.isEmpty) const Text('No restricted medicines sold in this period.'),
           for (final e in register)
@@ -411,15 +421,26 @@ class _ReportBody extends ConsumerWidget {
         padding: const EdgeInsets.all(Space.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           StatGrid(children: [
-            StatTile(label: 'Net sales', paise: t.netSalesPaise, caption: '${t.bills} bills'),
+            StatTile(label: 'Net sales', icon: PhosphorIconsRegular.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
             StatTile(
               label: 'Gross profit',
+              icon: PhosphorIconsRegular.trendUp,
               paise: t.grossProfitPaise,
               color: AppColors.accent,
               caption: '${t.marginPercent.toStringAsFixed(1)}% margin',
             ),
-            StatTile(label: 'Paid out', paise: t.paidOutPaise, color: AppColors.warning, caption: 'Cash buys + payments'),
-            StatTile(label: 'Plus / minus', paise: t.netCashPaise, signed: true, caption: 'Came in − paid out'),
+            StatTile(
+                label: 'Paid out',
+                icon: PhosphorIconsRegular.arrowUpRight,
+                paise: t.paidOutPaise,
+                color: AppColors.warning,
+                caption: 'Cash buys + payments'),
+            StatTile(
+                label: 'Plus / minus',
+                icon: PhosphorIconsRegular.scales,
+                paise: t.netCashPaise,
+                signed: true,
+                caption: 'Came in − paid out'),
           ]),
           const SizedBox(height: Space.l),
           Wrap(
@@ -463,8 +484,9 @@ class _RowLink extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
+  const _Section({required this.title, required this.children, this.icon = PhosphorIconsRegular.chartBar});
   final String title;
+  final IconData icon;
   final List<Widget> children;
 
   @override
@@ -473,8 +495,7 @@ class _Section extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Space.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: Space.s),
+          SectionHeader(title, icon: icon),
           ...children,
         ]),
       ),

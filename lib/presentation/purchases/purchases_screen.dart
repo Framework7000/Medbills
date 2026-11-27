@@ -44,7 +44,10 @@ class PurchasesScreen extends ConsumerWidget {
                   child: DefaultTabController(
                     length: 2,
                     child: Column(children: [
-                      const TabBar(tabs: [Tab(text: 'Received stock'), Tab(text: 'Scanned bills')]),
+                      const TabBar(tabs: [
+                        _IconTab(PhosphorIconsRegular.package, 'Received stock'),
+                        _IconTab(PhosphorIconsRegular.scan, 'Scanned bills'),
+                      ]),
                       Expanded(child: TabBarView(children: [history, const BillScanList()])),
                     ]),
                   ),
@@ -53,7 +56,11 @@ class PurchasesScreen extends ConsumerWidget {
             : DefaultTabController(
                 length: 3,
                 child: Column(children: [
-                  const TabBar(tabs: [Tab(text: 'Receive'), Tab(text: 'Bills'), Tab(text: 'History')]),
+                  const TabBar(tabs: [
+                    _IconTab(PhosphorIconsRegular.plusSquare, 'Receive'),
+                    _IconTab(PhosphorIconsRegular.scan, 'Bills'),
+                    _IconTab(PhosphorIconsRegular.clockCounterClockwise, 'History'),
+                  ]),
                   Expanded(
                     child: TabBarView(children: [
                       SingleChildScrollView(padding: const EdgeInsets.all(Space.l), child: form),
@@ -242,14 +249,13 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         const SizedBox(height: Space.xs),
         Text(
           DeviceFeatures.textReading
-              ? 'Reads supplier, bill no., GSTIN and every line; you check it before stock is added.'
+              ? 'Reads the whole bill. You check it before stock is added.'
               : 'Bills photographed on the phone appear under "Scanned bills" on every device.',
           style: text.bodySmall?.copyWith(color: AppColors.muted),
         ),
         const SizedBox(height: Space.l),
-        Text('Or enter one line by hand', style: text.titleMedium),
-        const SizedBox(height: Space.s),
-        const SizedBox(height: Space.s),
+        const SectionHeader('Or enter by hand', icon: PhosphorIconsRegular.pencilSimpleLine),
+        const SizedBox(height: Space.xs),
         DistributorField(controller: _supplier),
         const SizedBox(height: Space.m),
         pair(
@@ -265,12 +271,13 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         const SizedBox(height: Space.m),
         PaymentToggle(value: _payment, onChanged: (p) => setState(() => _payment = p)),
         const SizedBox(height: Space.l),
-        Row(children: [
-          Expanded(child: Text('Medicine', style: text.titleMedium)),
-          if (DeviceFeatures.textReading)
-            TextButton.icon(onPressed: _readPack, icon: const Icon(PhosphorIconsRegular.camera), label: const Text('Read pack')),
-        ]),
-        const SizedBox(height: Space.s),
+        SectionHeader(
+          'Medicine',
+          icon: PhosphorIconsRegular.pill,
+          trailing: DeviceFeatures.textReading
+              ? TextButton.icon(onPressed: _readPack, icon: const Icon(PhosphorIconsRegular.camera), label: const Text('Read pack'))
+              : null,
+        ),
         _RecentMedicines(onPick: (m) => setState(() {
               _medicine = m;
               _rate.clear();
@@ -283,7 +290,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
             leading: const Icon(PhosphorIconsRegular.pill),
             title: Text(medicine?.name ?? 'Choose medicine', overflow: TextOverflow.ellipsis),
             subtitle: medicine == null
-                ? const Text('From your stock, the master catalogue, or a new one')
+                ? const Text('From stock, the catalogue, or new')
                 : Text('${medicine.packSizeLabel} · ${medicine.unitsPerPack} unit${medicine.unitsPerPack == 1 ? '' : 's'}/pack · '
                     '${medicine.scheduleType.label} · GST ${medicine.gstRate.toStringAsFixed(0)}%'),
             trailing: const Icon(PhosphorIconsRegular.caretRight),
@@ -298,7 +305,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
             ),
           ),
         const SizedBox(height: Space.l),
-        Text('Batch', style: text.titleMedium),
+        const SectionHeader('Batch', icon: PhosphorIconsRegular.barcode, bottom: 0),
         const SizedBox(height: Space.s),
         TextFormField(
           controller: _batch,
@@ -464,4 +471,20 @@ class _PurchaseHistory extends StatelessWidget {
       },
     );
   }
+}
+
+/// A tab with a small icon before its label.
+class _IconTab extends StatelessWidget {
+  const _IconTab(this.icon, this.label);
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Tab(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: Space.xs),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ]),
+      );
 }

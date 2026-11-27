@@ -55,8 +55,7 @@ class SettingsScreen extends ConsumerWidget {
                 ]),
               ),
               const SizedBox(height: Space.l),
-              Text('Store', style: text.titleMedium),
-              const SizedBox(height: Space.s),
+              const SectionHeader('Store', icon: PhosphorIconsRegular.storefront),
               Card(
                 child: AsyncBody<StoreProfile>(
                   value: store,
@@ -86,15 +85,13 @@ class SettingsScreen extends ConsumerWidget {
               ),
               if (user.role.canEditStore) ...[
                 const SizedBox(height: Space.l),
-                Text('Bill look: logo, signature, seal', style: text.titleMedium),
-                const SizedBox(height: Space.s),
+                const SectionHeader('Bill look: logo, signature, seal', icon: PhosphorIconsRegular.paintBrush),
                 Card(
                   child: AsyncBody<StoreProfile>(value: store, builder: (p) => _BrandingImages(profile: p)),
                 ),
               ],
               const SizedBox(height: Space.l),
-              Text('Billing', style: text.titleMedium),
-              const SizedBox(height: Space.s),
+              const SectionHeader('Billing', icon: PhosphorIconsRegular.cashRegister),
               Card(
                 child: AsyncBody<StoreProfile>(
                   value: store,
@@ -102,7 +99,7 @@ class SettingsScreen extends ConsumerWidget {
                     secondary: const Icon(PhosphorIconsRegular.wallet),
                     title: const Text('Udhaar accounts'),
                     subtitle: Text(user.role.canEditStore
-                        ? 'Let staff sell on credit and track customer accounts.'
+                        ? 'Sell on credit and track what customers owe.'
                         : 'Only the owner can turn this on.'),
                     value: p.udhaarEnabled,
                     onChanged: !user.role.canEditStore
@@ -119,8 +116,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
               if (user.role.canEditStore) const _MasterCorrectionsTile(),
               const SizedBox(height: Space.l),
-              Text('Account', style: text.titleMedium),
-              const SizedBox(height: Space.s),
+              const SectionHeader('Account', icon: PhosphorIconsRegular.userGear),
               Card(
                 child: Column(children: [
                   if (auth is DemoAuthService) ...[
@@ -268,8 +264,7 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
           slot('seal', 'Seal (mohar)', p.sealImage),
         ]),
         const SizedBox(height: Space.s),
-        Text('Sign on white paper and take a clear photo. Printed at the bottom of every A4 bill, '
-            'above "Authorized Signatory". Bank details and terms: edit store details above.',
+        Text('Printed on every A4 bill. Use a clear photo on white paper.',
             style: text.bodySmall?.copyWith(color: AppColors.muted)),
       ]),
     );

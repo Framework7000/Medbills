@@ -116,6 +116,36 @@ class EmptyState extends StatelessWidget {
 }
 
 /// Small rounded label, e.g. "Rx", "Low", "Expired".
+/// A section's title with a small icon in the brand colour, the same on
+/// every screen ("Customer", "Payment", "Batch"…), with an optional action
+/// at the end.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, required this.icon, this.trailing, this.bottom = Space.s});
+
+  final String title;
+  final IconData icon;
+  final Widget? trailing;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: Row(children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(color: AppColors.primaryContainer, borderRadius: BorderRadius.circular(7)),
+          child: Icon(icon, size: 16, color: AppColors.primary),
+        ),
+        const SizedBox(width: Space.s),
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+        ?trailing,
+      ]),
+    );
+  }
+}
+
 class Pill extends StatelessWidget {
   const Pill(this.label, {super.key, required this.foreground, required this.background, this.tooltip});
 

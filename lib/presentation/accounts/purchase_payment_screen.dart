@@ -70,23 +70,27 @@ class PurchasePaymentScreen extends ConsumerWidget {
             StatGrid(children: [
               StatTile(
                 label: 'Udhaar owed',
+                icon: PhosphorIconsRegular.notebook,
                 paise: ledger.totalOutstandingPaise,
                 color: AppColors.danger,
                 caption: '${ledger.accounts.values.where((a) => a.outstandingPaise > 0).length} distributors',
               ),
               StatTile(
                 label: 'Purchase today',
+                icon: PhosphorIconsRegular.truck,
                 paise: day.purchasePaise,
                 caption: 'Cash ${formatRupees(day.cashPurchasePaise)} · Udhaar ${formatRupees(day.creditPurchasePaise)}',
               ),
               StatTile(
                 label: 'Paid today',
+                icon: PhosphorIconsRegular.handCoins,
                 paise: day.paidOutPaise,
                 color: AppColors.warning,
                 caption: 'Cash buys ${formatRupees(day.cashPurchasePaise)} + payments ${formatRupees(day.paymentsPaise)}',
               ),
               StatTile(
                 label: 'This month',
+                icon: PhosphorIconsRegular.calendarBlank,
                 paise: month.purchasePaise,
                 caption: 'Bought · paid ${formatRupees(month.paidOutPaise)}',
               ),
@@ -281,7 +285,7 @@ class _BillListState extends State<_BillList> {
             ? const EmptyState(
                 icon: PhosphorIconsRegular.receipt,
                 title: 'No bills',
-                message: 'Stock received with a distributor\'s name appears here. Old bills: + → Old bill.',
+                message: 'Distributor bills appear here. Add an old bill with + Add.',
               )
             : ListView.separated(
                 itemCount: shown.length,
