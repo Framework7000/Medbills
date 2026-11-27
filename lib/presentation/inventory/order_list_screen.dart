@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../domain/models/purchase_record.dart';
+import '../../domain/models/sale_invoice.dart';
+import '../../domain/services/order_list.dart';
+import '../../domain/services/pack_units.dart';
+import '../../state/providers.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+/// The shortbook: what is out or running low, how much to order, grouped by
+/// distributor, sent on WhatsApp in one tap.
+class OrderListScreen extends ConsumerStatefulWidget {
+  const OrderListScreen({super.key});
+
+  @override
+  ConsumerState<OrderListScreen> createState() => _OrderListScreenState();
+}
+
+class _OrderListScreenState extends ConsumerState<OrderListScreen> {
+  /// Packs changed by hand (medicine id → packs; 0 = left out).
+  final _packs = <String, int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final stock = ref.watch(stockIndexProvider);
+    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
+    final purchases = ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[];
+    final shop = ref.watch(storeProvider).valueOrNull?.name ?? 'our shop';
+    final text = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Order list')),
+      body: AsyncBody(
+        value: stock,
+        builder: (index) {
+          final lines = OrderList.build(stock: index.values, sales: sales, purchases: purchases, now: DateTime.now());
+          if (lines.isEmpty) {
+            return const EmptyState(
+              icon: PhosphorIconsRegular.checkCircle,
+              title: 'Nothing to order',
+              message: 'No medicine is out of stock or below its minimum.',
+            );
+          }
+          final groups = OrderList.byDistributor([
+            for (final l in lines) l.withPacks(_packs[l.medicine.id] ?? l.packs),
+          ]);
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: ListView(
+                padding: const EdgeInsets.all(Space.l),
+                children: [
+                  Text(
+                    '${lines.length} medicines out or low · quantities from the last ${OrderList.salesDays} days of sales',
+                    style: text.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: Space.m),
+                  for (final entry in groups.entries) ...[
+                    _DistributorOrder(
+                      distributor: entry.key,
+                      lines: entry.value,
+                      shop: shop,
+                      onPacks: (id, packs) => setState(() => _packs[id] = packs),
+                    ),
+                    const SizedBox(height: Space.l),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DistributorOrder extends StatelessWidget {
+  const _DistributorOrder({required this.distributor, required this.lines, required this.shop, required this.onPacks});
+  final String distributor;
+  final List<OrderLine> lines;
+  final String shop;
+  final void Function(String medicineId, int packs) onPacks;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final chosen = lines.where((l) => l.packs > 0).toList();
+    final message = OrderList.message(shopName: shop, distributor: distributor, lines: chosen);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.s, Space.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(
+              distributor.isEmpty ? 'Distributor not known' : distributor,
+              icon: PhosphorIconsRegular.truck,
+              trailing: Wrap(
+                spacing: Space.xs,
+                children: [
+                  IconButton(
+                    tooltip: 'Copy order',
+                    icon: const Icon(PhosphorIconsRegular.copy),
+                    onPressed: chosen.isEmpty
+                        ? null
+                        : () async {
+                            await Clipboard.setData(ClipboardData(text: message));
+                            if (context.mounted) showMessage(context, 'Order copied.');
+                          },
+                  ),
+                  FilledButton.tonalIcon(
+                    key: ValueKey('send-order-$distributor'),
+                    onPressed: chosen.isEmpty
+                        ? null
+                        : () => launchUrl(
+                            Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}'),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                    icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+                    label: const Text('Send'),
+                  ),
+                ],
+              ),
+            ),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.medicine.name,
+                            style: text.bodyLarge?.copyWith(color: l.packs == 0 ? AppColors.muted : null),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '${l.haveUnits == 0 ? 'Out of stock' : 'Left ${PackUnits.describe(l.haveUnits, l.unitsPerPack)}'}'
+                            ' · sold ${l.soldUnits == 0 ? '0' : PackUnits.describe(l.soldUnits, l.unitsPerPack)}'
+                            '${l.medicine.packSizeLabel.isEmpty ? '' : ' · ${l.medicine.packSizeLabel}'}',
+                            style: text.bodySmall?.copyWith(
+                              color: l.haveUnits == 0 ? AppColors.danger : AppColors.muted,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'One pack less',
+                      icon: const Icon(PhosphorIconsRegular.minusCircle),
+                      onPressed: l.packs == 0 ? null : () => onPacks(l.medicine.id, l.packs - 1),
+                    ),
+                    SizedBox(
+                      width: 32,
+                      child: Text('${l.packs}', textAlign: TextAlign.center, style: text.titleMedium),
+                    ),
+                    IconButton(
+                      tooltip: 'One pack more',
+                      icon: const Icon(PhosphorIconsRegular.plusCircle),
+                      onPressed: () => onPacks(l.medicine.id, l.packs + 1),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

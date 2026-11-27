@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'batch_edit_dialog.dart';
 import 'medicine_edit_dialog.dart';
+import 'order_list_screen.dart';
 import 'stock_adjust_dialog.dart';
 
 enum _Filter {
@@ -58,7 +59,20 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget build(BuildContext context) {
     final index = ref.watch(stockIndexProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Stock')),
+      appBar: AppBar(
+        title: const Text('Stock'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: Space.s),
+            child: TextButton.icon(
+              key: const ValueKey('order-list'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OrderListScreen())),
+              icon: const Icon(PhosphorIconsRegular.clipboardText),
+              label: const Text('Order list'),
+            ),
+          ),
+        ],
+      ),
       body: AsyncBody<Map<String, StockSummary>>(
         value: index,
         builder: (index) {

@@ -228,6 +228,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the order list shows what is out or low, grouped by distributor, ready to send ($w wide)', (tester) async {
+      await start(tester);
+      await _open(tester, 'Stock');
+      await tester.tap(find.byKey(const ValueKey('order-list')));
+      await tester.pumpAndSettle();
+      expect(find.text('Order list'), findsWidgets);
+      expect(find.textContaining('medicines out or low'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Send'), findsWidgets);
+      // One pack more on the first line.
+      final before = find.byTooltip('One pack more').first;
+      await tester.tap(before);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('change a batch\'s stock count right on the stock screen ($w wide)', (tester) async {
       final container = await start(tester);
       final repo = container.read(repositoryProvider)!;
