@@ -11,8 +11,15 @@ Uint8List? _compress((Uint8List, int) args) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) return null;
   final oriented = img.bakeOrientation(decoded);
-  for (final (width, quality) in const [(1800, 72), (1500, 65), (1200, 60), (1000, 55), (800, 50)]) {
-    final resized = oriented.width > width ? img.copyResize(oriented, width: width) : oriented;
+  for (final (width, quality) in const [(2200, 80), (1900, 74), (1600, 68), (1300, 62), (1000, 55), (800, 50)]) {
+    // The longer side is capped (a tall bill photo is not made 1800 wide),
+    // and pixels are averaged so the print stays sharp.
+    final longest = oriented.width > oriented.height ? oriented.width : oriented.height;
+    final resized = longest <= width
+        ? oriented
+        : oriented.width >= oriented.height
+            ? img.copyResize(oriented, width: width, interpolation: img.Interpolation.average)
+            : img.copyResize(oriented, height: width, interpolation: img.Interpolation.average);
     final jpeg = img.encodeJpg(resized, quality: quality);
     if (jpeg.length <= maxBytes) return Uint8List.fromList(jpeg);
   }

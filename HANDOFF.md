@@ -3,6 +3,22 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 27 Nov 2026: second recording — photo still upside down, junk line, ₹71 lakh total
+
+- Which way up is now a vote (`SupplierBillParser.isUpsideDown`): ML Kit's
+  line angles, which way the table reads better, and `layoutScore` (header
+  marks — GSTIN, D.L. No., phone, bill no. — above footer marks — Net Amount,
+  terms, signature). The same decision turns the kept photo
+  (`prepareBillPhoto`) and the reading (`parse`), so they can't disagree.
+- Address/licence/phone/GSTIN rows are never item rows; whole numbers over 5
+  digits (phones, codes) are never prices; a bill total over ₹25 lakh, or 20×
+  the lines, is dropped as a misread (a ₹71,97,602 "total" was shown).
+- Photos are shrunk with pixel averaging (was nearest-pixel: jagged print)
+  and kept up to 2200 px; the review shows them with smoothing and a "Turn
+  the photo" button.
+- Purchases → Scanned bills has a search box (supplier, bill no., GSTIN,
+  medicine, batch).
+
 ## 14 Nov 2026: bill photographed upside down (found on a real bill)
 
 A screen recording of a real Ankur Distributors bill showed: supplier read

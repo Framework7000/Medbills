@@ -143,6 +143,99 @@ void main() {
     });
   });
 
+  /// A one-item bill like the one in the second screen recording (Shree
+  /// Vallabh Sudha Sadan address block, licence and phone at the top, one
+  /// item, totals and signature at the foot) — with one line, which way up
+  /// it reads best can't decide it; where the header sits does.
+  OcrPage oneItemBill({bool upsideDown = false}) {
+    OcrLine l(String text, double left, double width, double y) =>
+        OcrLine(text, left: left, right: left + width, top: y, bottom: y + 22);
+    final page = OcrPage([
+      l('SHREE GANESH DISTRIBUTORS', 60, 520, 40),
+      l('13,14 SHREE VALLABH SUDHA SADAN, NAPIER TOWN 23-MADHYA PRADESH', 60, 900, 80),
+      l('Phone : 9826543210', 60, 400, 110),
+      l('D.L. No. 20B/6818/47/2025, 21B/6817/47/2025', 60, 700, 140),
+      l('GSTIN : 23BLSPP7605F1ZW', 60, 500, 170),
+      l('Invoice No: SG-2231', 1100, 300, 110),
+      l('Date: 26/11/2026', 1100, 300, 140),
+      l('Product Name', 60, 300, 230), l('Pack', 380, 80, 230), l('Batch', 500, 120, 230), l('Exp', 650, 80, 230),
+      l('Qty', 760, 60, 230), l('Rate', 900, 80, 230), l('MRP', 1020, 80, 230), l('Amount', 1140, 120, 230),
+      l('ECHOBID-D 10S', 60, 300, 280), l('10S', 380, 80, 280), l('52601085C', 500, 120, 280), l('12/27', 650, 80, 280),
+      l('5+1', 760, 60, 280), l('60.71', 900, 80, 280), l('79.68', 1020, 80, 280), l('303.55', 1140, 120, 280),
+      l('Net Amount', 900, 200, 600), l('303.55', 1140, 120, 600),
+      l('Goods once sold will not be taken back. Subject to Jabalpur jurisdiction', 60, 900, 640),
+      l('Authorised Signatory', 1000, 260, 700),
+    ]);
+    return upsideDown ? page.turned180() : page;
+  }
+
+  group('a one-item bill photographed upside down (second recording)', () {
+    test('is told upside down from where its header and foot are, and read right', () {
+      expect(SupplierBillParser.isUpsideDown(oneItemBill()), isFalse);
+      expect(SupplierBillParser.isUpsideDown(oneItemBill(upsideDown: true)), isTrue);
+      for (final upsideDown in [false, true]) {
+        final d = SupplierBillParser.parse(oneItemBill(upsideDown: upsideDown), const [], ownName: 'Yash Medical');
+        expect(d.supplierName, 'Shree Ganesh Distributors', reason: 'upside down: $upsideDown');
+        expect(d.invoiceNumber, 'SG-2231');
+        expect(d.invoiceDate, DateTime(2026, 11, 26));
+        expect(d.billTotalPaise, 30355);
+        expect(d.lines, hasLength(1), reason: 'the address and licence line is not a medicine');
+        final line = d.lines.single;
+        expect((line.batchNumber, line.packs, line.freePacks), ('52601085C', 5, 1));
+        expect((line.ratePaise, line.mrpPaise), (6071, 7968));
+        expect((line.expiryMonth, line.expiryYear), (12, 2027));
+      }
+    });
+
+    test('even when no item can be read, the header above the foot tells which way up', () {
+      final onlyHeadAndFoot = OcrPage([
+        for (final l in oneItemBill().lines)
+          if (!RegExp(r'^(ECHOBID|10S|52601085C|12/27|5\+1|60\.71|79\.68)').hasMatch(l.text)) l,
+      ]);
+      expect(SupplierBillParser.layoutScore(onlyHeadAndFoot), greaterThan(0.3));
+      expect(SupplierBillParser.layoutScore(onlyHeadAndFoot.turned180()), lessThan(-0.3));
+      expect(SupplierBillParser.isUpsideDown(onlyHeadAndFoot), isFalse);
+      expect(SupplierBillParser.isUpsideDown(onlyHeadAndFoot.turned180()), isTrue);
+    });
+
+    test('the address, licence or phone line is never a medicine', () {
+      final d = SupplierBillParser.parse(
+          OcrPage.fromText('''
+APIER TOWN 23-MADHYA PRADESH  D.L. No. 20B/6818/47/2025  07/2026  5  60.00  80.00
+Phone: 9826543210  208/6818IA  07/2026  2  10.00  14.00
+PIN CODE 482001  AB1234  07/2026  3  10.00  14.00
+1  XYZOCIN 250 TAB  XZ7781  08/27  6  80.00  58.00'''),
+          const []);
+      expect(d.lines.map((l) => l.batchNumber), ['XZ7781']);
+    });
+
+    test('a "total" far beyond what the lines add up to is dropped, not shown as ₹71 lakh', () {
+      final d = SupplierBillParser.parse(
+          OcrPage.fromText('''
+VANDANA MEDICAL
+1  XYZOCIN 250 TAB  XZ7781  08/27  6  80.00  58.00
+2  ABCMOL 650 TAB  AB1234  09/27  2  40.00  30.00
+TOTAL  A/C 71976020.07  7197602.07'''),
+          const []);
+      expect(d.billTotalPaise, isNull);
+      final ok = SupplierBillParser.parse(
+          OcrPage.fromText('''
+VANDANA MEDICAL
+1  XYZOCIN 250 TAB  XZ7781  08/27  6  80.00  58.00
+GRAND TOTAL  365.40'''),
+          const []);
+      expect(ok.billTotalPaise, 36540);
+    });
+
+    test('a phone number or long code on an item row is never its price', () {
+      final line = SupplierBillParser.parse(
+              OcrPage.fromText('1  XYZOCIN 250 TAB  XZ7781  08/27  6  9826543210  80.00  58.00  348.00'), const [])
+          .lines
+          .single;
+      expect((line.packs, line.mrpPaise, line.ratePaise), (6, 8000, 5800));
+    });
+  });
+
   group('rows of a turned photo', () {
     for (final degrees in [0.0, 3.0, -5.0, 8.0]) {
       test('$degrees° keeps each medicine with its own figures', () {

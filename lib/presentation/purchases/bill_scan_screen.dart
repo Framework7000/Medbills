@@ -291,24 +291,77 @@ class _SupplierBillDropZoneState extends ConsumerState<SupplierBillDropZone> {
   }
 }
 
-/// Recently photographed bills, newest first.
-class BillScanList extends ConsumerWidget {
+/// Recently photographed bills, newest first, with a search box (supplier,
+/// bill number, GSTIN or a medicine on the bill).
+class BillScanList extends ConsumerStatefulWidget {
   const BillScanList({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BillScanList> createState() => _BillScanListState();
+}
+
+class _BillScanListState extends ConsumerState<BillScanList> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  static bool _matches(BillScan s, String q) {
+    if (q.isEmpty) return true;
+    final d = s.draft;
+    return d.supplierName.toLowerCase().contains(q) ||
+        d.invoiceNumber.toLowerCase().contains(q) ||
+        d.supplierGstin.toLowerCase().contains(q) ||
+        d.lines.any((l) => l.medicineName.toLowerCase().contains(q) || l.batchNumber.toLowerCase().contains(q));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return AsyncBody<List<BillScan>>(
       value: ref.watch(billScansProvider),
-      builder: (scans) {
-        if (scans.isEmpty) {
+      builder: (all) {
+        if (all.isEmpty) {
           return const EmptyState(
             icon: PhosphorIconsRegular.receipt,
             title: 'No scanned bills yet',
             message: 'Use "Scan supplier bill" — the photo is kept with what was read from it.',
           );
         }
-        return ListView.separated(
+        final q = _search.text.trim().toLowerCase();
+        final scans = all.where((s) => _matches(s, q)).toList();
+        final field = Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
+          child: TextField(
+            key: const ValueKey('bill-scan-search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+              hintText: 'Search supplier, bill no., medicine…',
+              isDense: true,
+              suffixIcon: q.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(PhosphorIconsRegular.x),
+                      onPressed: () => setState(_search.clear),
+                    ),
+            ),
+          ),
+        );
+        if (scans.isEmpty) {
+          return Column(children: [
+            field,
+            Expanded(child: EmptyState(icon: PhosphorIconsRegular.magnifyingGlass, title: 'No bill matches "$q"', message: 'Try the supplier\'s name or the bill number.')),
+          ]);
+        }
+        return Column(children: [
+          field,
+          Expanded(child: ListView.separated(
           itemCount: scans.length,
           separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
           itemBuilder: (context, i) {
@@ -340,7 +393,8 @@ class BillScanList extends ConsumerWidget {
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: s.id))),
             );
           },
-        );
+          )),
+        ]);
       },
     );
   }
@@ -360,6 +414,9 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
   bool _dirty = false;
   bool _busy = false;
   final _lineErrors = <int, String>{};
+  /// Quarter turns the bill photo is shown turned by (if it came out sideways
+  /// or upside down, one tap puts it right for reading).
+  int _photoTurns = 0;
 
   void _change(BillDraft draft) => setState(() {
         _draft = draft;
@@ -587,15 +644,37 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
         error: (e, _) => Text(friendlyError(e)),
         data: (bytes) => bytes == null
             ? const Text('Photo not found.')
-            : GestureDetector(
-                onTap: () => _showPhoto(context, bytes),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: large
-                      ? InteractiveViewer(maxScale: 5, child: Image.memory(bytes, fit: BoxFit.contain))
-                      : Image.memory(bytes, height: 180, width: double.infinity, fit: BoxFit.cover),
+            : Stack(children: [
+                GestureDetector(
+                  onTap: () => _showPhoto(context, bytes),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: large
+                        ? InteractiveViewer(
+                            maxScale: 5,
+                            child: RotatedBox(
+                              quarterTurns: _photoTurns,
+                              child: Image.memory(bytes, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                            ),
+                          )
+                        : RotatedBox(
+                            quarterTurns: _photoTurns,
+                            child: Image.memory(bytes,
+                                height: 180, width: double.infinity, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
+                          ),
+                  ),
                 ),
-              ),
+                Positioned(
+                  right: Space.s,
+                  top: Space.s,
+                  child: IconButton.filledTonal(
+                    key: const ValueKey('turn-photo'),
+                    tooltip: 'Turn the photo',
+                    icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+                    onPressed: () => setState(() => _photoTurns = (_photoTurns + 1) % 4),
+                  ),
+                ),
+              ]),
       );
     }
 
@@ -737,10 +816,33 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
   void _showPhoto(BuildContext context, Uint8List bytes) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
-        body: InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(bytes))),
+      builder: (_) => StatefulBuilder(
+        builder: (context, setLocal) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            actions: [
+              IconButton(
+                tooltip: 'Turn the photo',
+                icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+                onPressed: () {
+                  setLocal(() {});
+                  setState(() => _photoTurns = (_photoTurns + 1) % 4);
+                },
+              ),
+            ],
+          ),
+          body: InteractiveViewer(
+            maxScale: 6,
+            child: Center(
+              child: RotatedBox(
+                quarterTurns: _photoTurns,
+                child: Image.memory(bytes, filterQuality: FilterQuality.high),
+              ),
+            ),
+          ),
+        ),
       ),
     ));
   }

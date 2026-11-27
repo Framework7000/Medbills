@@ -20,7 +20,11 @@ Uint8List? _upright((Uint8List, int) args) {
   if (turn != 0) image = img.copyRotate(image, angle: turn);
   final longest = image.width > image.height ? image.width : image.height;
   if (longest > 2400) {
-    image = image.width >= image.height ? img.copyResize(image, width: 2400) : img.copyResize(image, height: 2400);
+    // Averaging (not the default nearest pixel) keeps small print crisp when
+    // a 12 MP photo is shrunk — for reading and for the picture kept.
+    image = image.width >= image.height
+        ? img.copyResize(image, width: 2400, interpolation: img.Interpolation.average)
+        : img.copyResize(image, height: 2400, interpolation: img.Interpolation.average);
   }
   return Uint8List.fromList(img.encodeJpg(image, quality: 90));
 }
@@ -84,15 +88,10 @@ Future<({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned})> prepareBillPhoto(Ui
   // the bill is the right way up too. Kept only if it reads at least as well.
   final first = page;
   if (first != null && !first.isEmpty) {
-    final upsideDown = first.looksUpsideDown ||
-        SupplierBillParser.readingScore(first, upsideDown: true) > SupplierBillParser.readingScore(first) + 4;
-    if (upsideDown) {
+    if (SupplierBillParser.isUpsideDown(first)) {
       final flipped = await compute(_upright, (bytes, (turnedBy + 180) % 360));
       final p = flipped == null ? null : await _read(flipped, 'flip');
-      if (flipped != null &&
-          p != null &&
-          p.readableChars >= first.readableChars * 0.6 &&
-          SupplierBillParser.readingScore(p) >= SupplierBillParser.readingScore(first)) {
+      if (flipped != null && p != null && p.readableChars >= first.readableChars * 0.6 && !SupplierBillParser.isUpsideDown(p)) {
         page = p;
         best = flipped;
       }

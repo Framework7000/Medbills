@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuskha_pms/domain/models/bill_scan.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
@@ -190,6 +191,40 @@ void main() {
       expect(find.byKey(const ValueKey('edited-note')), findsOneWidget, reason: 'the corrected bill is shown');
       expect(find.textContaining('Cash ₹10.00 + UPI'), findsWidgets);
       expect(container.read(cartProvider).isEmpty, isTrue, reason: 'the counter cart was never touched');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('scanned supplier bills can be searched by supplier, bill number or medicine ($w wide)', (tester) async {
+      final container = await start(tester);
+      final repo = container.read(repositoryProvider)!;
+      await tester.runAsync(() async {
+        await repo.createBillScan(
+            draft: const BillDraft(supplierName: 'Vandana Medical', invoiceNumber: 'GC33408', lines: [
+              BillDraftLine(rawText: '', medicineName: 'Entromax Respules', batchNumber: 'AE1'),
+            ]),
+            ocrText: '');
+        await repo.createBillScan(draft: const BillDraft(supplierName: 'R. P Associates', invoiceNumber: 'CM014726'), ocrText: '');
+      });
+      await _settle(tester);
+      await _open(tester, 'Purchases');
+      await tester.tap(find.text(size.width > 900 ? 'Scanned bills' : 'Bills').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Vandana Medical'), findsOneWidget);
+      expect(find.text('R. P Associates'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('bill-scan-search')), 'cm0147');
+      await tester.pumpAndSettle();
+      expect(find.text('R. P Associates'), findsOneWidget);
+      expect(find.text('Vandana Medical'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('bill-scan-search')), 'entromax');
+      await tester.pumpAndSettle();
+      expect(find.text('Vandana Medical'), findsOneWidget);
+      expect(find.text('R. P Associates'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('bill-scan-search')), 'nothing like this');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No bill matches'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

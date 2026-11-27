@@ -44,13 +44,65 @@ class SupplierBillParser {
       final b = _parse(page.turned(clockwise: false), medicines, ownGstin, ownName);
       return _score(a) >= _score(b) ? a : b;
     }
-    final upright = _parse(page, medicines, ownGstin, ownName);
     // Photographed upside down: the columns come out in reverse order (the
-    // amount first, the batch last) and the header is at the bottom. The
-    // other way round is kept only when it clearly reads better.
-    final upsideDown = _parse(page.turned180(), medicines, ownGstin, ownName);
-    final bonus = page.looksUpsideDown ? 5 : 0;
-    return _score(upsideDown) + bonus > _score(upright) + (page.looksUpsideDown ? 0 : 4) ? upsideDown : upright;
+    // amount first, the batch last) and the header is at the bottom.
+    return _parse(isUpsideDown(page) ? page.turned180() : page, medicines, ownGstin, ownName);
+  }
+
+  /// Whether [page] was photographed upside down. Three things are weighed:
+  /// the angle the text reader gives each line, which way round the table
+  /// reads better, and whether the bill's header (GSTIN, licence, bill
+  /// number) is above or below its foot (totals, terms, signature). A tie
+  /// leaves the page as it is.
+  static bool isUpsideDown(OcrPage page) {
+    if (page.lines.length < 3) return false;
+    var votes = 0;
+    if (page.looksUpsideDown) votes += 3;
+    final asIs = readingScore(page), turned = readingScore(page, upsideDown: true);
+    if (turned > asIs + 4) {
+      votes += 2;
+    } else if (turned > asIs) {
+      votes += 1;
+    } else if (asIs > turned + 4) {
+      votes -= 2;
+    } else if (asIs > turned) {
+      votes -= 1;
+    }
+    final layout = layoutScore(page);
+    if (layout <= -0.15) {
+      votes += 2;
+    } else if (layout >= 0.15) {
+      votes -= 2;
+    }
+    return votes > 0;
+  }
+
+  static final _headerMark = RegExp(
+      r'\bGSTIN\b|\bGST\s*NO|\bD\.?\s*L\.?\s*NO|DRUG\s*LIC|\bPH(?:ONE)?\.?\s*(?:NO\.?)?\s*[:.]|\bMOB(?:ILE)?\b|'
+      r'TAX\s*INVOICE|\b(?:INVOICE|BILL|INV\.?)\s*(?:NO|DATE)|\bDATED?\s*[:.]|\bM/S\b');
+  static final _footerMark = RegExp(
+      r'NET\s*AM(?:OUN)?T|GRAND\s*TOTAL|NET\s*PAYABLE|AMOUNT\s*IN\s*WORDS|RUPEES|SIGNATURE|SIGNATORY|AUTHORI[SZ]ED|'
+      r'E\.?\s*&\s*O\.?\s*E|TERMS|\bBANK\b|\bIFSC\b|GOODS\s*ONCE|SUBJECT\s*TO|JURISDICTION|ROUND\s*OFF|RECEIVER');
+
+  /// How far below the header lines the footer lines sit, as a share of the
+  /// page height: positive for a page the right way up, negative for one
+  /// upside down, 0 when the page doesn't show both.
+  static double layoutScore(OcrPage page) {
+    if (page.lines.isEmpty) return 0;
+    final top = page.lines.map((l) => l.top).reduce((a, b) => a < b ? a : b);
+    final bottom = page.lines.map((l) => l.bottom).reduce((a, b) => a > b ? a : b);
+    final height = bottom - top;
+    if (height <= 0) return 0;
+    double? meanY(RegExp mark) {
+      final ys = [
+        for (final l in page.lines)
+          if (mark.hasMatch(l.text.toUpperCase())) (l.centerY - top) / height,
+      ];
+      return ys.isEmpty ? null : ys.reduce((a, b) => a + b) / ys.length;
+    }
+
+    final header = meanY(_headerMark), footer = meanY(_footerMark);
+    return header == null || footer == null ? 0 : footer - header;
   }
 
   /// How well [page] reads as a bill the way it is (no turning): for deciding
@@ -119,6 +171,13 @@ class SupplierBillParser {
         final numbers = RegExp(r'\d[\d,]*\.\d{2}').allMatches(row).toList();
         if (numbers.isNotEmpty) total = parseRupeesToPaise(numbers.last.group(0)!);
       }
+    }
+    // A "total" far beyond what the lines add up to is a misread (an account
+    // or phone number on the total's row), not the bill's total.
+    final linesTotal = lines.fold<int>(0, (sum, l) => sum + (l.packs * l.ratePaise).round());
+    if (total != null &&
+        (total > 250000000 || (linesTotal > 0 && total > linesTotal * 20) || (linesTotal == 0 && total > 50000000))) {
+      total = null;
     }
 
     return BillDraft(
@@ -196,6 +255,9 @@ class SupplierBillParser {
   /// An address piece ("SHOP NO.89, GROUND FLOOR", "14, MAIN ROAD") is not a name.
   static final _address = RegExp(r'\b(SHOP|PLOT|FLOOR|ROAD|MARG|NAGAR|BAZAR|BAZAAR|STREET|COLONY|SECTOR|NEAR|OPP)\b|^\d|,.*,');
 
+  /// A line of a postal address: a state name or a PIN code with its label.
+  static final _addressLine = RegExp(r'PRADESH|MAHARASHTRA|GUJARAT|RAJASTHAN|CHHATTISGARH|\bPIN\s*(?:CODE)?\s*[:\-]?\s*\d{6}\b');
+
   /// A real item row is one line of the table; anything this long is many
   /// rows run together (a misread page), not one medicine.
   static const maxItemRowLength = 220;
@@ -205,6 +267,9 @@ class SupplierBillParser {
   static BillDraftLine? _parseItemRow(String row, Iterable<Medicine> medicines,
       {bool gstColumn = false, bool? mrpBeforeRate}) {
     if (row.length > maxItemRowLength) return null;
+    // The firm's address, licence, phone or GSTIN line is never a medicine,
+    // however much it looks like a batch and an expiry ("20B/6818/47/2025").
+    if (_headerMark.hasMatch(row) || _addressLine.hasMatch(row)) return null;
     // Table borders read as brackets or bars ("[136.12 |5.00") are not part
     // of any figure.
     final clean = row
@@ -287,6 +352,9 @@ class SupplierBillParser {
         .map((m) => m.group(1)!)
         // An HSN code (3004, 300490, 30049099) is not a quantity or price.
         .where((n) => !_hsn.hasMatch(n))
+        // Nor is a long code or phone number: a whole number of more than five
+        // digits, or a figure over ₹9,99,999.
+        .where((n) => n.contains('.') ? n.indexOf('.') <= 6 : n.length <= 5)
         .toList();
 
     // An item row needs a medicine guess (confident or not — the pharmacist
