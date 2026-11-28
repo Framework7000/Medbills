@@ -183,7 +183,7 @@ class _StockValueBar extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
         ),
-        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))],
+        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.14), blurRadius: 24, offset: const Offset(0, 4))],
       ),
       child: Row(
         children: [

@@ -9,7 +9,7 @@ class AppColors {
   static Color primaryContainer = const Color(0xFFD7EBE3);
   static Color accent = const Color(0xFF1E8E5A);
   static const surface = Color(0xFFFFFFFF);
-  static const scaffold = Color(0xFFF6F8F9);
+  static Color scaffold = const Color(0xFFF6F8F9);
   static const border = Color(0xFFDDE3E8);
   static const muted = Color(0xFF5B6B79); // 5.3:1 on white
   static const danger = Color(0xFFB3261E);
@@ -48,6 +48,8 @@ ThemeData buildThemeFor(AppPalette palette) {
   AppColors.primary = palette.primary;
   AppColors.primaryContainer = palette.container;
   AppColors.accent = palette.accent;
+  // The page background: a whisper of the theme's colour on soft white.
+  AppColors.scaffold = Color.lerp(const Color(0xFFF7F8FA), palette.container, 0.28)!;
   return buildTheme();
 }
 
