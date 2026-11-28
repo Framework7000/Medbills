@@ -1,6 +1,7 @@
 import '../models/sale_invoice.dart';
 import '../models/sale_return.dart';
 import '../models/supplier_account.dart';
+import 'billing_calculator.dart';
 
 /// One day's (or one period's) money in and out, all in integer paise.
 class BookFigures {
@@ -54,6 +55,24 @@ class BookFigures {
 
   /// Plus or minus for the period: money in less money paid out.
   int get netCashPaise => cashInPaise - paidOutPaise;
+
+  /// The period in a few lines, to send the owner on WhatsApp.
+  String summaryText({required String shop, required String period}) {
+    String r(int p) => formatRupees(p);
+    String signed(int p) => '${p >= 0 ? '+' : '−'}${r(p.abs())}';
+    final b = StringBuffer()
+      ..writeln('*$shop — $period*')
+      ..writeln('Bills: $bills${cancelledBills > 0 ? ' (+$cancelledBills cancelled)' : ''} · Net sales ${r(netSalesPaise)}')
+      ..writeln('Cash ${r(cashSalesPaise)} · UPI ${r(upiSalesPaise)}'
+          '${cardSalesPaise != 0 ? ' · Card ${r(cardSalesPaise)}' : ''}'
+          '${udhaarSalesPaise != 0 ? ' · Udhaar ${r(udhaarSalesPaise)}' : ''}');
+    if (returnsCount > 0) b.writeln('Returns: $returnsCount · refunded ${r(refundPaise)}');
+    b
+      ..writeln('Gross profit ${r(grossProfitPaise)} (${marginPercent.toStringAsFixed(1)}%)')
+      ..writeln('Purchases ${r(purchasePaise)} · Paid out ${r(paidOutPaise)}')
+      ..write('Plus / minus ${signed(netCashPaise)}');
+    return b.toString();
+  }
 }
 
 class DayBook {

@@ -205,6 +205,17 @@ void main() {
     expect(book.byDay.keys.single, today);
   });
 
+  test('the day\'s summary for WhatsApp names the shop, the day and every figure', () {
+    final today = DateTime(now.year, now.month, now.day);
+    final book = DayBook.build(from: today, to: today.add(const Duration(days: 1)), sales: [sale(), sale(mode: PaymentMode.upi)]);
+    final text = book.total.summaryText(shop: 'Yash Medical', period: '27 Nov 2026');
+    expect(text, startsWith('*Yash Medical — 27 Nov 2026*'));
+    expect(text, contains('Bills: 2 · Net sales ₹134.40'));
+    expect(text, contains('Cash ₹67.00 · UPI ₹67.00'));
+    expect(text, contains('Gross profit'));
+    expect(text, contains('Plus / minus +₹134.00'));
+  });
+
   test('a Cash + UPI bill counts its parts as cash and UPI; an edited bill\'s old copy counts as nothing', () {
     final today = DateTime(now.year, now.month, now.day);
     final split = SaleInvoice.fromMap({...sale().toMap(), 'paymentMode': 'split', 'cashPaise': 2000, 'upiPaise': 4700});

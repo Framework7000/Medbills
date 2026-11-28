@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/models/purchase_record.dart';
 import '../../domain/models/sale_invoice.dart';
@@ -420,6 +421,24 @@ class _ReportBody extends ConsumerWidget {
       return SingleChildScrollView(
         padding: const EdgeInsets.all(Space.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(
+              child: Text(rangeLabel, style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('share-summary'),
+              onPressed: () => launchUrl(
+                Uri.parse('https://wa.me/?text=${Uri.encodeComponent(t.summaryText(
+                  shop: ref.read(storeProvider).valueOrNull?.name ?? 'Shop',
+                  period: rangeLabel,
+                ))}'),
+                mode: LaunchMode.externalApplication,
+              ),
+              icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+              label: const Text('Share summary'),
+            ),
+          ]),
+          const SizedBox(height: Space.m),
           StatGrid(children: [
             StatTile(label: 'Net sales', icon: PhosphorIconsRegular.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
             StatTile(
