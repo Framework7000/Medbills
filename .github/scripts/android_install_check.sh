@@ -7,14 +7,20 @@ PKG=com.medbills.nuskha_pms
 mkdir -p android-screenshots
 for i in 1 2 3 4 5; do
   echo "=== Round $i of 5 ==="
-  adb install -r -g "$APK" >/dev/null
+  timeout 180 adb install -r -g "$APK" >/dev/null
   adb shell pm list packages | grep -q "$PKG" || { echo "Round $i: not installed"; exit 1; }
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 25
-  PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+  # The emulator itself gone is not the app closing: say so and stop,
+  # instead of adb waiting for a device for hours.
+  if ! timeout 20 adb get-state >/dev/null 2>&1; then
+    echo "Round $i: the emulator stopped responding (an emulator problem, not MedBills)"
+    exit 1
+  fi
+  PID=$(timeout 20 adb shell pidof "$PKG" | tr -d '\r' || true)
   if [ -z "$PID" ]; then
     echo "Round $i: MedBills closed by itself"
-    adb logcat -d -t 200 | grep -iE "AndroidRuntime|FATAL|flutter" || true
+    timeout 30 adb logcat -d -t 200 | grep -iE "AndroidRuntime|FATAL|flutter" || true
     exit 1
   fi
   adb exec-out screencap -p > "android-screenshots/round-$i.png"

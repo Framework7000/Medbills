@@ -169,7 +169,10 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back emulated
+          # Software graphics: on 28 Nov 2026 the emulator itself died ~30 s
+          # after MedBills opened, twice, on a freshly updated runner (the
+          # host GPU path). swiftshader is the usual cure for CI emulators.
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back emulated -gpu swiftshader_indirect
           script: bash .github/scripts/android_install_check.sh MedBills-Android.apk
       - uses: actions/upload-artifact@v4
         if: always()

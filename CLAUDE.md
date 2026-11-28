@@ -61,8 +61,11 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   error` (C4238 in firebase_auth's C++) on code that built on 14 Nov,
   because GitHub's Windows runner compiler changed. Fix: no `/WX` in
   `windows/CMakeLists.txt` (`APPLY_STANDARD_SETTINGS`). The same day the
-  `android-install-check` emulator hung for 30+ min (normally ~5): it now
-  has `timeout-minutes: 20`; fix by "Re-run failed jobs" on GitHub (this
+  `android-install-check` emulator died ~30 s after the app opened and adb
+  then waited for hours (normally ~5 min): the job now has
+  `timeout-minutes: 20`, the emulator runs with `-gpu swiftshader_indirect`,
+  and the script stops with "emulator stopped responding" instead of
+  hanging; fix by "Re-run failed jobs" on GitHub (this
   session cannot cancel or re-run: 403). If a job breaks with no code
   change, read its log first (`mcp__github__get_job_logs`) before touching
   code.
