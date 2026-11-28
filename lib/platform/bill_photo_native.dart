@@ -29,23 +29,28 @@ Uint8List? _upright((Uint8List, int) args) {
   return Uint8List.fromList(img.encodeJpg(image, quality: 90));
 }
 
-/// The upright photo with its lighting evened out (see [flattenLighting]),
-/// as a grey JPEG for a second reading.
-Uint8List? _cleaned(Uint8List jpeg) {
+/// The upright photo sharpened (more when it is blurred) and its lighting
+/// evened out (see [flattenLighting]), as a grey JPEG for a second reading,
+/// and whether the photo was blurred.
+(Uint8List, bool)? _cleaned(Uint8List jpeg) {
   final image = img.decodeImage(jpeg);
   if (image == null) return null;
-  final gray = Uint8List(image.width * image.height);
+  var gray = Uint8List(image.width * image.height);
   var i = 0;
   for (final p in image) {
     gray[i++] = ((p.r * 77 + p.g * 150 + p.b * 29) / 256).floor();
   }
+  // Small print on a slightly soft photo reads better with crisper edges;
+  // a blurred one gets a stronger push.
+  final blurry = sharpness(gray, image.width, image.height) < blurrySharpness;
+  gray = sharpen(gray, image.width, image.height, amount: blurry ? 1.6 : 0.7);
   final flat = flattenLighting(gray, image.width, image.height);
   final rgb = Uint8List(flat.length * 3);
   for (var k = 0; k < flat.length; k++) {
     rgb[k * 3] = rgb[k * 3 + 1] = rgb[k * 3 + 2] = flat[k];
   }
   final cleaned = img.Image.fromBytes(width: image.width, height: image.height, bytes: rgb.buffer, numChannels: 3);
-  return Uint8List.fromList(img.encodeJpg(cleaned, quality: 90));
+  return (Uint8List.fromList(img.encodeJpg(cleaned, quality: 90)), blurry);
 }
 
 Future<OcrPage?> _read(Uint8List jpeg, String tag) async {
@@ -60,10 +65,10 @@ Future<OcrPage?> _read(Uint8List jpeg, String tag) async {
   }
 }
 
-Future<({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned})> prepareBillPhoto(Uint8List bytes) async {
+Future<({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned, bool blurry})> prepareBillPhoto(Uint8List bytes) async {
   final upright = await compute(_upright, (bytes, 0));
-  if (upright == null) return (jpeg: null, page: null, cleaned: null);
-  if (!DeviceFeatures.textReading) return (jpeg: await compressPhoto(upright), page: null, cleaned: null);
+  if (upright == null) return (jpeg: null, page: null, cleaned: null, blurry: false);
+  if (!DeviceFeatures.textReading) return (jpeg: await compressPhoto(upright), page: null, cleaned: null, blurry: false);
 
   var best = upright;
   var turnedBy = 0; // degrees the photo was turned from how the phone saved it
@@ -101,9 +106,13 @@ Future<({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned})> prepareBillPhoto(Ui
   // or faint print the first reading lost often reads here. A failure only
   // means there is no second reading.
   OcrPage? cleaned;
+  var blurry = false;
   try {
     final clean = await compute(_cleaned, best);
-    if (clean != null) cleaned = await _read(clean, 'clean');
+    if (clean != null) {
+      blurry = clean.$2;
+      cleaned = await _read(clean.$1, 'clean');
+    }
   } catch (_) {}
-  return (jpeg: await compressPhoto(best), page: page, cleaned: cleaned);
+  return (jpeg: await compressPhoto(best), page: page, cleaned: cleaned, blurry: blurry);
 }

@@ -112,4 +112,26 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a bill whose photo was blurred says so on the review screen', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: MedBillsApp()));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final repo = container.read(repositoryProvider)!;
+    final draft = SupplierBillParser.parse(OcrPage.fromText(_bill), const []);
+    final blurred = (await tester.runAsync(() => repo.createBillScan(draft: draft, ocrText: '$blurryPhotoNote\n\n$_bill')))!;
+    final sharp = (await tester.runAsync(() => repo.createBillScan(draft: draft, ocrText: _bill)))!;
+    for (final (scan, warned) in [(blurred, true), (sharp, false)]) {
+      Navigator.of(tester.element(find.byType(Scaffold).first))
+          .push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: scan.id)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('blurry-photo')), warned ? findsOneWidget : findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

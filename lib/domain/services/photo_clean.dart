@@ -117,3 +117,49 @@ Uint8List _slide(Uint8List src, int w, int h, int reach, {required bool horizont
   }
   return out;
 }
+
+/// How sharp a photo is: the average jump in brightness between a pixel and
+/// its neighbours (a Laplacian), over the busiest tenth of the page — where
+/// the print is. Crisp print gives big jumps; a shaken or out-of-focus photo
+/// gives small ones. About 0 for a blank page.
+double sharpness(Uint8List gray, int width, int height) {
+  if (width < 3 || height < 3 || gray.length < width * height) return 0;
+  final counts = Int32List(256 * 4 + 1);
+  var n = 0;
+  final step = math.max(1, math.sqrt(width * height / 400000).floor());
+  for (var y = 1; y < height - 1; y += step) {
+    for (var x = 1; x < width - 1; x += step) {
+      final i = y * width + x;
+      final lap = (4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - width] - gray[i + width]).abs();
+      counts[math.min(lap, counts.length - 1)]++;
+      n++;
+    }
+  }
+  if (n == 0) return 0;
+  // Mean of the top 10% of jumps.
+  final want = (n * 0.1).ceil();
+  var sum = 0, taken = 0;
+  for (var v = counts.length - 1; v >= 0 && taken < want; v--) {
+    final c = math.min(counts[v], want - taken);
+    sum += c * v;
+    taken += c;
+  }
+  return taken == 0 ? 0 : sum / taken;
+}
+
+/// Below this [sharpness] a bill photo is too blurred for small print.
+const blurrySharpness = 40.0;
+
+/// Crisper edges for reading (an unsharp mask): each pixel pushed away from
+/// its neighbourhood's average by [amount]. A slightly soft photo reads
+/// better; a blurred one is helped most with a larger [amount].
+Uint8List sharpen(Uint8List gray, int width, int height, {double amount = 1.0}) {
+  if (width < 3 || height < 3 || gray.length < width * height) return Uint8List.fromList(gray);
+  var soft = _slide(gray, width, height, 1, horizontal: true, max: false);
+  soft = _slide(soft, width, height, 1, horizontal: false, max: false);
+  final out = Uint8List(width * height);
+  for (var i = 0; i < out.length; i++) {
+    out[i] = (gray[i] + amount * (gray[i] - soft[i])).round().clamp(0, 255);
+  }
+  return out;
+}

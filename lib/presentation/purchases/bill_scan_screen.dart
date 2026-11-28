@@ -207,7 +207,18 @@ Future<bool> receiveBillPhoto(BuildContext context, WidgetRef ref, XFile file,
         billTotalPaise: eInvoice.totalPaise,
       );
     }
-    scan = await repo.createBillScan(draft: draft, ocrText: ocrPage?.text ?? '', jpeg: jpeg);
+    // Everything read is kept with the bill — both readings, word for word —
+    // and a note when the photo was blurred, so the counter knows to check.
+    final readings = <String>{
+      for (final t in [ocrPage?.text, ready.cleaned?.text])
+        if (t != null && t.trim().isNotEmpty) t.trim(),
+    };
+    final ocrText = [
+      if (ready.blurry) blurryPhotoNote,
+      ...readings,
+    ].join('\n\n');
+    scan = await repo.createBillScan(
+        draft: draft, ocrText: ocrText.length > 200000 ? ocrText.substring(0, 200000) : ocrText, jpeg: jpeg);
   } catch (e) {
     failure = e;
   }
@@ -226,6 +237,9 @@ Future<bool> receiveBillPhoto(BuildContext context, WidgetRef ref, XFile file,
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: scan!.id)));
   return true;
 }
+
+/// First line of a bill's kept text when its photo looked blurred.
+const blurryPhotoNote = '[Photo blurred: small print may be missed]';
 
 const _imageExtensions = ['.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp'];
 
@@ -659,8 +673,14 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
                           )
                         : RotatedBox(
                             quarterTurns: _photoTurns,
+                            // Whole width, from the top: the supplier's name
+                            // and bill number stay in view, nothing cut at the side.
                             child: Image.memory(bytes,
-                                height: 180, width: double.infinity, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
+                                height: 200,
+                                width: double.infinity,
+                                fit: BoxFit.fitWidth,
+                                alignment: Alignment.topCenter,
+                                filterQuality: FilterQuality.medium),
                           ),
                   ),
                 ),
@@ -729,6 +749,19 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     final details = ListView(
       padding: const EdgeInsets.all(Space.l),
       children: [
+        if (scan.ocrText.startsWith(blurryPhotoNote))
+          Padding(
+            key: const ValueKey('blurry-photo'),
+            padding: const EdgeInsets.only(bottom: Space.s),
+            child: Row(children: [
+              const Icon(PhosphorIconsBold.warningCircle, size: 18, color: AppColors.warning),
+              const SizedBox(width: Space.s),
+              Expanded(
+                child: Text('Photo was blurred. Check each line, or take a clearer photo.',
+                    style: text.bodySmall?.copyWith(color: AppColors.warning)),
+              ),
+            ]),
+          ),
         if (!context.isWide) ...[photo(large: false), const SizedBox(height: Space.m)],
         header,
         payment,

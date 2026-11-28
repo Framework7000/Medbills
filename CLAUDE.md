@@ -141,6 +141,14 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   left blank, never guessed.
 - Address / phone / GSTIN / licence rows are never item rows; long whole
   numbers are never prices; absurd totals are dropped.
+- Blur: `sharpness()` in `photo_clean.dart` (limit `blurrySharpness`);
+  the second reading is sharpened (`sharpen`, stronger when blurred). A
+  blurred photo: the phone says "take a clearer one", the kept text starts
+  with `blurryPhotoNote` and the review screen warns. Both readings' full
+  text are saved with the bill (`ocrText`).
+- Camera is `ResolutionPreset.veryHigh` (1080p). Going to `ultraHigh` would
+  read small print better but makes live barcode frames 4× heavier: only
+  change it after trying it on the Motorola phone.
 - Review screen: photo with a turn button and full-screen view.
 - Tests: `test/domain/bill_reading_test.dart` (real Ankur Distributors bill,
   upside-down cases). Add every real failure as an OCR-text fixture (not

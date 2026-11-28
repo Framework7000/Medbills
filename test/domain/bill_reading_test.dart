@@ -88,7 +88,10 @@ void main() {
       expect(d.supplierName, 'Ankur Distributors');
       expect(d.supplierGstin, '23AAMFA4233F1ZV');
       expect(d.invoiceNumber, 'AD/118');
+      expect(d.supplierDrugLicence, '20/B1965/96', reason: 'the licence stops before the next label');
       expect(d.invoiceDate, DateTime(2026, 11, 14));
+      expect(d.lines.map((l) => l.medicineName), ['BRIKUFF LS JR SYP', 'PROXIM 500 TAB', 'NEKTRO COLD TAB'],
+          reason: 'the HSN code after a name is not part of it');
       expect(d.lines, hasLength(3));
       final brikuff = d.lines.first;
       expect(brikuff.batchNumber, 'BRK26001');

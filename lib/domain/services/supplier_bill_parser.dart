@@ -144,7 +144,13 @@ class SupplierBillParser {
       if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) date = DateTime(y, mo, d);
     }
 
-    final dl = _drugLicence.firstMatch(text)?.group(1)?.trim().replaceAll(RegExp(r'[ ,]+$'), '') ?? '';
+    // The licence number ends where the next label on the line starts
+    // ("20/B1965/96  Invoice No: …" is not part of it).
+    final dl = (_drugLicence.firstMatch(text)?.group(1) ?? '')
+        .split(RegExp(r'\s{2,}|\b(?:INVOICE|INV|BILL|DATE|DT|GSTIN|GST|PH|PHONE|MOB|FSSAI|TIN|STATE|PAN)\b'))
+        .first
+        .trim()
+        .replaceAll(RegExp(r'[ ,]+$'), '');
 
     // A table header naming a GST % column.
     final gstColumn = rows.any((r) =>
@@ -536,6 +542,10 @@ class SupplierBillParser {
     if (batchAt > 0) text = text.substring(0, batchAt);
     text = text.replaceFirst(RegExp(r'^\s*[IL|!J][A-Z]?[.;:)|]?\s+(?=[A-Z]{3})'), '');
     final m = RegExp(r'[A-Z][A-Z0-9\-]*(?:\s+[A-Z0-9][A-Z0-9\-]*){0,3}').firstMatch(text);
-    return m == null ? '' : m.group(0)!.trim();
+    if (m == null) return '';
+    // An HSN code after the name ("PROXIM 500 TAB 300490") is not part of it.
+    final words = m.group(0)!.trim().split(RegExp(r'\s+'));
+    final hsnAt = words.indexWhere(_hsn.hasMatch);
+    return (hsnAt > 0 ? words.take(hsnAt) : words).join(' ');
   }
 }

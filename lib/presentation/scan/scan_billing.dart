@@ -546,7 +546,9 @@ Future<ScanFeedback?> smartPhotoCapture(BuildContext context, WidgetRef ref, {St
       final lines = bill.draft.lines.length;
       return ScanFeedback('Supplier bill sent to the counter'
           '${bill.draft.invoiceNumber.isEmpty ? '' : ' · ${bill.draft.invoiceNumber}'}'
-          ' · $lines line${lines == 1 ? '' : 's'} read. Review it on the computer.');
+          ' · $lines line${lines == 1 ? '' : 's'} read. '
+          '${prepared.blurry ? 'Photo was blurred: take a clearer one if lines look wrong.' : 'Review it on the computer.'}',
+          ok: !prepared.blurry);
     }
     final saved = await receiveBillPhoto(context, ref, photo, page: page, prepared: prepared, eInvoice: eInvoice);
     // Receiving a bill opens its own review screen — close Smart Scan behind
@@ -727,6 +729,7 @@ class ScanModeToggle extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.s),
       child: SegmentedButton<ScanMode>(
+        showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: ScanMode.selling, label: Text('Selling'), icon: Icon(PhosphorIconsBold.cashRegister)),
           ButtonSegment(

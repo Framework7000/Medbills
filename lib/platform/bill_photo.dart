@@ -11,4 +11,6 @@ import 'bill_photo_stub.dart' if (dart.library.io) 'bill_photo_native.dart' as i
 /// the first reading missed.
 Future<PreparedBillPhoto> prepareBillPhoto(Uint8List bytes) => impl.prepareBillPhoto(bytes);
 
-typedef PreparedBillPhoto = ({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned});
+/// [blurry]: the photo looked out of focus or shaken (small print may be
+/// missed), so the person is asked to take it again if lines look wrong.
+typedef PreparedBillPhoto = ({Uint8List? jpeg, OcrPage? page, OcrPage? cleaned, bool blurry});
