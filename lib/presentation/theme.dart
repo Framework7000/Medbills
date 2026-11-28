@@ -63,13 +63,14 @@ ThemeData buildTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.scaffold,
-    fontFamily: 'WorkSans',
+    // Poppins: clean and modern, with Hindi letters of its own.
+    fontFamily: 'Poppins',
     fontFamilyFallback: fallback,
     // Standard (full touch targets) on phone; denser lists and controls on
     // Mac/Windows, where a mouse doesn't need 44pt of slack.
     visualDensity: VisualDensity.adaptivePlatformDensity,
   );
-  TextStyle? outfit(TextStyle? s) => s?.copyWith(fontFamily: 'Outfit', fontFamilyFallback: fallback);
+  TextStyle? outfit(TextStyle? s) => s?.copyWith(fontFamily: 'Poppins', fontFamilyFallback: fallback);
   final text = base.textTheme;
   return base.copyWith(
     textTheme: text.copyWith(
