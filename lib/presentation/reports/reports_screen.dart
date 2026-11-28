@@ -107,7 +107,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+            icon: const Icon(PhosphorIconsFill.arrowClockwise),
             onPressed: () {
               ref.invalidate(_salesInRangeProvider(range));
               ref.invalidate(_returnsInRangeProvider(range));
@@ -221,7 +221,7 @@ class _ReportBody extends ConsumerWidget {
     final cards = <Widget>[
       _Section(
         title: 'Sales by payment · $rangeLabel',
-        icon: PhosphorIconsRegular.chartPieSlice,
+        icon: PhosphorIconsFill.chartPieSlice,
         children: [
           DonutChart(
             centerLabel: 'net sales',
@@ -236,7 +236,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Money in and out',
-        icon: PhosphorIconsRegular.arrowsDownUp,
+        icon: PhosphorIconsFill.arrowsDownUp,
         children: [
           DonutChart(
             centerLabel: t.netCashPaise >= 0 ? 'plus' : 'minus',
@@ -254,7 +254,7 @@ class _ReportBody extends ConsumerWidget {
       if (days.length > 1)
         _Section(
           title: 'Day by day',
-        icon: PhosphorIconsRegular.chartBar,
+        icon: PhosphorIconsFill.chartBar,
           children: [
             GroupedBarChart(
               labels: [for (final d in days) dayFormat.format(d)],
@@ -269,7 +269,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 1 — Sales.
       _Section(
         title: '1 · Sales',
-        icon: PhosphorIconsRegular.receipt,
+        icon: PhosphorIconsFill.receipt,
         children: [
           AmountRow('Bills', '${t.bills}${t.cancelledBills > 0 ? ' (+${t.cancelledBills} cancelled)' : ''}'),
           AmountRow('Sales (after discount)', formatRupees(t.salesPaise)),
@@ -296,7 +296,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 2 — Purchase & Payment.
       _Section(
         title: '2 · Purchase & Payment',
-        icon: PhosphorIconsRegular.truck,
+        icon: PhosphorIconsFill.truck,
         children: [
           AmountRow('Purchases in cash', formatRupees(t.cashPurchasePaise)),
           AmountRow('Purchases on udhaar', formatRupees(t.creditPurchasePaise)),
@@ -344,7 +344,7 @@ class _ReportBody extends ConsumerWidget {
       // Table 3 — Totals.
       _Section(
         title: '3 · Total',
-        icon: PhosphorIconsRegular.calculator,
+        icon: PhosphorIconsFill.calculator,
         children: [
           AmountRow('Total sales (net)', formatRupees(t.netSalesPaise)),
           AmountRow('Money came in (cash + UPI + card)', formatRupees(t.cashInPaise)),
@@ -358,7 +358,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'GST summary (intra-state)',
-        icon: PhosphorIconsRegular.percent,
+        icon: PhosphorIconsFill.percent,
         children: [
           if (rates.isEmpty) const Text('No taxable sales.'),
           for (final r in rates) ...[
@@ -372,7 +372,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Stock alerts (now)',
-        icon: PhosphorIconsRegular.warning,
+        icon: PhosphorIconsFill.warning,
         children: [
           AmountRow('Low stock', '$low'),
           AmountRow('Out of stock', '$out'),
@@ -382,7 +382,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Top medicines',
-        icon: PhosphorIconsRegular.trophy,
+        icon: PhosphorIconsFill.trophy,
         children: [
           if (top.isEmpty) const Text('No sales.'),
           for (final t in top.take(10))
@@ -391,7 +391,7 @@ class _ReportBody extends ConsumerWidget {
       ),
       _Section(
         title: 'Schedule H1 / X register',
-        icon: PhosphorIconsRegular.shieldCheck,
+        icon: PhosphorIconsFill.shieldCheck,
         children: [
           if (register.isEmpty) const Text('No restricted medicines sold in this period.'),
           for (final e in register)
@@ -434,29 +434,29 @@ class _ReportBody extends ConsumerWidget {
                 ))}'),
                 mode: LaunchMode.externalApplication,
               ),
-              icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+              icon: const Icon(PhosphorIconsFill.whatsappLogo),
               label: const Text('Share summary'),
             ),
           ]),
           const SizedBox(height: Space.m),
           StatGrid(children: [
-            StatTile(label: 'Net sales', icon: PhosphorIconsRegular.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
+            StatTile(label: 'Net sales', icon: PhosphorIconsFill.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
             StatTile(
               label: 'Gross profit',
-              icon: PhosphorIconsRegular.trendUp,
+              icon: PhosphorIconsFill.trendUp,
               paise: t.grossProfitPaise,
               color: AppColors.accent,
               caption: '${t.marginPercent.toStringAsFixed(1)}% margin',
             ),
             StatTile(
                 label: 'Paid out',
-                icon: PhosphorIconsRegular.arrowUpRight,
+                icon: PhosphorIconsFill.arrowUpRight,
                 paise: t.paidOutPaise,
                 color: AppColors.warning,
                 caption: 'Cash buys + payments'),
             StatTile(
                 label: 'Plus / minus',
-                icon: PhosphorIconsRegular.scales,
+                icon: PhosphorIconsFill.scales,
                 paise: t.netCashPaise,
                 signed: true,
                 caption: 'Came in − paid out'),
@@ -503,7 +503,7 @@ class _RowLink extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children, this.icon = PhosphorIconsRegular.chartBar});
+  const _Section({required this.title, required this.children, this.icon = PhosphorIconsFill.chartBar});
   final String title;
   final IconData icon;
   final List<Widget> children;

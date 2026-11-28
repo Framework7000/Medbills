@@ -67,7 +67,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             child: TextButton.icon(
               key: const ValueKey('order-list'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OrderListScreen())),
-              icon: const Icon(PhosphorIconsRegular.clipboardText),
+              icon: const Icon(PhosphorIconsFill.clipboardText),
               label: const Text('Order list'),
             ),
           ),
@@ -103,7 +103,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   controller: _query,
                   decoration: const InputDecoration(
                     hintText: 'Search name, generic, manufacturer or shelf',
-                    prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                    prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -130,7 +130,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               Expanded(
                 child: shown.isEmpty
                     ? EmptyState(
-                        icon: PhosphorIconsRegular.package,
+                        icon: PhosphorIconsFill.package,
                         title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
                         message: all.isEmpty ? 'Owners and pharmacists receive stock from Purchases.' : null,
                       )
@@ -290,7 +290,7 @@ class MedicineDetailScreen extends ConsumerWidget {
           if (manager)
             IconButton(
               tooltip: 'Edit medicine',
-              icon: const Icon(PhosphorIconsRegular.pencilSimple),
+              icon: const Icon(PhosphorIconsFill.pencilSimple),
               onPressed: () => showMedicineEditor(context, initial: m),
             ),
         ],
@@ -484,7 +484,7 @@ class _BatchCard extends ConsumerWidget {
                         message: 'Change stock (count, empty, more or less)',
                         child: ActionChip(
                           key: ValueKey('stock-${batch.id}'),
-                          avatar: const Icon(PhosphorIconsRegular.pencilSimple, size: 16),
+                          avatar: const Icon(PhosphorIconsFill.pencilSimple, size: 16),
                           label: Text(PackUnits.describe(batch.quantity, unitsPerPack), style: text.titleSmall),
                           onPressed: () => showStockAdjustDialog(context, batch, unitsPerPack),
                         ),
@@ -497,7 +497,7 @@ class _BatchCard extends ConsumerWidget {
               if (manager)
                 IconButton(
                   tooltip: 'Edit dates and prices',
-                  icon: const Icon(PhosphorIconsRegular.pencilSimple),
+                  icon: const Icon(PhosphorIconsFill.pencilSimple),
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => BatchEditDialog(batch: batch),

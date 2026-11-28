@@ -78,7 +78,7 @@ class ErrorPanel extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Space.xl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(PhosphorIconsRegular.warningCircle, color: AppColors.danger, size: 40),
+          const Icon(PhosphorIconsFill.warningCircle, color: AppColors.danger, size: 40),
           const SizedBox(height: Space.m),
           Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
         ]),
@@ -179,14 +179,14 @@ class MedicineIcon extends StatelessWidget {
   final double size;
 
   static (IconData, Color, Color) styleOf(MedicineForm form) => switch (form) {
-        MedicineForm.tablet => (PhosphorIconsRegular.pill, AppColors.primary, AppColors.primaryContainer),
-        MedicineForm.liquid => (PhosphorIconsRegular.flask, const Color(0xFF1F5A99), AppColors.infoContainer),
-        MedicineForm.drops => (PhosphorIconsRegular.drop, const Color(0xFF0E7490), const Color(0xFFDDF3F7)),
-        MedicineForm.injection => (PhosphorIconsRegular.syringe, AppColors.danger, AppColors.dangerContainer),
-        MedicineForm.topical => (PhosphorIconsRegular.eyedropper, AppColors.warning, AppColors.warningContainer),
-        MedicineForm.inhaler => (PhosphorIconsRegular.sprayBottle, const Color(0xFF5B3FA0), const Color(0xFFECE6F7)),
-        MedicineForm.device => (PhosphorIconsRegular.bandaids, AppColors.muted, AppColors.infoContainer),
-        MedicineForm.other => (PhosphorIconsRegular.firstAidKit, AppColors.muted, AppColors.infoContainer),
+        MedicineForm.tablet => (PhosphorIconsFill.pill, AppColors.primary, AppColors.primaryContainer),
+        MedicineForm.liquid => (PhosphorIconsFill.flask, const Color(0xFF1F5A99), AppColors.infoContainer),
+        MedicineForm.drops => (PhosphorIconsFill.drop, const Color(0xFF0E7490), const Color(0xFFDDF3F7)),
+        MedicineForm.injection => (PhosphorIconsFill.syringe, AppColors.danger, AppColors.dangerContainer),
+        MedicineForm.topical => (PhosphorIconsFill.eyedropper, AppColors.warning, AppColors.warningContainer),
+        MedicineForm.inhaler => (PhosphorIconsFill.sprayBottle, const Color(0xFF5B3FA0), const Color(0xFFECE6F7)),
+        MedicineForm.device => (PhosphorIconsFill.bandaids, AppColors.muted, AppColors.infoContainer),
+        MedicineForm.other => (PhosphorIconsFill.firstAidKit, AppColors.muted, AppColors.infoContainer),
       };
 
   @override

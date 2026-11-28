@@ -41,7 +41,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
           final lines = OrderList.build(stock: index.values, sales: sales, purchases: purchases, now: DateTime.now());
           if (lines.isEmpty) {
             return const EmptyState(
-              icon: PhosphorIconsRegular.checkCircle,
+              icon: PhosphorIconsFill.checkCircle,
               title: 'Nothing to order',
               message: 'No medicine is out of stock or below its minimum.',
             );
@@ -99,13 +99,13 @@ class _DistributorOrder extends StatelessWidget {
           children: [
             SectionHeader(
               distributor.isEmpty ? 'Distributor not known' : distributor,
-              icon: PhosphorIconsRegular.truck,
+              icon: PhosphorIconsFill.truck,
               trailing: Wrap(
                 spacing: Space.xs,
                 children: [
                   IconButton(
                     tooltip: 'Copy order',
-                    icon: const Icon(PhosphorIconsRegular.copy),
+                    icon: const Icon(PhosphorIconsFill.copy),
                     onPressed: chosen.isEmpty
                         ? null
                         : () async {
@@ -121,7 +121,7 @@ class _DistributorOrder extends StatelessWidget {
                             Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}'),
                             mode: LaunchMode.externalApplication,
                           ),
-                    icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+                    icon: const Icon(PhosphorIconsFill.whatsappLogo),
                     label: const Text('Send'),
                   ),
                 ],
@@ -157,7 +157,7 @@ class _DistributorOrder extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'One pack less',
-                      icon: const Icon(PhosphorIconsRegular.minusCircle),
+                      icon: const Icon(PhosphorIconsFill.minusCircle),
                       onPressed: l.packs == 0 ? null : () => onPacks(l.medicine.id, l.packs - 1),
                     ),
                     SizedBox(
@@ -166,7 +166,7 @@ class _DistributorOrder extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'One pack more',
-                      icon: const Icon(PhosphorIconsRegular.plusCircle),
+                      icon: const Icon(PhosphorIconsFill.plusCircle),
                       onPressed: () => onPacks(l.medicine.id, l.packs + 1),
                     ),
                   ],

@@ -40,8 +40,8 @@ class _DateField extends StatelessWidget {
           decoration: InputDecoration(
             labelText: label,
             suffixIcon: date != null && onClear != null
-                ? IconButton(icon: const Icon(PhosphorIconsRegular.x, size: 16), onPressed: onClear)
-                : const Icon(PhosphorIconsRegular.calendar),
+                ? IconButton(icon: const Icon(PhosphorIconsFill.x, size: 16), onPressed: onClear)
+                : const Icon(PhosphorIconsFill.calendar),
           ),
           child: Text(date == null ? '—' : DateFormat('d MMM yyyy').format(date!)),
         ),

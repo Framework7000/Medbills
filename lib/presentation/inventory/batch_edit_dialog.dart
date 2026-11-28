@@ -97,7 +97,7 @@ class _BatchEditDialogState extends ConsumerState<BatchEditDialog> {
             ),
             gap,
             OutlinedButton.icon(
-              icon: const Icon(PhosphorIconsRegular.calendar, size: 18),
+              icon: const Icon(PhosphorIconsFill.calendar, size: 18),
               label: Text('Received ${DateFormat('d MMM yyyy').format(_received)}'),
               onPressed: _pickReceived,
             ),

@@ -116,7 +116,7 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton.icon(
           onPressed: _busy || plan == null ? null : _save,
-          icon: const Icon(PhosphorIconsRegular.arrowUUpLeft),
+          icon: const Icon(PhosphorIconsFill.arrowUUpLeft),
           label: const Text('Return'),
         ),
       ],
@@ -146,7 +146,7 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
           IconButton(
             tooltip: 'Less',
             visualDensity: VisualDensity.compact,
-            icon: const Icon(PhosphorIconsRegular.minusCircle),
+            icon: const Icon(PhosphorIconsFill.minusCircle),
             onPressed: _units[i] == 0 ? null : () => set(_units[i] - step),
           ),
           ConstrainedBox(
@@ -157,7 +157,7 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
             key: ValueKey('return-more-$i'),
             tooltip: 'More',
             visualDensity: VisualDensity.compact,
-            icon: const Icon(PhosphorIconsRegular.plusCircle),
+            icon: const Icon(PhosphorIconsFill.plusCircle),
             onPressed: _units[i] >= max ? null : () => set(_units[i] + step),
           ),
           TextButton(onPressed: () => set(max), child: const Text('All')),

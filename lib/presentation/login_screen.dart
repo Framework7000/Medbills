@@ -62,7 +62,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(PhosphorIconsRegular.firstAidKit, size: 48, color: AppColors.primary),
+                          Icon(PhosphorIconsFill.firstAidKit, size: 48, color: AppColors.primary),
                           const SizedBox(height: Space.s),
                           Text('MedBills', textAlign: TextAlign.center, style: text.headlineSmall?.copyWith(color: AppColors.primary)),
                           Text('Sign in to your store', textAlign: TextAlign.center,
@@ -70,7 +70,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const SizedBox(height: Space.xl),
                           TextFormField(
                             controller: _email,
-                            decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(PhosphorIconsRegular.envelopeSimple)),
+                            decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(PhosphorIconsFill.envelopeSimple)),
                             keyboardType: TextInputType.emailAddress,
                             autofillHints: const [AutofillHints.username, AutofillHints.email],
                             autocorrect: false,
@@ -83,10 +83,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             obscureText: _obscure,
                             decoration: InputDecoration(
                               labelText: 'Password',
-                              prefixIcon: const Icon(PhosphorIconsRegular.lockSimple),
+                              prefixIcon: const Icon(PhosphorIconsFill.lockSimple),
                               suffixIcon: IconButton(
                                 tooltip: _obscure ? 'Show password' : 'Hide password',
-                                icon: Icon(_obscure ? PhosphorIconsRegular.eye : PhosphorIconsRegular.eyeSlash),
+                                icon: Icon(_obscure ? PhosphorIconsFill.eye : PhosphorIconsFill.eyeSlash),
                                 onPressed: () => setState(() => _obscure = !_obscure),
                               ),
                             ),
@@ -129,7 +129,7 @@ class NoAccessScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: EmptyState(
-          icon: PhosphorIconsRegular.prohibit,
+          icon: PhosphorIconsFill.prohibit,
           title: 'No store access',
           message: '$email is signed in but isn\'t set up as staff of a store, or the account has been '
               'deactivated. Ask the store owner to add it.',

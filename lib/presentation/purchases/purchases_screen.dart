@@ -45,8 +45,8 @@ class PurchasesScreen extends ConsumerWidget {
                     length: 2,
                     child: Column(children: [
                       const TabBar(tabs: [
-                        _IconTab(PhosphorIconsRegular.package, 'Received stock'),
-                        _IconTab(PhosphorIconsRegular.scan, 'Scanned bills'),
+                        _IconTab(PhosphorIconsFill.package, 'Received stock'),
+                        _IconTab(PhosphorIconsFill.scan, 'Scanned bills'),
                       ]),
                       Expanded(child: TabBarView(children: [history, const BillScanList()])),
                     ]),
@@ -57,9 +57,9 @@ class PurchasesScreen extends ConsumerWidget {
                 length: 3,
                 child: Column(children: [
                   const TabBar(tabs: [
-                    _IconTab(PhosphorIconsRegular.plusSquare, 'Receive'),
-                    _IconTab(PhosphorIconsRegular.scan, 'Bills'),
-                    _IconTab(PhosphorIconsRegular.clockCounterClockwise, 'History'),
+                    _IconTab(PhosphorIconsFill.plusSquare, 'Receive'),
+                    _IconTab(PhosphorIconsFill.scan, 'Bills'),
+                    _IconTab(PhosphorIconsFill.clockCounterClockwise, 'History'),
                   ]),
                   Expanded(
                     child: TabBarView(children: [
@@ -243,7 +243,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FilledButton.tonalIcon(
           onPressed: () => captureSupplierBill(context, ref),
-          icon: const Icon(PhosphorIconsRegular.fileText),
+          icon: const Icon(PhosphorIconsFill.fileText),
           label: Text(DeviceFeatures.textReading ? 'Scan supplier bill' : 'Add supplier bill photo'),
         ),
         const SizedBox(height: Space.xs),
@@ -254,7 +254,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
           style: text.bodySmall?.copyWith(color: AppColors.muted),
         ),
         const SizedBox(height: Space.l),
-        const SectionHeader('Or enter by hand', icon: PhosphorIconsRegular.pencilSimpleLine),
+        const SectionHeader('Or enter by hand', icon: PhosphorIconsFill.pencilSimpleLine),
         const SizedBox(height: Space.xs),
         DistributorField(controller: _supplier),
         const SizedBox(height: Space.m),
@@ -263,7 +263,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
           InkWell(
             onTap: _pickBillDate,
             child: InputDecorator(
-              decoration: const InputDecoration(labelText: 'Bill date', suffixIcon: Icon(PhosphorIconsRegular.calendar)),
+              decoration: const InputDecoration(labelText: 'Bill date', suffixIcon: Icon(PhosphorIconsFill.calendar)),
               child: Text(DateFormat('d MMM yyyy').format(_billDate)),
             ),
           ),
@@ -273,9 +273,9 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         const SizedBox(height: Space.l),
         SectionHeader(
           'Medicine',
-          icon: PhosphorIconsRegular.pill,
+          icon: PhosphorIconsFill.pill,
           trailing: DeviceFeatures.textReading
-              ? TextButton.icon(onPressed: _readPack, icon: const Icon(PhosphorIconsRegular.camera), label: const Text('Read pack'))
+              ? TextButton.icon(onPressed: _readPack, icon: const Icon(PhosphorIconsFill.camera), label: const Text('Read pack'))
               : null,
         ),
         _RecentMedicines(onPick: (m) => setState(() {
@@ -287,13 +287,13 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         Card(
           child: ListTile(
             onTap: _chooseMedicine,
-            leading: const Icon(PhosphorIconsRegular.pill),
+            leading: const Icon(PhosphorIconsFill.pill),
             title: Text(medicine?.name ?? 'Choose medicine', overflow: TextOverflow.ellipsis),
             subtitle: medicine == null
                 ? const Text('From stock, the catalogue, or new')
                 : Text('${medicine.packSizeLabel} · ${medicine.unitsPerPack} unit${medicine.unitsPerPack == 1 ? '' : 's'}/pack · '
                     '${medicine.scheduleType.label} · GST ${medicine.gstRate.toStringAsFixed(0)}%'),
-            trailing: const Icon(PhosphorIconsRegular.caretRight),
+            trailing: const Icon(PhosphorIconsFill.caretRight),
           ),
         ),
         if (medicine != null && medicine.unitsPerPack > 1 && PackUnits.isMeasured(medicine.packSizeLabel))
@@ -305,7 +305,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
             ),
           ),
         const SizedBox(height: Space.l),
-        const SectionHeader('Batch', icon: PhosphorIconsRegular.barcode, bottom: 0),
+        const SectionHeader('Batch', icon: PhosphorIconsFill.barcode, bottom: 0),
         const SizedBox(height: Space.s),
         TextFormField(
           controller: _batch,
@@ -400,7 +400,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
           onPressed: _busy ? null : _submit,
           icon: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Icon(PhosphorIconsRegular.plusSquare),
+              : const Icon(PhosphorIconsFill.plusSquare),
           label: const Text('Receive stock'),
         ),
       ]),
@@ -431,7 +431,7 @@ class _RecentMedicines extends ConsumerWidget {
       child: Wrap(spacing: Space.s, runSpacing: Space.xs, children: [
         for (final m in recent)
           ActionChip(
-            avatar: const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 16),
+            avatar: const Icon(PhosphorIconsFill.clockCounterClockwise, size: 16),
             label: Text(m.name, overflow: TextOverflow.ellipsis),
             onPressed: () => onPick(m),
           ),
@@ -447,7 +447,7 @@ class _PurchaseHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (purchases.isEmpty) {
-      return const EmptyState(icon: PhosphorIconsRegular.truck, title: 'No purchases yet');
+      return const EmptyState(icon: PhosphorIconsFill.truck, title: 'No purchases yet');
     }
     final text = Theme.of(context).textTheme;
     return ListView.separated(

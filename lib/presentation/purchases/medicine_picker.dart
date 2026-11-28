@@ -101,7 +101,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
           TextField(
             controller: _query,
             autofocus: true,
-            decoration: const InputDecoration(hintText: 'Search brand or generic', prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass)),
+            decoration: const InputDecoration(hintText: 'Search brand or generic', prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass)),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: Space.s),
@@ -131,7 +131,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
                   dense: true,
                   title: Text(e.medicine.name, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${e.medicine.manufacturer} · ${e.medicine.packSizeLabel}', overflow: TextOverflow.ellipsis),
-                  trailing: const Icon(PhosphorIconsRegular.plusCircle),
+                  trailing: const Icon(PhosphorIconsFill.plusCircle),
                   onTap: () => Navigator.pop(context, PickedMedicine(e.medicine, e.referenceMrpPaise)),
                 ),
               if (indiaMatches.isNotEmpty) Padding(
@@ -145,7 +145,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
                   title: Text(e.medicine.name, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${e.medicine.genericName} · ${e.medicine.manufacturer} · ${e.medicine.packSizeLabel}',
                       maxLines: 2, overflow: TextOverflow.ellipsis),
-                  trailing: const Icon(PhosphorIconsRegular.plusCircle),
+                  trailing: const Icon(PhosphorIconsFill.plusCircle),
                   onTap: () => _confirmFromIndia(e),
                 ),
               if (q.length >= 3 && india.isLoading)
@@ -164,7 +164,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        OutlinedButton.icon(onPressed: _createNew, icon: const Icon(PhosphorIconsRegular.plus), label: const Text('New medicine')),
+        OutlinedButton.icon(onPressed: _createNew, icon: const Icon(PhosphorIconsFill.plus), label: const Text('New medicine')),
       ],
     );
   }

@@ -55,7 +55,7 @@ class _DistributorFieldState extends ConsumerState<DistributorField> {
       fieldViewBuilder: (context, c, focus, onSubmit) => TextFormField(
         controller: c,
         focusNode: focus,
-        decoration: InputDecoration(labelText: label, prefixIcon: const Icon(PhosphorIconsRegular.truck)),
+        decoration: InputDecoration(labelText: label, prefixIcon: const Icon(PhosphorIconsFill.truck)),
         textCapitalization: TextCapitalization.words,
         onChanged: onChanged,
         validator: validator,
@@ -74,7 +74,7 @@ class _DistributorFieldState extends ConsumerState<DistributorField> {
                 for (final o in options)
                   ListTile(
                     dense: true,
-                    leading: const Icon(PhosphorIconsRegular.truck, size: 18),
+                    leading: const Icon(PhosphorIconsFill.truck, size: 18),
                     title: Text(o),
                     onTap: () => onSelected(o),
                   ),
@@ -97,8 +97,8 @@ class PaymentToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return SegmentedButton<PurchasePayment>(
       segments: const [
-        ButtonSegment(value: PurchasePayment.cash, icon: Icon(PhosphorIconsRegular.money), label: Text('Cash (paid)')),
-        ButtonSegment(value: PurchasePayment.credit, icon: Icon(PhosphorIconsRegular.clockCountdown), label: Text('Udhaar (credit)')),
+        ButtonSegment(value: PurchasePayment.cash, icon: Icon(PhosphorIconsFill.money), label: Text('Cash (paid)')),
+        ButtonSegment(value: PurchasePayment.credit, icon: Icon(PhosphorIconsFill.clockCountdown), label: Text('Udhaar (credit)')),
       ],
       selected: {value},
       onSelectionChanged: (s) => onChanged(s.first),

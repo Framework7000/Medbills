@@ -46,7 +46,7 @@ class InvoiceScreen extends ConsumerWidget {
             TextButton.icon(
               key: const ValueKey('return-items'),
               onPressed: () => showReturnDialog(context, ref, sale),
-              icon: const Icon(PhosphorIconsRegular.arrowUUpLeft),
+              icon: const Icon(PhosphorIconsFill.arrowUUpLeft),
               label: const Text('Return'),
             ),
           if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.hasReturns)
@@ -62,13 +62,13 @@ class InvoiceScreen extends ConsumerWidget {
                   ));
                 }
               },
-              icon: const Icon(PhosphorIconsRegular.pencilSimple),
+              icon: const Icon(PhosphorIconsFill.pencilSimple),
               label: const Text('Edit'),
             ),
           if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.hasReturns)
             IconButton(
               tooltip: 'Cancel this sale',
-              icon: const Icon(PhosphorIconsRegular.prohibit),
+              icon: const Icon(PhosphorIconsFill.prohibit),
               onPressed: () => _cancel(context, ref, sale),
             ),
         ],
@@ -88,7 +88,7 @@ class InvoiceScreen extends ConsumerWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(Space.l),
                         child: Row(children: [
-                          Icon(PhosphorIconsRegular.checkCircle, color: AppColors.primary),
+                          Icon(PhosphorIconsFill.checkCircle, color: AppColors.primary),
                           const SizedBox(width: Space.m),
                           Expanded(
                             child: Text('${sale.invoiceNumber} saved · collect ${formatRupees(sale.payablePaise)}'
@@ -213,12 +213,12 @@ class _InvoiceActionsState extends State<_InvoiceActions> {
             for (final p in InvoicePaper.values) PopupMenuItem(value: p, child: Text('Print — ${p.label}')),
           ],
           child: IgnorePointer(
-            child: FilledButton.icon(onPressed: _busy ? null : () {}, icon: const Icon(PhosphorIconsRegular.printer), label: const Text('Print')),
+            child: FilledButton.icon(onPressed: _busy ? null : () {}, icon: const Icon(PhosphorIconsFill.printer), label: const Text('Print')),
           ),
         ),
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _run(() => InvoicePdf.save(sale, store), 'Could not save the PDF.'),
-          icon: const Icon(PhosphorIconsRegular.filePdf),
+          icon: const Icon(PhosphorIconsFill.filePdf),
           label: const Text('PDF'),
         ),
         PopupMenuButton<String>(
@@ -230,16 +230,16 @@ class _InvoiceActionsState extends State<_InvoiceActions> {
               : _share(v == 'pdf' ? BillFormat.pdf : BillFormat.photo),
           itemBuilder: (_) => const [
             PopupMenuItem(
-                value: 'pdf', child: ListTile(leading: Icon(PhosphorIconsRegular.filePdf), title: Text('Send bill as PDF'))),
+                value: 'pdf', child: ListTile(leading: Icon(PhosphorIconsFill.filePdf), title: Text('Send bill as PDF'))),
             PopupMenuItem(
-                value: 'photo', child: ListTile(leading: Icon(PhosphorIconsRegular.image), title: Text('Send bill as photo'))),
+                value: 'photo', child: ListTile(leading: Icon(PhosphorIconsFill.image), title: Text('Send bill as photo'))),
             PopupMenuItem(
-                value: 'text', child: ListTile(leading: Icon(PhosphorIconsRegular.chatText), title: Text('Send as text message'))),
+                value: 'text', child: ListTile(leading: Icon(PhosphorIconsFill.chatText), title: Text('Send as text message'))),
           ],
           child: IgnorePointer(
             child: OutlinedButton.icon(
               onPressed: _busy ? null : () {},
-              icon: const Icon(PhosphorIconsRegular.chatCircle),
+              icon: const Icon(PhosphorIconsFill.chatCircle),
               label: const Text('WhatsApp'),
             ),
           ),

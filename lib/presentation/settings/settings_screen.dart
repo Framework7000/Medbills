@@ -38,14 +38,14 @@ class SettingsScreen extends ConsumerWidget {
               Card(
                 child: Column(children: [
                   ListTile(
-                    leading: const CircleAvatar(child: Icon(PhosphorIconsRegular.user)),
+                    leading: const CircleAvatar(child: Icon(PhosphorIconsFill.user)),
                     title: Text(user.name, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${user.role.label}${user.email.isEmpty ? '' : ' · ${user.email}'}',
                         maxLines: 2, overflow: TextOverflow.ellipsis),
                   ),
                   const Divider(),
                   ListTile(
-                    leading: Icon(cloud ? PhosphorIconsRegular.cloudCheck : PhosphorIconsRegular.cloudSlash,
+                    leading: Icon(cloud ? PhosphorIconsFill.cloudCheck : PhosphorIconsFill.cloudSlash,
                         color: cloud ? AppColors.accent : AppColors.muted),
                     title: Text(cloud ? 'Synced across all store devices' : 'Demo mode'),
                     subtitle: Text(cloud
@@ -56,13 +56,13 @@ class SettingsScreen extends ConsumerWidget {
                 ]),
               ),
               const SizedBox(height: Space.l),
-              const SectionHeader('Store', icon: PhosphorIconsRegular.storefront),
+              const SectionHeader('Store', icon: PhosphorIconsFill.storefront),
               Card(
                 child: AsyncBody<StoreProfile>(
                   value: store,
                   builder: (p) => Column(children: [
                     ListTile(
-                      leading: const Icon(PhosphorIconsRegular.storefront),
+                      leading: const Icon(PhosphorIconsFill.storefront),
                       title: Text(p.name, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
                         [
@@ -76,7 +76,7 @@ class SettingsScreen extends ConsumerWidget {
                       trailing: user.role.canEditStore
                           ? IconButton(
                               tooltip: 'Edit store details',
-                              icon: const Icon(PhosphorIconsRegular.pencilSimple),
+                              icon: const Icon(PhosphorIconsFill.pencilSimple),
                               onPressed: () => showDialog<void>(context: context, builder: (_) => _StoreDialog(profile: p)),
                             )
                           : null,
@@ -86,21 +86,21 @@ class SettingsScreen extends ConsumerWidget {
               ),
               if (user.role.canEditStore) ...[
                 const SizedBox(height: Space.l),
-                const SectionHeader('Bill look: logo, signature, seal', icon: PhosphorIconsRegular.paintBrush),
+                const SectionHeader('Bill look: logo, signature, seal', icon: PhosphorIconsFill.paintBrush),
                 Card(
                   child: AsyncBody<StoreProfile>(value: store, builder: (p) => _BrandingImages(profile: p)),
                 ),
               ],
               const SizedBox(height: Space.l),
-              const SectionHeader('Appearance', icon: PhosphorIconsRegular.palette),
+              const SectionHeader('Appearance', icon: PhosphorIconsFill.palette),
               const Card(child: _AppearancePanel()),
               const SizedBox(height: Space.l),
-              const SectionHeader('Billing', icon: PhosphorIconsRegular.cashRegister),
+              const SectionHeader('Billing', icon: PhosphorIconsFill.cashRegister),
               Card(
                 child: AsyncBody<StoreProfile>(
                   value: store,
                   builder: (p) => SwitchListTile(
-                    secondary: const Icon(PhosphorIconsRegular.wallet),
+                    secondary: const Icon(PhosphorIconsFill.wallet),
                     title: const Text('Udhaar accounts'),
                     subtitle: Text(user.role.canEditStore
                         ? 'Sell on credit and track what customers owe.'
@@ -120,12 +120,12 @@ class SettingsScreen extends ConsumerWidget {
               ),
               if (user.role.canEditStore) const _MasterCorrectionsTile(),
               const SizedBox(height: Space.l),
-              const SectionHeader('Account', icon: PhosphorIconsRegular.userGear),
+              const SectionHeader('Account', icon: PhosphorIconsFill.userGear),
               Card(
                 child: Column(children: [
                   if (auth is DemoAuthService) ...[
                     ListTile(
-                      leading: const Icon(PhosphorIconsRegular.arrowsLeftRight),
+                      leading: const Icon(PhosphorIconsFill.arrowsLeftRight),
                       title: const Text('Try as another role'),
                       subtitle: const Text('See what counter staff and pharmacists can do.'),
                       trailing: DropdownButton<UserRole>(
@@ -139,14 +139,14 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ] else ...[
                     ListTile(
-                      leading: const Icon(PhosphorIconsRegular.password),
+                      leading: const Icon(PhosphorIconsFill.password),
                       title: const Text('Change password'),
-                      trailing: const Icon(PhosphorIconsRegular.caretRight),
+                      trailing: const Icon(PhosphorIconsFill.caretRight),
                       onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
                     ),
                     const Divider(),
                     ListTile(
-                      leading: const Icon(PhosphorIconsRegular.signOut, color: AppColors.danger),
+                      leading: const Icon(PhosphorIconsFill.signOut, color: AppColors.danger),
                       title: const Text('Sign out', style: TextStyle(color: AppColors.danger)),
                       onTap: () async {
                         final ok = await confirmDialog(context,
@@ -243,7 +243,7 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
               child: _busy == kind
                   ? const CircularProgressIndicator()
                   : bytes == null
-                      ? Icon(PhosphorIconsRegular.image, color: AppColors.muted.withValues(alpha: 0.6), size: 32)
+                      ? Icon(PhosphorIconsFill.image, color: AppColors.muted.withValues(alpha: 0.6), size: 32)
                       : Padding(padding: const EdgeInsets.all(6), child: Image.memory(bytes, fit: BoxFit.contain)),
             ),
             const SizedBox(height: Space.xs),
@@ -253,7 +253,7 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
               if (bytes != null)
                 IconButton(
                   tooltip: 'Remove',
-                  icon: const Icon(PhosphorIconsRegular.trash, size: 18, color: AppColors.danger),
+                  icon: const Icon(PhosphorIconsFill.trash, size: 18, color: AppColors.danger),
                   onPressed: () => _remove(kind),
                 ),
             ]),
@@ -522,7 +522,7 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
       padding: const EdgeInsets.only(top: Space.s),
       child: Card(
         child: ListTile(
-          leading: const Icon(PhosphorIconsRegular.arrowsClockwise, color: AppColors.danger),
+          leading: const Icon(PhosphorIconsFill.arrowsClockwise, color: AppColors.danger),
           title: Text('Update $total medicine${total == 1 ? '' : 's'}'),
           subtitle: Text([
             if (fixes.isNotEmpty) 'New GST rates (from 22 Sep 2025) and Schedule H1 corrections.',
@@ -530,7 +530,7 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
           ].join('\n')),
           trailing: _busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(PhosphorIconsRegular.caretRight),
+              : const Icon(PhosphorIconsFill.caretRight),
           onTap: _busy ? null : () => _review(fixes, packs),
         ),
       ),

@@ -173,7 +173,7 @@ class _PackScanDialogState extends State<_PackScanDialog> {
           ),
           TextField(
             controller: _search,
-            decoration: const InputDecoration(hintText: 'Not listed? Search', prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass)),
+            decoration: const InputDecoration(hintText: 'Not listed? Search', prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass)),
             onChanged: (_) => setState(() {}),
           ),
           const Divider(height: Space.xl),

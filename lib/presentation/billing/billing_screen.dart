@@ -441,25 +441,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   ),
             actions: widget.editMode ? null : [
               if (DeviceFeatures.isPhone)
-                IconButton(tooltip: 'Smart Scan', icon: const Icon(PhosphorIconsRegular.scanSmiley), onPressed: _openSmartScan)
+                IconButton(tooltip: 'Smart Scan', icon: const Icon(PhosphorIconsFill.scanSmiley), onPressed: _openSmartScan)
               else
                 wide
                     ? Padding(
                         padding: const EdgeInsets.only(right: Space.s),
                         child: FilledButton.tonalIcon(
                           onPressed: _openScanHub,
-                          icon: const Icon(PhosphorIconsRegular.scanSmiley),
+                          icon: const Icon(PhosphorIconsFill.scanSmiley),
                           label: const Text('Scan (F3)'),
                         ),
                       )
-                    : IconButton(tooltip: 'Scan (F3)', icon: const Icon(PhosphorIconsRegular.scanSmiley), onPressed: _openScanHub),
+                    : IconButton(tooltip: 'Scan (F3)', icon: const Icon(PhosphorIconsFill.scanSmiley), onPressed: _openScanHub),
               if (DeviceFeatures.isPhone &&
                   !ref.watch(cartProvider.select((c) => c.isEmpty)) &&
                   (ref.watch(stationsProvider).valueOrNull ?? const <ScanStation>[])
                       .any((s) => s.isAvailableAt(DateTime.now())))
                 IconButton(
                   tooltip: 'Send this bill to a counter',
-                  icon: const Icon(PhosphorIconsRegular.desktop),
+                  icon: const Icon(PhosphorIconsFill.desktop),
                   onPressed: () => sendCartToStation(context, ref),
                 ),
               if (!ref.watch(cartProvider.select((c) => c.isEmpty)))
@@ -469,7 +469,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       ref.read(cartProvider.notifier).clear();
                     }
                   },
-                  icon: const Icon(PhosphorIconsRegular.trashSimple),
+                  icon: const Icon(PhosphorIconsFill.trashSimple),
                   label: const Text('Clear'),
                 ),
               if (wide)
@@ -520,11 +520,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 }
 
 IconData _paymentIcon(PaymentMode mode) => switch (mode) {
-      PaymentMode.cash => PhosphorIconsRegular.money,
-      PaymentMode.upi => PhosphorIconsRegular.qrCode,
-      PaymentMode.split => PhosphorIconsRegular.arrowsSplit,
-      PaymentMode.card => PhosphorIconsRegular.creditCard,
-      PaymentMode.credit => PhosphorIconsRegular.notebook,
+      PaymentMode.cash => PhosphorIconsFill.money,
+      PaymentMode.upi => PhosphorIconsFill.qrCode,
+      PaymentMode.split => PhosphorIconsFill.arrowsSplit,
+      PaymentMode.card => PhosphorIconsFill.creditCard,
+      PaymentMode.credit => PhosphorIconsFill.notebook,
     };
 
 /// Opens [sale] for correcting, on a cart of its own (a bill half-made at
@@ -582,12 +582,12 @@ class _SearchField extends StatelessWidget {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'Search medicine, generic or scan barcode',
-        prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+        prefixIcon: const Icon(PhosphorIconsFill.magnifyingGlass),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
                 tooltip: 'Clear search',
-                icon: const Icon(PhosphorIconsRegular.x),
+                icon: const Icon(PhosphorIconsFill.x),
                 onPressed: () {
                   controller.clear();
                   onChanged('');
@@ -610,7 +610,7 @@ class _SearchResults extends StatelessWidget {
   Widget build(BuildContext context) {
     if (results.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsRegular.magnifyingGlassMinus,
+        icon: PhosphorIconsFill.magnifyingGlassMinus,
         title: 'No medicine matches "$query"',
         message: 'Owners and pharmacists can add new medicines from Purchases.',
       );
@@ -665,7 +665,7 @@ class _CartList extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     if (cart.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsRegular.basket,
+        icon: PhosphorIconsFill.basket,
         title: 'New bill',
         message: DeviceFeatures.isPhone
             ? 'Search or scan a medicine to start.'
@@ -733,7 +733,7 @@ class _CartList extends ConsumerWidget {
                         Text(formatRupees(line.lineTotalPaise),
                             style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
                         const SizedBox(width: 2),
-                        const Icon(PhosphorIconsRegular.pencilSimple, size: 14, color: AppColors.muted),
+                        const Icon(PhosphorIconsFill.pencilSimple, size: 14, color: AppColors.muted),
                       ]),
                     ),
                   ),
@@ -742,7 +742,7 @@ class _CartList extends ConsumerWidget {
                   IconButton(
                     tooltip: step > 1 ? 'One pack less' : 'One less',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsRegular.minusCircle),
+                    icon: const Icon(PhosphorIconsFill.minusCircle),
                     onPressed: () => ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
                   ),
                   InkWell(
@@ -774,7 +774,7 @@ class _CartList extends ConsumerWidget {
                   IconButton(
                     tooltip: step > 1 ? 'One pack more' : 'One more',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsRegular.plusCircle),
+                    icon: const Icon(PhosphorIconsFill.plusCircle),
                     onPressed: () {
                       final ok = ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
                       if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
@@ -783,7 +783,7 @@ class _CartList extends ConsumerWidget {
                   IconButton(
                     tooltip: 'Remove line',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsRegular.trash, color: AppColors.danger),
+                    icon: const Icon(PhosphorIconsFill.trash, color: AppColors.danger),
                     onPressed: () => ref.read(cartProvider.notifier).remove(i),
                   ),
                 ]),
@@ -887,7 +887,7 @@ class _PhoneCheckoutBar extends ConsumerWidget {
           ),
           FilledButton.icon(
             onPressed: cart.isEmpty || busy ? null : onOpen,
-            icon: const Icon(PhosphorIconsRegular.shoppingCartSimple),
+            icon: const Icon(PhosphorIconsFill.shoppingCartSimple),
             label: const Text('Checkout'),
           ),
         ]),
@@ -961,7 +961,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
     return ListView(
       padding: const EdgeInsets.all(Space.l),
       children: [
-        const SectionHeader('Customer', icon: PhosphorIconsRegular.userCircle),
+        const SectionHeader('Customer', icon: PhosphorIconsFill.userCircle),
         if (credit)
           _CreditCustomerPicker(selected: cart.creditCustomer, onChanged: notifier.setCreditCustomer)
         else ...[
@@ -969,7 +969,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
             controller: _name,
             decoration: const InputDecoration(
               labelText: 'Name (optional)',
-              prefixIcon: Icon(PhosphorIconsRegular.user, size: 18),
+              prefixIcon: Icon(PhosphorIconsFill.user, size: 18),
             ),
             textCapitalization: TextCapitalization.words,
             onChanged: (v) => notifier.setCustomer(name: v),
@@ -979,7 +979,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
             controller: _phone,
             decoration: const InputDecoration(
               labelText: 'Mobile (WhatsApp bill)',
-              prefixIcon: Icon(PhosphorIconsRegular.whatsappLogo, size: 18),
+              prefixIcon: Icon(PhosphorIconsFill.whatsappLogo, size: 18),
             ),
             keyboardType: TextInputType.phone,
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(15)],
@@ -987,7 +987,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           ),
         ],
         const SizedBox(height: Space.l),
-        const SectionHeader('Payment', icon: PhosphorIconsRegular.wallet),
+        const SectionHeader('Payment', icon: PhosphorIconsFill.wallet),
         Wrap(spacing: Space.s, runSpacing: Space.s, children: [
           for (final mode in PaymentMode.values.where((m) => udhaarEnabled || m != PaymentMode.credit))
             ChoiceChip(
@@ -1042,7 +1042,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(children: [
-              Icon(PhosphorIconsRegular.tag, size: 16, color: AppColors.accent),
+              Icon(PhosphorIconsFill.tag, size: 16, color: AppColors.accent),
               const SizedBox(width: Space.xs),
               Expanded(
                 child: Text(cart.appliedBillDiscountPaise > 0 ? 'Discount' : 'Add discount',
@@ -1071,7 +1071,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           onPressed: cart.isEmpty || busy ? null : _complete,
           icon: busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Icon(PhosphorIconsRegular.check),
+              : const Icon(PhosphorIconsFill.check),
           label: Text(busy ? 'Saving…' : cart.editing != null ? 'Save changes' : 'Complete sale'),
         ),
         if (ScheduleCompliance.requiresPrescriptionRecord(cart.schedules)) ...[
@@ -1101,7 +1101,7 @@ class _CreditCustomerPicker extends ConsumerWidget {
           title: Text(live.name, overflow: TextOverflow.ellipsis),
           subtitle: Text('${live.phoneNumber.isEmpty ? 'No phone' : live.phoneNumber} · ${live.outstandingBalancePaise < 0 ? 'advance' : 'owes'} ${formatRupees(live.outstandingBalancePaise.abs())}'
               '${live.creditLimitPaise > 0 ? ' of ${formatRupees(live.creditLimitPaise)} limit' : ''}'),
-          trailing: IconButton(tooltip: 'Change customer', icon: const Icon(PhosphorIconsRegular.x), onPressed: () => onChanged(null)),
+          trailing: IconButton(tooltip: 'Change customer', icon: const Icon(PhosphorIconsFill.x), onPressed: () => onChanged(null)),
         ),
       );
     }
@@ -1113,7 +1113,7 @@ class _CreditCustomerPicker extends ConsumerWidget {
           final customer = await pickCustomer(context);
           if (customer != null) onChanged(customer);
         },
-        icon: const Icon(PhosphorIconsRegular.userFocus),
+        icon: const Icon(PhosphorIconsFill.userFocus),
         label: const Text('Choose customer'),
       ),
     ]);
@@ -1228,14 +1228,14 @@ class _ScanHubState extends State<_ScanHub> {
             decoration: const InputDecoration(
               labelText: 'Barcode',
               hintText: 'Scan with the USB scanner, or type and press Enter',
-              prefixIcon: Icon(PhosphorIconsRegular.barcode),
+              prefixIcon: Icon(PhosphorIconsFill.barcode),
             ),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: Space.s),
           if (feedback != null)
             Row(children: [
-              Icon(feedback.ok ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.warningCircle,
+              Icon(feedback.ok ? PhosphorIconsFill.checkCircle : PhosphorIconsFill.warningCircle,
                   color: feedback.ok ? AppColors.accent : AppColors.danger, size: 20),
               const SizedBox(width: Space.s),
               Expanded(child: Text(feedback.message, style: text.bodyMedium)),
@@ -1249,7 +1249,7 @@ class _ScanHubState extends State<_ScanHub> {
           if (widget.onSmartScan != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(PhosphorIconsRegular.camera),
+              leading: const Icon(PhosphorIconsFill.camera),
               title: const Text('Smart Scan'),
               subtitle: const Text('Point at a barcode to add it, or tap the camera button for a pack or a bill'),
               onTap: () => _then(widget.onSmartScan!),
@@ -1257,7 +1257,7 @@ class _ScanHubState extends State<_ScanHub> {
           if (widget.onToggleStation != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(station == null ? PhosphorIconsRegular.deviceMobile : PhosphorIconsRegular.deviceMobileSlash),
+              leading: Icon(station == null ? PhosphorIconsFill.deviceMobile : PhosphorIconsFill.deviceMobileSlash),
               title: Text(station == null ? 'Use a phone as the scanner' : 'Stop receiving phone scans'),
               subtitle: Text(station == null
                   ? 'Scans made on the iPhone app appear on this bill'
@@ -1313,7 +1313,7 @@ class _IncomingScanCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
               child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(scan.ok ? PhosphorIconsRegular.bellRinging : PhosphorIconsRegular.warningCircle,
+                Icon(scan.ok ? PhosphorIconsFill.bellRinging : PhosphorIconsFill.warningCircle,
                     color: scan.ok ? AppColors.accent : AppColors.danger, size: 20),
                 const SizedBox(width: Space.s),
                 Flexible(

@@ -39,7 +39,7 @@ class PurchasePaymentScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: Space.m),
               child: IgnorePointer(
                 child: FilledButton.tonalIcon(
-                    onPressed: _noop, icon: const Icon(PhosphorIconsRegular.plus), label: const Text('Add')),
+                    onPressed: _noop, icon: const Icon(PhosphorIconsFill.plus), label: const Text('Add')),
               ),
             ),
             onSelected: (v) => switch (v) {
@@ -49,10 +49,10 @@ class PurchasePaymentScreen extends ConsumerWidget {
               _ => showDistributorDialog(context),
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'bill', child: ListTile(leading: Icon(PhosphorIconsRegular.receipt), title: Text('Purchase bill'))),
-              PopupMenuItem(value: 'old', child: ListTile(leading: Icon(PhosphorIconsRegular.clockCounterClockwise), title: Text('Old bill (udhaar)'))),
-              PopupMenuItem(value: 'pay', child: ListTile(leading: Icon(PhosphorIconsRegular.handCoins), title: Text('Payment'))),
-              PopupMenuItem(value: 'dist', child: ListTile(leading: Icon(PhosphorIconsRegular.truck), title: Text('Distributor / MR'))),
+              PopupMenuItem(value: 'bill', child: ListTile(leading: Icon(PhosphorIconsFill.receipt), title: Text('Purchase bill'))),
+              PopupMenuItem(value: 'old', child: ListTile(leading: Icon(PhosphorIconsFill.clockCounterClockwise), title: Text('Old bill (udhaar)'))),
+              PopupMenuItem(value: 'pay', child: ListTile(leading: Icon(PhosphorIconsFill.handCoins), title: Text('Payment'))),
+              PopupMenuItem(value: 'dist', child: ListTile(leading: Icon(PhosphorIconsFill.truck), title: Text('Distributor / MR'))),
             ],
           ),
         ],
@@ -70,27 +70,27 @@ class PurchasePaymentScreen extends ConsumerWidget {
             StatGrid(children: [
               StatTile(
                 label: 'Udhaar owed',
-                icon: PhosphorIconsRegular.notebook,
+                icon: PhosphorIconsFill.notebook,
                 paise: ledger.totalOutstandingPaise,
                 color: AppColors.danger,
                 caption: '${ledger.accounts.values.where((a) => a.outstandingPaise > 0).length} distributors',
               ),
               StatTile(
                 label: 'Purchase today',
-                icon: PhosphorIconsRegular.truck,
+                icon: PhosphorIconsFill.truck,
                 paise: day.purchasePaise,
                 caption: 'Cash ${formatRupees(day.cashPurchasePaise)} · Udhaar ${formatRupees(day.creditPurchasePaise)}',
               ),
               StatTile(
                 label: 'Paid today',
-                icon: PhosphorIconsRegular.handCoins,
+                icon: PhosphorIconsFill.handCoins,
                 paise: day.paidOutPaise,
                 color: AppColors.warning,
                 caption: 'Cash buys ${formatRupees(day.cashPurchasePaise)} + payments ${formatRupees(day.paymentsPaise)}',
               ),
               StatTile(
                 label: 'This month',
-                icon: PhosphorIconsRegular.calendarBlank,
+                icon: PhosphorIconsFill.calendarBlank,
                 paise: month.purchasePaise,
                 caption: 'Bought · paid ${formatRupees(month.paidOutPaise)}',
               ),
@@ -101,9 +101,9 @@ class PurchasePaymentScreen extends ConsumerWidget {
             ],
           ]);
           final sections = [
-            _Section(title: 'Purchases', icon: PhosphorIconsRegular.receipt, child: _BillList(bills: bills, ledger: ledger)),
-            _Section(title: 'Payments', icon: PhosphorIconsRegular.handCoins, child: _PaymentList(payments: payments)),
-            _Section(title: 'Distributors', icon: PhosphorIconsRegular.truck, child: _DistributorList(ledger: ledger)),
+            _Section(title: 'Purchases', icon: PhosphorIconsFill.receipt, child: _BillList(bills: bills, ledger: ledger)),
+            _Section(title: 'Payments', icon: PhosphorIconsFill.handCoins, child: _PaymentList(payments: payments)),
+            _Section(title: 'Distributors', icon: PhosphorIconsFill.truck, child: _DistributorList(ledger: ledger)),
           ];
           return LayoutBuilder(builder: (context, c) {
             if (c.maxWidth >= 1100) {
@@ -180,7 +180,7 @@ class _Reminders extends StatelessWidget {
         padding: const EdgeInsets.all(Space.m),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            const Icon(PhosphorIconsRegular.bellRinging, color: AppColors.warning),
+            const Icon(PhosphorIconsFill.bellRinging, color: AppColors.warning),
             const SizedBox(width: Space.s),
             Expanded(child: Text('To pay: ${formatRupees(total)}', style: text.titleMedium?.copyWith(color: AppColors.warning))),
           ]),
@@ -283,7 +283,7 @@ class _BillListState extends State<_BillList> {
       Expanded(
         child: shown.isEmpty
             ? const EmptyState(
-                icon: PhosphorIconsRegular.receipt,
+                icon: PhosphorIconsFill.receipt,
                 title: 'No bills',
                 message: 'Distributor bills appear here. Add an old bill with + Add.',
               )
@@ -332,12 +332,12 @@ class _PaymentList extends StatelessWidget {
     final shown = payments.where((p) => !p.cancelled).toList();
     if (shown.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsRegular.handCoins,
+        icon: PhosphorIconsFill.handCoins,
         title: 'No payments yet',
         message: 'Record money paid to a distributor or MR.',
         action: FilledButton.icon(
           onPressed: () => showSupplierPaymentDialog(context),
-          icon: const Icon(PhosphorIconsRegular.plus),
+          icon: const Icon(PhosphorIconsFill.plus),
           label: const Text('Payment'),
         ),
       );
@@ -369,11 +369,11 @@ class _DistributorList extends StatelessWidget {
     final list = ledger.sorted;
     if (list.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsRegular.truck,
+        icon: PhosphorIconsFill.truck,
         title: 'No distributors yet',
         action: FilledButton.icon(
           onPressed: () => showDistributorDialog(context),
-          icon: const Icon(PhosphorIconsRegular.plus),
+          icon: const Icon(PhosphorIconsFill.plus),
           label: const Text('Distributor'),
         ),
       );
@@ -432,14 +432,14 @@ class DistributorScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Edit name, phone, credit days',
-            icon: const Icon(PhosphorIconsRegular.pencilSimple),
+            icon: const Icon(PhosphorIconsFill.pencilSimple),
             onPressed: () => showDistributorDialog(context, distributor: a.distributor),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showSupplierPaymentDialog(context, distributorName: a.distributor.name),
-        icon: const Icon(PhosphorIconsRegular.handCoins),
+        icon: const Icon(PhosphorIconsFill.handCoins),
         label: const Text('Pay'),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 96), children: [
@@ -480,7 +480,7 @@ class DistributorScreen extends ConsumerWidget {
                 onEdit: () => showSupplierPaymentDialog(context, payment: p),
                 title: Text(formatRupees(p.amountPaise)),
                 subtitle: '${p.via.label}${p.billNumber.isEmpty ? '' : ' · bill ${p.billNumber}'} · ${_dates.format(p.paidOn)}',
-                trailing: const Icon(PhosphorIconsRegular.pencilSimple, size: 18),
+                trailing: const Icon(PhosphorIconsFill.pencilSimple, size: 18),
               ),
           ]),
         ),

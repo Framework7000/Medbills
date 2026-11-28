@@ -375,11 +375,11 @@ class _ScannerScreenState extends State<_ScannerScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  roundButton(PhosphorIconsRegular.x, 'Close', () => Navigator.of(context).pop()),
+                  roundButton(PhosphorIconsFill.x, 'Close', () => Navigator.of(context).pop()),
                   const SizedBox(width: Space.s),
                   Expanded(child: Center(child: widget.compactHeader ?? const SizedBox.shrink())),
                   const SizedBox(width: Space.s),
-                  roundButton(PhosphorIconsRegular.flashlight, 'Torch', () => _camera?.toggleTorch()),
+                  roundButton(PhosphorIconsFill.flashlight, 'Torch', () => _camera?.toggleTorch()),
                 ],
               ),
             ),
@@ -417,7 +417,7 @@ class _ScannerScreenState extends State<_ScannerScreen> {
                                   alignment: Alignment.centerLeft,
                                   child: TextButton.icon(
                                     onPressed: _tapUndo,
-                                    icon: const Icon(PhosphorIconsRegular.arrowUUpLeft),
+                                    icon: const Icon(PhosphorIconsFill.arrowUUpLeft),
                                     label: Text('Undo ($_undoSecondsLeft s)'),
                                   ),
                                 ),
@@ -464,7 +464,7 @@ class _ScannerScreenState extends State<_ScannerScreen> {
         actions: [
           IconButton(
             tooltip: 'Torch',
-            icon: const Icon(PhosphorIconsRegular.flashlight),
+            icon: const Icon(PhosphorIconsFill.flashlight),
             onPressed: () => _controller.toggleTorch(),
           ),
         ],
@@ -519,7 +519,7 @@ class _ScannerScreenState extends State<_ScannerScreen> {
                   heroTag: null,
                   tooltip: 'Photograph a pack or a bill',
                   onPressed: _busy ? null : _onCapture,
-                  child: const Icon(PhosphorIconsRegular.camera),
+                  child: const Icon(PhosphorIconsFill.camera),
                 ),
               ),
           ]),
@@ -555,7 +555,7 @@ class _ScannerScreenState extends State<_ScannerScreen> {
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: _tapUndo,
-                      icon: const Icon(PhosphorIconsRegular.arrowUUpLeft),
+                      icon: const Icon(PhosphorIconsFill.arrowUUpLeft),
                       label: Text('Undo ($_undoSecondsLeft s)'),
                     ),
                   ),
@@ -595,7 +595,7 @@ class _AnimatedFeedback extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
       ),
       child: Row(children: [
-        Icon(feedback.ok ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.warningCircle,
+        Icon(feedback.ok ? PhosphorIconsFill.checkCircle : PhosphorIconsFill.warningCircle,
             color: feedback.ok ? AppColors.accent : AppColors.danger),
         const SizedBox(width: Space.s),
         Expanded(child: Text(feedback.message, maxLines: 3, overflow: TextOverflow.ellipsis, style: text.bodyMedium)),
@@ -689,7 +689,7 @@ class _ConfirmBurstState extends State<_ConfirmBurst> with SingleTickerProviderS
               width: 96,
               height: 96,
               decoration: const BoxDecoration(color: Color(0xCC1E8E5A), shape: BoxShape.circle),
-              child: const Icon(PhosphorIconsRegular.check, color: Colors.white, size: 56),
+              child: const Icon(PhosphorIconsFill.check, color: Colors.white, size: 56),
             ),
           ),
         );
@@ -756,17 +756,17 @@ class _GuidePill extends StatelessWidget {
   final CaptureHint hint;
 
   static IconData _icon(CaptureHint h) => switch (h) {
-        CaptureHint.pointAtBill || CaptureHint.stillLooking => PhosphorIconsRegular.scan,
-        CaptureHint.moreLight => PhosphorIconsRegular.flashlight,
-        CaptureHint.tooBright => PhosphorIconsRegular.sun,
-        CaptureHint.packSeen => PhosphorIconsRegular.barcode,
-        CaptureHint.billFound || CaptureHint.moveCloser => PhosphorIconsRegular.magnifyingGlassPlus,
-        CaptureHint.moveBack => PhosphorIconsRegular.arrowsOut,
-        CaptureHint.turnSideways => PhosphorIconsRegular.deviceRotate,
-        CaptureHint.centre => PhosphorIconsRegular.crosshair,
-        CaptureHint.straighten => PhosphorIconsRegular.deviceMobile,
-        CaptureHint.holdSteady => PhosphorIconsRegular.handPalm,
-        CaptureHint.ready || CaptureHint.captured => PhosphorIconsRegular.checkCircle,
+        CaptureHint.pointAtBill || CaptureHint.stillLooking => PhosphorIconsFill.scan,
+        CaptureHint.moreLight => PhosphorIconsFill.flashlight,
+        CaptureHint.tooBright => PhosphorIconsFill.sun,
+        CaptureHint.packSeen => PhosphorIconsFill.barcode,
+        CaptureHint.billFound || CaptureHint.moveCloser => PhosphorIconsFill.magnifyingGlassPlus,
+        CaptureHint.moveBack => PhosphorIconsFill.arrowsOut,
+        CaptureHint.turnSideways => PhosphorIconsFill.deviceRotate,
+        CaptureHint.centre => PhosphorIconsFill.crosshair,
+        CaptureHint.straighten => PhosphorIconsFill.deviceMobile,
+        CaptureHint.holdSteady => PhosphorIconsFill.handPalm,
+        CaptureHint.ready || CaptureHint.captured => PhosphorIconsFill.checkCircle,
       };
 
   @override

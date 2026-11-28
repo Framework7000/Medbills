@@ -95,7 +95,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                     Text(subtitle, style: text.bodySmall?.copyWith(color: AppColors.muted)),
                   ]),
                 ),
-                if (onTap != null) const Icon(PhosphorIconsRegular.caretRight),
+                if (onTap != null) const Icon(PhosphorIconsFill.caretRight),
               ]),
               if (extra != null) ...[const SizedBox(height: Space.m), extra],
             ]),
@@ -107,7 +107,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final cards = <Widget>[
       if (DeviceFeatures.cameraScanning)
         action(
-          icon: PhosphorIconsRegular.scanSmiley,
+          icon: PhosphorIconsFill.scanSmiley,
           title: 'Smart Scan',
           subtitle: mode == ScanMode.receiving
               ? 'Photograph each pack — they build into one bill to review.'
@@ -119,13 +119,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
       if (!phone)
         action(
-          icon: PhosphorIconsRegular.barcode,
+          icon: PhosphorIconsFill.barcode,
           title: 'USB / Bluetooth scanner',
           subtitle: 'Scan or type a code, then Enter — goes onto the Billing bill.',
           extra: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             TextField(
               controller: _code,
-              decoration: const InputDecoration(hintText: 'Barcode', prefixIcon: Icon(PhosphorIconsRegular.qrCode)),
+              decoration: const InputDecoration(hintText: 'Barcode', prefixIcon: Icon(PhosphorIconsFill.qrCode)),
               onSubmitted: (_) => _submitCode(),
             ),
             if (_feedback != null) ...[
@@ -142,7 +142,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
       if (!DeviceFeatures.cameraScanning)
         action(
-          icon: PhosphorIconsRegular.fileText,
+          icon: PhosphorIconsFill.fileText,
           title: 'Read a medicine pack',
           subtitle: 'Works in the iPhone / Android app.',
           onTap: null,
