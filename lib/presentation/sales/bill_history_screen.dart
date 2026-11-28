@@ -190,7 +190,7 @@ class _SaleTile extends StatelessWidget {
         ],
         if (sale.discountPaise > 0) ...[
           const SizedBox(width: Space.xs),
-          const Pill('Discount', foreground: AppColors.accent, background: AppColors.primaryContainer),
+          Pill('Discount', foreground: AppColors.accent, background: AppColors.primaryContainer),
         ],
       ]),
       subtitle: Text(

@@ -1,9 +1,13 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../state/appearance.dart';
+
 class AppColors {
-  static const primary = Color(0xFF14493D);
-  static const primaryContainer = Color(0xFFD7EBE3);
-  static const accent = Color(0xFF1E8E5A);
+  // The brand colours follow the theme chosen in Settings (see AppTheme).
+  static Color primary = const Color(0xFF14493D);
+  static Color primaryContainer = const Color(0xFFD7EBE3);
+  static Color accent = const Color(0xFF1E8E5A);
   static const surface = Color(0xFFFFFFFF);
   static const scaffold = Color(0xFFF6F8F9);
   static const border = Color(0xFFDDE3E8);
@@ -36,6 +40,15 @@ extension ResponsiveContext on BuildContext {
   double get screenWidth => MediaQuery.sizeOf(this).width;
   bool get isWide => screenWidth >= Breakpoints.wide;
   bool get usesRail => screenWidth >= Breakpoints.rail;
+}
+
+/// Puts [palette]'s colours into [AppColors] (read directly by many
+/// widgets), then builds the theme from them.
+ThemeData buildThemeFor(AppPalette palette) {
+  AppColors.primary = palette.primary;
+  AppColors.primaryContainer = palette.container;
+  AppColors.accent = palette.accent;
+  return buildTheme();
 }
 
 ThemeData buildTheme() {
@@ -119,12 +132,20 @@ ThemeData buildTheme() {
       minVerticalPadding: Space.s,
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    navigationBarTheme: const NavigationBarThemeData(
+    // One smooth, gentle transition between screens on every device.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+    }),
+    navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.surface,
       indicatorColor: AppColors.primaryContainer,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
     ),
-    navigationRailTheme: const NavigationRailThemeData(
+    navigationRailTheme: NavigationRailThemeData(
       backgroundColor: AppColors.surface,
       indicatorColor: AppColors.primaryContainer,
     ),

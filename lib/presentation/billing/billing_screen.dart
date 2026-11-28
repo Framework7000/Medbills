@@ -1042,7 +1042,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(children: [
-              const Icon(PhosphorIconsRegular.tag, size: 16, color: AppColors.accent),
+              Icon(PhosphorIconsRegular.tag, size: 16, color: AppColors.accent),
               const SizedBox(width: Space.xs),
               Expanded(
                 child: Text(cart.appliedBillDiscountPaise > 0 ? 'Discount' : 'Add discount',

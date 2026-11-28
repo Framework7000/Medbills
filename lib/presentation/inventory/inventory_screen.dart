@@ -179,7 +179,7 @@ class _StockValueBar extends StatelessWidget {
       decoration: BoxDecoration(color: AppColors.primaryContainer, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          const Icon(PhosphorIconsRegular.coins, color: AppColors.primary, size: 28),
+          Icon(PhosphorIconsRegular.coins, color: AppColors.primary, size: 28),
           const SizedBox(width: Space.m),
           tile('Stock value (cost)', formatRupees(value.costPaise), color: AppColors.primary),
           tile('At MRP', formatRupees(value.mrpPaise)),

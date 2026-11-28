@@ -276,10 +276,10 @@ class _SupplierBillDropZoneState extends ConsumerState<SupplierBillDropZone> {
             child: IgnorePointer(
               child: Container(
                 color: AppColors.primaryContainer.withValues(alpha: 0.85),
-                child: const Center(
+                child: Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(PhosphorIconsRegular.downloadSimple, size: 40, color: AppColors.primary),
-                    SizedBox(height: Space.s),
+                    const SizedBox(height: Space.s),
                     Text('Drop to add as a supplier bill', style: TextStyle(color: AppColors.primary)),
                   ]),
                 ),
@@ -888,7 +888,7 @@ class _LineCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.m, Space.s),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (line.received)
-              const Padding(padding: EdgeInsets.all(Space.m), child: Icon(PhosphorIconsRegular.checkCircle, color: AppColors.accent))
+              Padding(padding: const EdgeInsets.all(Space.m), child: Icon(PhosphorIconsRegular.checkCircle, color: AppColors.accent))
             else
               Checkbox(value: line.include, onChanged: editable ? (v) => onInclude(v ?? false) : null),
             Expanded(

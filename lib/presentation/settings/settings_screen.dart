@@ -10,6 +10,7 @@ import '../../domain/models/store_profile.dart';
 import '../../domain/services/master_corrections.dart';
 import '../../platform/photo_compress.dart';
 import '../../state/providers.dart';
+import '../../state/appearance.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -90,6 +91,9 @@ class SettingsScreen extends ConsumerWidget {
                   child: AsyncBody<StoreProfile>(value: store, builder: (p) => _BrandingImages(profile: p)),
                 ),
               ],
+              const SizedBox(height: Space.l),
+              const SectionHeader('Appearance', icon: PhosphorIconsRegular.palette),
+              const Card(child: _AppearancePanel()),
               const SizedBox(height: Space.l),
               const SectionHeader('Billing', icon: PhosphorIconsRegular.cashRegister),
               Card(
@@ -582,5 +586,68 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+/// Colour theme and text size, kept on this device.
+class _AppearancePanel extends ConsumerWidget {
+  const _AppearancePanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.all(Space.l),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Colour', style: text.labelLarge),
+        const SizedBox(height: Space.s),
+        Wrap(spacing: Space.m, runSpacing: Space.m, children: [
+          for (final p in AppPalette.values)
+            Tooltip(
+              message: p.label,
+              child: InkWell(
+                key: ValueKey('palette-${p.name}'),
+                customBorder: const CircleBorder(),
+                onTap: () => notifier.setPalette(p),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [p.primary, p.accent],
+                    ),
+                    border: Border.all(color: look.palette == p ? p.primary : AppColors.border, width: look.palette == p ? 3 : 1),
+                    boxShadow: [
+                      if (look.palette == p) BoxShadow(color: p.primary.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2)),
+                    ],
+                  ),
+                  child: look.palette == p ? const Icon(PhosphorIconsBold.check, color: Colors.white, size: 20) : null,
+                ),
+              ),
+            ),
+        ]),
+        const SizedBox(height: Space.xs),
+        Text(look.palette.label, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        const SizedBox(height: Space.l),
+        Text('Text size', style: text.labelLarge),
+        const SizedBox(height: Space.s),
+        SegmentedButton<TextSize>(
+          key: const ValueKey('text-size'),
+          showSelectedIcon: false,
+          segments: [
+            for (final t in TextSize.values)
+              ButtonSegment(value: t, label: Text(t.label, style: TextStyle(fontSize: 13 * t.scale))),
+          ],
+          selected: {look.textSize},
+          onSelectionChanged: (v) => notifier.setTextSize(v.first),
+        ),
+      ]),
+    );
   }
 }

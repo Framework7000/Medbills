@@ -62,7 +62,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(PhosphorIconsRegular.firstAidKit, size: 48, color: AppColors.primary),
+                          Icon(PhosphorIconsRegular.firstAidKit, size: 48, color: AppColors.primary),
                           const SizedBox(height: Space.s),
                           Text('MedBills', textAlign: TextAlign.center, style: text.headlineSmall?.copyWith(color: AppColors.primary)),
                           Text('Sign in to your store', textAlign: TextAlign.center,

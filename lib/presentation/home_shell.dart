@@ -202,7 +202,7 @@ class _RailHeader extends ConsumerWidget {
       child: SizedBox(
         width: 88,
         child: Column(children: [
-          const Icon(PhosphorIconsRegular.firstAidKit, color: AppColors.primary, size: 32),
+          Icon(PhosphorIconsRegular.firstAidKit, color: AppColors.primary, size: 32),
           const SizedBox(height: Space.xs),
           Text(user.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
               style: text.labelSmall),

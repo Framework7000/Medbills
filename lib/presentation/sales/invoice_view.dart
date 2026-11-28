@@ -88,7 +88,7 @@ class InvoiceScreen extends ConsumerWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(Space.l),
                         child: Row(children: [
-                          const Icon(PhosphorIconsRegular.checkCircle, color: AppColors.primary),
+                          Icon(PhosphorIconsRegular.checkCircle, color: AppColors.primary),
                           const SizedBox(width: Space.m),
                           Expanded(
                             child: Text('${sale.invoiceNumber} saved · collect ${formatRupees(sale.payablePaise)}'
@@ -283,7 +283,7 @@ class InvoicePaperView extends StatelessWidget {
               else if (sale.isCancelled)
                 const Pill('CANCELLED', foreground: AppColors.danger, background: AppColors.dangerContainer)
               else
-                const Pill('TAX INVOICE', foreground: AppColors.primary, background: AppColors.primaryContainer),
+                Pill('TAX INVOICE', foreground: AppColors.primary, background: AppColors.primaryContainer),
               const SizedBox(height: Space.xs),
               Text(sale.invoiceNumber, style: text.titleSmall),
               Text(date, style: muted),

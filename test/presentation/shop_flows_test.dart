@@ -8,6 +8,8 @@ import 'package:nuskha_pms/domain/models/bill_scan.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
+import 'package:nuskha_pms/presentation/theme.dart';
+import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -240,6 +242,31 @@ void main() {
       final before = find.byTooltip('One pack more').first;
       await tester.tap(before);
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a colour theme and a bigger text size are chosen in Settings and kept ($w wide)', (tester) async {
+      await start(tester);
+      await _open(tester, 'Settings');
+      Finder settingsList() => find.ancestor(of: find.text('Store'), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('palette-ocean')), 300, scrollable: settingsList());
+      await tester.ensureVisible(find.byKey(const ValueKey('palette-ocean')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('palette-ocean')));
+      await _settle(tester);
+      expect(AppColors.primary, AppPalette.ocean.primary);
+      final prefs = await tester.runAsync(SharedPreferences.getInstance);
+      expect(prefs!.getString('appearance.palette'), 'ocean');
+      expect(tester.takeException(), isNull);
+
+      // The app starts again on its first screen in the new colours.
+      await _open(tester, 'Settings');
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('text-size')), 300, scrollable: settingsList());
+      await tester.ensureVisible(find.byKey(const ValueKey('text-size')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Large'));
+      await _settle(tester);
+      expect(MediaQuery.of(tester.element(find.byKey(const ValueKey('text-size')))).textScaler.scale(10), closeTo(11.2, 0.01));
       expect(tester.takeException(), isNull);
     });
 

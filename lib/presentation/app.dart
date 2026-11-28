@@ -2,21 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
+import '../state/appearance.dart';
 import '../state/providers.dart';
 import 'home_shell.dart';
 import 'login_screen.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 
-class MedBillsApp extends StatelessWidget {
+class MedBillsApp extends ConsumerWidget {
   const MedBillsApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ref.watch(appearanceProvider);
     return MaterialApp(
+      // A new colour theme repaints every screen (many read the brand colour
+      // directly), so the app is rebuilt fresh with it.
+      key: ValueKey(look.palette),
       title: 'MedBills',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
+      theme: buildThemeFor(look.palette),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * look.textSize.scale)),
+          child: child!,
+        );
+      },
       home: const AuthGate(),
     );
   }
