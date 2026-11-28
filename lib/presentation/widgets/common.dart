@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/auth_service.dart';
 import '../../data/pharmacy_repository.dart';
 import '../../domain/models/schedule_type.dart';
+import '../../domain/services/medicine_form.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/checkout_engine.dart';
 import '../../domain/services/fefo_selector.dart';
@@ -142,6 +143,38 @@ class SectionHeader extends StatelessWidget {
         Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
         ?trailing,
       ]),
+    );
+  }
+}
+
+/// A small tile showing what kind of medicine this is (tablet, syrup,
+/// drops, injection, cream, inhaler, device), from its name and pack.
+class MedicineIcon extends StatelessWidget {
+  const MedicineIcon({super.key, required this.name, required this.packLabel, this.size = 36});
+
+  final String name;
+  final String packLabel;
+  final double size;
+
+  static (IconData, Color, Color) styleOf(MedicineForm form) => switch (form) {
+        MedicineForm.tablet => (PhosphorIconsRegular.pill, AppColors.primary, AppColors.primaryContainer),
+        MedicineForm.liquid => (PhosphorIconsRegular.flask, const Color(0xFF1F5A99), AppColors.infoContainer),
+        MedicineForm.drops => (PhosphorIconsRegular.drop, const Color(0xFF0E7490), const Color(0xFFDDF3F7)),
+        MedicineForm.injection => (PhosphorIconsRegular.syringe, AppColors.danger, AppColors.dangerContainer),
+        MedicineForm.topical => (PhosphorIconsRegular.eyedropper, AppColors.warning, AppColors.warningContainer),
+        MedicineForm.inhaler => (PhosphorIconsRegular.sprayBottle, const Color(0xFF5B3FA0), const Color(0xFFECE6F7)),
+        MedicineForm.device => (PhosphorIconsRegular.bandaids, AppColors.muted, AppColors.infoContainer),
+        MedicineForm.other => (PhosphorIconsRegular.firstAidKit, AppColors.muted, AppColors.infoContainer),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, fg, bg) = styleOf(medicineFormOf(name, packLabel));
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * 0.28)),
+      child: Icon(icon, size: size * 0.55, color: fg),
     );
   }
 }

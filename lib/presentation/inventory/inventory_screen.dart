@@ -203,6 +203,7 @@ class _StockTile extends StatelessWidget {
     return ListTile(
       onTap: () =>
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MedicineDetailScreen(medicineId: m.id))),
+      leading: MedicineIcon(name: m.name, packLabel: m.packSizeLabel),
       title: Row(
         children: [
           Flexible(child: Text(m.name, overflow: TextOverflow.ellipsis)),

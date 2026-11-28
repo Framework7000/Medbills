@@ -132,6 +132,8 @@ class _DistributorOrder extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: Space.xs),
                 child: Row(
                   children: [
+                    MedicineIcon(name: l.medicine.name, packLabel: l.medicine.packSizeLabel, size: 32),
+                    const SizedBox(width: Space.m),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

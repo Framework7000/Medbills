@@ -625,6 +625,7 @@ class _SearchResults extends StatelessWidget {
         final next = s.nextBatch;
         return ListTile(
           onTap: () => onPick(s),
+          leading: MedicineIcon(name: s.medicine.name, packLabel: s.medicine.packSizeLabel),
           title: Row(children: [
             Flexible(child: Text(s.medicine.name, overflow: TextOverflow.ellipsis)),
             const SizedBox(width: Space.s),
@@ -689,6 +690,8 @@ class _CartList extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xs, Space.s),
             child: Row(children: [
+              MedicineIcon(name: line.name, packLabel: stock?.medicine.packSizeLabel ?? '', size: 32),
+              const SizedBox(width: Space.m),
               Expanded(
                 child: DoubleClickArea(
                   onDoubleClick: () => _editPrice(context, ref, i, line),
