@@ -80,12 +80,12 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             controller: _query,
             decoration: InputDecoration(
               hintText: 'Invoice no., customer, mobile or medicine',
-              prefixIcon: const Icon(PhosphorIconsFill.magnifyingGlass),
+              prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
               suffixIcon: _query.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Clear',
-                      icon: const Icon(PhosphorIconsFill.x),
+                      icon: const Icon(PhosphorIconsBold.x),
                       onPressed: () => setState(_query.clear),
                     ),
             ),
@@ -99,7 +99,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
             children: [
               InputChip(
-                avatar: const Icon(PhosphorIconsFill.calendar, size: 16),
+                avatar: const Icon(PhosphorIconsBold.calendar, size: 16),
                 label: Text(day == null ? 'Latest bills' : DateFormat('d MMM yyyy').format(day)),
                 onPressed: _pickDay,
                 onDeleted: day == null ? null : () => setState(() => _day = null),
@@ -131,7 +131,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
               final total = live.fold<int>(0, (sum, s) => sum + s.payablePaise);
               if (shown.isEmpty) {
                 return EmptyState(
-                  icon: PhosphorIconsFill.receipt,
+                  icon: PhosphorIconsBold.receipt,
                   title: list.isEmpty ? (day == null ? 'No bills yet' : 'No bills on this day') : 'Nothing matches',
                   message: list.isEmpty && day == null ? 'Completed sales from every counter appear here.' : null,
                 );

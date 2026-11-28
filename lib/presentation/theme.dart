@@ -107,22 +107,47 @@ ThemeData buildTheme() {
       contentPadding: EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.m),
       isDense: true,
     ),
+    // Buttons: rounded, a soft brand-coloured shadow that lifts on hover and
+    // settles when pressed, short labels.
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 44),
-        padding: const EdgeInsets.symmetric(horizontal: Space.l),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(64, 46)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.xl)),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        textStyle: WidgetStatePropertyAll(text.titleSmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2)),
+        animationDuration: const Duration(milliseconds: 180),
+        elevation: WidgetStateProperty.resolveWith((s) {
+          if (s.contains(WidgetState.disabled) || s.contains(WidgetState.pressed)) return 0;
+          if (s.contains(WidgetState.hovered)) return 4;
+          return 1;
+        }),
+        shadowColor: WidgetStatePropertyAll(AppColors.primary.withValues(alpha: 0.28)),
+        overlayColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.10)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(64, 44),
+        minimumSize: const Size(64, 46),
         padding: const EdgeInsets.symmetric(horizontal: Space.l),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        animationDuration: const Duration(milliseconds: 180),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        foregroundColor: AppColors.primary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      ),
     ),
     chipTheme: const ChipThemeData(
       side: BorderSide(color: AppColors.border),

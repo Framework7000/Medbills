@@ -206,7 +206,7 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
                   suffixIcon: DeviceFeatures.cameraScanning
                       ? IconButton(
                           tooltip: 'Scan with camera',
-                          icon: const Icon(PhosphorIconsFill.scanSmiley),
+                          icon: const Icon(PhosphorIconsBold.scanSmiley),
                           onPressed: () async {
                             final code = await scanSingleBarcode(context);
                             final gtin = code == null ? null : (Gs1Parser.parse(code).gtin ?? code);

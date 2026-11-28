@@ -45,7 +45,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
           TextField(
             controller: _query,
             autofocus: true,
-            decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass)),
+            decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass)),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: Space.s),
@@ -57,7 +57,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                     .where((c) => q.isEmpty || c.name.toLowerCase().contains(q) || c.phoneNumber.contains(q))
                     .toList();
                 if (matches.isEmpty) {
-                  return EmptyState(icon: PhosphorIconsFill.userMinus, title: list.isEmpty ? 'No customers yet' : 'No match');
+                  return EmptyState(icon: PhosphorIconsBold.userMinus, title: list.isEmpty ? 'No customers yet' : 'No match');
                 }
                 return ListView.builder(
                   itemCount: matches.length,
@@ -80,7 +80,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton.icon(
-          icon: const Icon(PhosphorIconsFill.userPlus),
+          icon: const Icon(PhosphorIconsBold.userPlus),
           label: const Text('New customer'),
           onPressed: () async {
             final created = await showNewCustomerDialog(context, initialName: _query.text.trim());

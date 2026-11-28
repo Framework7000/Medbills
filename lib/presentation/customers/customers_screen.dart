@@ -37,7 +37,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         actions: [
           IconButton(
             tooltip: 'New customer',
-            icon: const Icon(PhosphorIconsFill.userPlus),
+            icon: const Icon(PhosphorIconsBold.userPlus),
             onPressed: () => showNewCustomerDialog(context),
           ),
         ],
@@ -60,7 +60,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 const SizedBox(height: Space.s),
                 TextField(
                   controller: _query,
-                  decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass)),
+                  decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass)),
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: Space.s),
@@ -77,7 +77,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             Expanded(
               child: shown.isEmpty
                   ? EmptyState(
-                      icon: PhosphorIconsFill.wallet,
+                      icon: PhosphorIconsBold.wallet,
                       title: list.isEmpty ? 'No udhaar customers yet' : 'Nobody matches',
                       message: list.isEmpty ? 'Choose "Udhaar" as the payment mode on a bill to start an account.' : null,
                     )
@@ -153,7 +153,7 @@ class CustomerLedgerScreen extends ConsumerWidget {
                     onPressed: customer.outstandingBalancePaise <= 0
                         ? null
                         : () => showReceivePaymentDialog(context, ref, customer),
-                    icon: const Icon(PhosphorIconsFill.coins),
+                    icon: const Icon(PhosphorIconsBold.coins),
                     label: const Text('Receive'),
                   ),
                 ]),
@@ -164,7 +164,7 @@ class CustomerLedgerScreen extends ConsumerWidget {
             child: AsyncBody<List<CreditLedgerEntry>>(
               value: ledger,
               builder: (entries) => entries.isEmpty
-                  ? const EmptyState(icon: PhosphorIconsFill.clockCounterClockwise, title: 'No entries yet')
+                  ? const EmptyState(icon: PhosphorIconsBold.clockCounterClockwise, title: 'No entries yet')
                   : ListView.separated(
                       itemCount: entries.length,
                       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
@@ -172,7 +172,7 @@ class CustomerLedgerScreen extends ConsumerWidget {
                         final e = entries[i];
                         final increases = e.type == CreditEntryType.creditSale;
                         return ListTile(
-                          leading: Icon(increases ? PhosphorIconsFill.arrowUp : PhosphorIconsFill.arrowDown,
+                          leading: Icon(increases ? PhosphorIconsBold.arrowUp : PhosphorIconsBold.arrowDown,
                               color: increases ? AppColors.danger : AppColors.accent),
                           title: Text(e.type.label + (e.invoiceNumber == null ? '' : ' · ${e.invoiceNumber}')),
                           subtitle: Text(

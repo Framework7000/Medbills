@@ -40,7 +40,7 @@ void main() {
       expect(find.text('Dolo 650 Tablet'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.text('Receive 2 lines into stock'));
+      await tester.tap(find.text('Receive 2 lines'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Receive'));
       await tester.pumpAndSettle();
@@ -101,7 +101,7 @@ void main() {
       final added = meds.singleWhere((m) => m.name.toUpperCase().contains('MELKOZYN'));
       expect(added.unitsPerPack, 1, reason: 'a 200 ml bottle is one unit');
 
-      await tester.tap(find.text('Receive 1 lines into stock'));
+      await tester.tap(find.text('Receive 1 line'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Receive'));
       await tester.pump();

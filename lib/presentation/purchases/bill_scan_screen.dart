@@ -64,7 +64,7 @@ Future<bool> captureSupplierBill(BuildContext context, WidgetRef ref) async {
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            leading: const Icon(PhosphorIconsFill.camera),
+            leading: const Icon(PhosphorIconsBold.camera),
             title: const Text('Take a photo of the bill'),
             subtitle: Text(smartCameraAvailable
                 ? 'The camera guides you and takes the photo by itself'
@@ -72,7 +72,7 @@ Future<bool> captureSupplierBill(BuildContext context, WidgetRef ref) async {
             onTap: () => Navigator.pop(context, ImageSource.camera),
           ),
           ListTile(
-            leading: const Icon(PhosphorIconsFill.uploadSimple),
+            leading: const Icon(PhosphorIconsBold.uploadSimple),
             title: const Text('Choose a file'),
             subtitle: const Text('Pick an existing photo or scan from this computer'),
             onTap: () => Navigator.pop(context, ImageSource.gallery),
@@ -278,7 +278,7 @@ class _SupplierBillDropZoneState extends ConsumerState<SupplierBillDropZone> {
                 color: AppColors.primaryContainer.withValues(alpha: 0.85),
                 child: Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(PhosphorIconsFill.downloadSimple, size: 40, color: AppColors.primary),
+                    Icon(PhosphorIconsBold.downloadSimple, size: 40, color: AppColors.primary),
                     const SizedBox(height: Space.s),
                     Text('Drop to add as a supplier bill', style: TextStyle(color: AppColors.primary)),
                   ]),
@@ -326,7 +326,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
       builder: (all) {
         if (all.isEmpty) {
           return const EmptyState(
-            icon: PhosphorIconsFill.receipt,
+            icon: PhosphorIconsBold.receipt,
             title: 'No scanned bills yet',
             message: 'Use "Scan supplier bill" — the photo is kept with what was read from it.',
           );
@@ -340,14 +340,14 @@ class _BillScanListState extends ConsumerState<BillScanList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              prefixIcon: const Icon(PhosphorIconsFill.magnifyingGlass),
+              prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
               hintText: 'Search supplier, bill no., medicine…',
               isDense: true,
               suffixIcon: q.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Clear search',
-                      icon: const Icon(PhosphorIconsFill.x),
+                      icon: const Icon(PhosphorIconsBold.x),
                       onPressed: () => setState(_search.clear),
                     ),
             ),
@@ -356,7 +356,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
         if (scans.isEmpty) {
           return Column(children: [
             field,
-            Expanded(child: EmptyState(icon: PhosphorIconsFill.magnifyingGlass, title: 'No bill matches "$q"', message: 'Try the supplier\'s name or the bill number.')),
+            Expanded(child: EmptyState(icon: PhosphorIconsBold.magnifyingGlass, title: 'No bill matches "$q"', message: 'Try the supplier\'s name or the bill number.')),
           ]);
         }
         return Column(children: [
@@ -373,7 +373,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
               BillScanStatus.discarded => ('Discarded', AppColors.muted, AppColors.infoContainer),
             };
             return ListTile(
-              leading: Icon(s.hasImage ? PhosphorIconsFill.receipt : PhosphorIconsFill.receipt),
+              leading: Icon(s.hasImage ? PhosphorIconsBold.receipt : PhosphorIconsBold.receipt),
               title: Row(children: [
                 Flexible(
                   child: Text(d.supplierName.isEmpty ? 'Supplier not read' : d.supplierName,
@@ -670,7 +670,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
                   child: IconButton.filledTonal(
                     key: const ValueKey('turn-photo'),
                     tooltip: 'Turn the photo',
-                    icon: const Icon(PhosphorIconsFill.arrowClockwise),
+                    icon: const Icon(PhosphorIconsBold.arrowClockwise),
                     onPressed: () => setState(() => _photoTurns = (_photoTurns + 1) % 4),
                   ),
                 ),
@@ -692,7 +692,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
           ].join('\n'),
         ),
         isThreeLine: draft.supplierGstin.isNotEmpty || draft.supplierDrugLicence.isNotEmpty,
-        trailing: editable ? const Icon(PhosphorIconsFill.pencilSimple) : null,
+        trailing: editable ? const Icon(PhosphorIconsBold.pencilSimple) : null,
       ),
     );
     // Paid in cash on delivery, or on credit (owed until paid).
@@ -736,7 +736,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
         Row(children: [
           Expanded(child: Text('Items (${draft.lines.length})', style: text.titleMedium)),
           if (editable)
-            TextButton.icon(onPressed: () => _editLine(draft.lines.length), icon: const Icon(PhosphorIconsFill.plus), label: const Text('Add line')),
+            TextButton.icon(onPressed: () => _editLine(draft.lines.length), icon: const Icon(PhosphorIconsBold.plus), label: const Text('Add line')),
         ]),
         if (draft.lines.isEmpty)
           Card(
@@ -777,7 +777,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
           title: Text(scan.status == BillScanStatus.draft ? 'Check supplier bill' : 'Supplier bill'),
           actions: [
             if (editable)
-              IconButton(tooltip: 'Discard', icon: const Icon(PhosphorIconsFill.trash), onPressed: _busy ? null : _discard),
+              IconButton(tooltip: 'Discard', icon: const Icon(PhosphorIconsBold.trash), onPressed: _busy ? null : _discard),
             if (editable && _dirty) TextButton(onPressed: _busy ? null : () => _save(), child: const Text('Save')),
           ],
         ),
@@ -795,12 +795,14 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
                   child: manager
-                      ? FilledButton.icon(
+                      ? FilledButton(
                           onPressed: _busy ? null : _receive,
-                          icon: _busy
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(PhosphorIconsFill.archive),
-                          label: Text('Receive ${draft.lines.where((l) => l.include && !l.received).length} lines into stock'),
+                          child: _busy
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Builder(builder: (_) {
+                                  final n = draft.lines.where((l) => l.include && !l.received).length;
+                                  return Text('Receive $n line${n == 1 ? '' : 's'}');
+                                }),
                         )
                       : FilledButton(
                           onPressed: _busy || !_dirty ? null : () => _save(),
@@ -825,7 +827,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
             actions: [
               IconButton(
                 tooltip: 'Turn the photo',
-                icon: const Icon(PhosphorIconsFill.arrowClockwise),
+                icon: const Icon(PhosphorIconsBold.arrowClockwise),
                 onPressed: () {
                   setLocal(() {});
                   setState(() => _photoTurns = (_photoTurns + 1) % 4);
@@ -888,7 +890,7 @@ class _LineCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.m, Space.s),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (line.received)
-              Padding(padding: const EdgeInsets.all(Space.m), child: Icon(PhosphorIconsFill.checkCircle, color: AppColors.accent))
+              Padding(padding: const EdgeInsets.all(Space.m), child: Icon(PhosphorIconsBold.checkCircle, color: AppColors.accent))
             else
               Checkbox(value: line.include, onChanged: editable ? (v) => onInclude(v ?? false) : null),
             Expanded(
@@ -916,7 +918,7 @@ class _LineCard extends StatelessWidget {
                     style: text.labelSmall?.copyWith(color: AppColors.muted)),
               ]),
             ),
-            if (editable) const Padding(padding: EdgeInsets.only(top: Space.m), child: Icon(PhosphorIconsFill.pencilSimple, size: 18)),
+            if (editable) const Padding(padding: EdgeInsets.only(top: Space.m), child: Icon(PhosphorIconsBold.pencilSimple, size: 18)),
           ]),
         ),
       ),
@@ -959,7 +961,7 @@ class _HeaderDialogState extends State<_HeaderDialog> {
           TextField(controller: _number, decoration: const InputDecoration(labelText: 'Bill number')),
           gap,
           OutlinedButton.icon(
-            icon: const Icon(PhosphorIconsFill.calendar, size: 18),
+            icon: const Icon(PhosphorIconsBold.calendar, size: 18),
             label: Text(_date == null ? 'Bill date' : DateFormat('d MMM yyyy').format(_date!)),
             onPressed: () async {
               final now = DateTime.now();
@@ -1068,10 +1070,10 @@ class _LineDialogState extends State<_LineDialog> {
             Card(
               child: ListTile(
                 onTap: _chooseMedicine,
-                leading: const Icon(PhosphorIconsFill.pill),
+                leading: const Icon(PhosphorIconsBold.pill),
                 title: Text(_medicine?.name ?? 'Choose medicine', overflow: TextOverflow.ellipsis),
                 subtitle: _medicine == null ? null : Text('${_medicine!.packSizeLabel} · GST ${_medicine!.gstRate.toStringAsFixed(0)}%'),
-                trailing: const Icon(PhosphorIconsFill.caretRight),
+                trailing: const Icon(PhosphorIconsBold.caretRight),
               ),
             ),
             gap,

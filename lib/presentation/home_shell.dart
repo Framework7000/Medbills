@@ -28,22 +28,22 @@ class _Destination {
 }
 
 List<_Destination> _destinationsFor(UserRole role, {required bool udhaarEnabled}) => [
-      _Destination('Billing', PhosphorIconsFill.cashRegister, PhosphorIconsFill.cashRegister, () => const BillingScreen()),
-      _Destination('Scan', PhosphorIconsFill.scanSmiley, PhosphorIconsFill.scanSmiley, () => const ScanScreen()),
-      _Destination('Stock', PhosphorIconsFill.package, PhosphorIconsFill.package, () => const InventoryScreen()),
-      _Destination('Bills', PhosphorIconsFill.receipt, PhosphorIconsFill.receipt, () => const BillHistoryScreen()),
+      _Destination('Billing', PhosphorIconsBold.cashRegister, PhosphorIconsFill.cashRegister, () => const BillingScreen()),
+      _Destination('Scan', PhosphorIconsBold.scanSmiley, PhosphorIconsFill.scanSmiley, () => const ScanScreen()),
+      _Destination('Stock', PhosphorIconsBold.package, PhosphorIconsFill.package, () => const InventoryScreen()),
+      _Destination('Bills', PhosphorIconsBold.receipt, PhosphorIconsFill.receipt, () => const BillHistoryScreen()),
       // Off by default — the owner turns this on in Settings.
       if (udhaarEnabled)
-        _Destination('Udhaar', PhosphorIconsFill.wallet, PhosphorIconsFill.wallet,
+        _Destination('Udhaar', PhosphorIconsBold.wallet, PhosphorIconsFill.wallet,
             () => const CustomersScreen()),
       if (role.canManageStock)
-        _Destination('Purchases', PhosphorIconsFill.truck, PhosphorIconsFill.truck, () => const PurchasesScreen()),
+        _Destination('Purchases', PhosphorIconsBold.truck, PhosphorIconsFill.truck, () => const PurchasesScreen()),
       if (role.canManageStock)
-        _Destination(paymentsLabel, PhosphorIconsFill.handCoins, PhosphorIconsFill.handCoins,
+        _Destination(paymentsLabel, PhosphorIconsBold.handCoins, PhosphorIconsFill.handCoins,
             () => const PurchasePaymentScreen()),
       if (role.canViewReports)
-        _Destination('Reports', PhosphorIconsFill.trendUp, PhosphorIconsFill.trendUp, () => const ReportsScreen()),
-      _Destination('Settings', PhosphorIconsFill.gear, PhosphorIconsFill.gear, () => const SettingsScreen()),
+        _Destination('Reports', PhosphorIconsBold.trendUp, PhosphorIconsFill.trendUp, () => const ReportsScreen()),
+      _Destination('Settings', PhosphorIconsBold.gear, PhosphorIconsFill.gear, () => const SettingsScreen()),
     ];
 
 const paymentsLabel = 'Purchase & Payment';
@@ -182,7 +182,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         destinations: [
           for (final d in primary)
             NavigationDestination(icon: icon(d, d.icon), selectedIcon: icon(d, d.selectedIcon), label: d.label),
-          const NavigationDestination(icon: Icon(PhosphorIconsFill.list), selectedIcon: Icon(PhosphorIconsFill.listDashes), label: 'More'),
+          const NavigationDestination(icon: Icon(PhosphorIconsBold.list), selectedIcon: Icon(PhosphorIconsBold.listDashes), label: 'More'),
         ],
       ),
     );
@@ -202,7 +202,7 @@ class _RailHeader extends ConsumerWidget {
       child: SizedBox(
         width: 88,
         child: Column(children: [
-          Icon(PhosphorIconsFill.firstAidKit, color: AppColors.primary, size: 32),
+          Icon(PhosphorIconsBold.firstAidKit, color: AppColors.primary, size: 32),
           const SizedBox(height: Space.xs),
           Text(user.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
               style: text.labelSmall),
@@ -211,7 +211,7 @@ class _RailHeader extends ConsumerWidget {
           const SizedBox(height: Space.xs),
           Tooltip(
             message: cloud ? 'Synced with every device of this store' : 'Demo data on this device only',
-            child: Icon(cloud ? PhosphorIconsFill.cloudCheck : PhosphorIconsFill.cloudSlash,
+            child: Icon(cloud ? PhosphorIconsBold.cloudCheck : PhosphorIconsBold.cloudSlash,
                 size: 16, color: cloud ? AppColors.accent : AppColors.muted),
           ),
         ]),
@@ -234,7 +234,7 @@ class _MorePage extends StatelessWidget {
             ListTile(
               leading: Icon(d.icon),
               title: Text(d.label),
-              trailing: const Icon(PhosphorIconsFill.caretRight),
+              trailing: const Icon(PhosphorIconsBold.caretRight),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => d.builder())),
             ),
         ],

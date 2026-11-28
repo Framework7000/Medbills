@@ -31,7 +31,7 @@ void main() {
     Navigator.of(tester.element(find.byType(Scaffold).first))
         .push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: first.id)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive 2 lines into stock'));
+    await tester.tap(find.text('Receive 2 lines'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Receive'));
     await tester.pumpAndSettle();
@@ -47,7 +47,7 @@ void main() {
     Navigator.of(tester.element(find.byType(Scaffold).first))
         .push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: second.id)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive 2 lines into stock'));
+    await tester.tap(find.text('Receive 2 lines'));
     await tester.pumpAndSettle();
     expect(find.text('Already received?'), findsOneWidget);
 
@@ -58,7 +58,7 @@ void main() {
     expect(purchasesAfterBack, hasLength(2)); // only the first scan's two lines
 
     // Proceeding through the warning does receive it (the pharmacist's call).
-    await tester.tap(find.text('Receive 2 lines into stock'));
+    await tester.tap(find.text('Receive 2 lines'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Receive anyway'));
     await tester.pumpAndSettle();

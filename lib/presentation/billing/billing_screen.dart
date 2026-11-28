@@ -441,25 +441,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   ),
             actions: widget.editMode ? null : [
               if (DeviceFeatures.isPhone)
-                IconButton(tooltip: 'Smart Scan', icon: const Icon(PhosphorIconsFill.scanSmiley), onPressed: _openSmartScan)
+                IconButton(tooltip: 'Smart Scan', icon: const Icon(PhosphorIconsBold.scanSmiley), onPressed: _openSmartScan)
               else
                 wide
                     ? Padding(
                         padding: const EdgeInsets.only(right: Space.s),
                         child: FilledButton.tonalIcon(
                           onPressed: _openScanHub,
-                          icon: const Icon(PhosphorIconsFill.scanSmiley),
+                          icon: const Icon(PhosphorIconsBold.scanSmiley),
                           label: const Text('Scan (F3)'),
                         ),
                       )
-                    : IconButton(tooltip: 'Scan (F3)', icon: const Icon(PhosphorIconsFill.scanSmiley), onPressed: _openScanHub),
+                    : IconButton(tooltip: 'Scan (F3)', icon: const Icon(PhosphorIconsBold.scanSmiley), onPressed: _openScanHub),
               if (DeviceFeatures.isPhone &&
                   !ref.watch(cartProvider.select((c) => c.isEmpty)) &&
                   (ref.watch(stationsProvider).valueOrNull ?? const <ScanStation>[])
                       .any((s) => s.isAvailableAt(DateTime.now())))
                 IconButton(
                   tooltip: 'Send this bill to a counter',
-                  icon: const Icon(PhosphorIconsFill.desktop),
+                  icon: const Icon(PhosphorIconsBold.desktop),
                   onPressed: () => sendCartToStation(context, ref),
                 ),
               if (!ref.watch(cartProvider.select((c) => c.isEmpty)))
@@ -469,7 +469,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       ref.read(cartProvider.notifier).clear();
                     }
                   },
-                  icon: const Icon(PhosphorIconsFill.trashSimple),
+                  icon: const Icon(PhosphorIconsBold.trashSimple),
                   label: const Text('Clear'),
                 ),
               if (wide)
@@ -520,11 +520,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 }
 
 IconData _paymentIcon(PaymentMode mode) => switch (mode) {
-      PaymentMode.cash => PhosphorIconsFill.money,
-      PaymentMode.upi => PhosphorIconsFill.qrCode,
-      PaymentMode.split => PhosphorIconsFill.arrowsSplit,
-      PaymentMode.card => PhosphorIconsFill.creditCard,
-      PaymentMode.credit => PhosphorIconsFill.notebook,
+      PaymentMode.cash => PhosphorIconsBold.money,
+      PaymentMode.upi => PhosphorIconsBold.qrCode,
+      PaymentMode.split => PhosphorIconsBold.arrowsSplit,
+      PaymentMode.card => PhosphorIconsBold.creditCard,
+      PaymentMode.credit => PhosphorIconsBold.notebook,
     };
 
 /// Opens [sale] for correcting, on a cart of its own (a bill half-made at
@@ -582,12 +582,12 @@ class _SearchField extends StatelessWidget {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'Search medicine, generic or scan barcode',
-        prefixIcon: const Icon(PhosphorIconsFill.magnifyingGlass),
+        prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
                 tooltip: 'Clear search',
-                icon: const Icon(PhosphorIconsFill.x),
+                icon: const Icon(PhosphorIconsBold.x),
                 onPressed: () {
                   controller.clear();
                   onChanged('');
@@ -610,7 +610,7 @@ class _SearchResults extends StatelessWidget {
   Widget build(BuildContext context) {
     if (results.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsFill.magnifyingGlassMinus,
+        icon: PhosphorIconsBold.magnifyingGlassMinus,
         title: 'No medicine matches "$query"',
         message: 'Owners and pharmacists can add new medicines from Purchases.',
       );
@@ -665,7 +665,7 @@ class _CartList extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     if (cart.isEmpty) {
       return EmptyState(
-        icon: PhosphorIconsFill.basket,
+        icon: PhosphorIconsBold.basket,
         title: 'New bill',
         message: DeviceFeatures.isPhone
             ? 'Search or scan a medicine to start.'
@@ -733,57 +733,84 @@ class _CartList extends ConsumerWidget {
                         Text(formatRupees(line.lineTotalPaise),
                             style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
                         const SizedBox(width: 2),
-                        const Icon(PhosphorIconsFill.pencilSimple, size: 14, color: AppColors.muted),
+                        const Icon(PhosphorIconsBold.pencilSimple, size: 14, color: AppColors.muted),
                       ]),
                     ),
                   ),
                 ),
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                    tooltip: step > 1 ? 'One pack less' : 'One less',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsFill.minusCircle),
-                    onPressed: () => ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: stock == null
-                        ? null
-                        : () async {
-                            // Editing one line: cap at what this line's batch holds.
-                            final units = await showQuantityDialog(context,
-                                stock: stock,
-                                alreadyInBill: stock.sellableUnits - available,
-                                initialUnits: line.quantity,
-                                batchNumber: line.batchNumber);
-                            if (units != null) {
-                              final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
-                              if (!ok && context.mounted) {
-                                showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                              }
-                            }
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xs),
-                      child: Text(
-                        line.unitsPerPack > 1 ? PackUnits.describe(line.quantity, line.unitsPerPack) : '${line.quantity}',
-                        style: text.bodyMedium?.copyWith(decoration: TextDecoration.underline),
-                      ),
+                  // One quiet pill: − quantity +, Apple-style.
+                  Container(
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.scaffold,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
                     ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      _StepButton(
+                        tooltip: step > 1 ? 'One pack less' : 'One less',
+                        icon: PhosphorIconsBold.minus,
+                        onPressed: () =>
+                            ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: stock == null
+                            ? null
+                            : () async {
+                                // Editing one line: cap at what this line's batch holds.
+                                final units = await showQuantityDialog(context,
+                                    stock: stock,
+                                    alreadyInBill: stock.sellableUnits - available,
+                                    initialUnits: line.quantity,
+                                    batchNumber: line.batchNumber);
+                                if (units != null) {
+                                  final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
+                                  if (!ok && context.mounted) {
+                                    showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+                                  }
+                                }
+                              },
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 36),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+                            child: Text(
+                              line.unitsPerPack > 1 ? PackUnits.describe(line.quantity, line.unitsPerPack) : '${line.quantity}',
+                              textAlign: TextAlign.center,
+                              style: text.titleSmall,
+                            ),
+                          ),
+                        ),
+                      ),
+                      _StepButton(
+                        tooltip: step > 1 ? 'One pack more' : 'One more',
+                        icon: PhosphorIconsBold.plus,
+                        onPressed: () {
+                          final ok =
+                              ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
+                          if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+                        },
+                      ),
+                    ]),
                   ),
-                  IconButton(
-                    tooltip: step > 1 ? 'One pack more' : 'One more',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsFill.plusCircle),
-                    onPressed: () {
-                      final ok = ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
-                      if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                    },
-                  ),
+                  const SizedBox(width: Space.xs),
                   IconButton(
                     tooltip: 'Remove line',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(PhosphorIconsFill.trash, color: AppColors.danger),
+                    // Quiet until pointed at; red only on hover or press.
+                    style: IconButton.styleFrom(
+                      foregroundColor: AppColors.muted,
+                      hoverColor: AppColors.dangerContainer,
+                      highlightColor: AppColors.dangerContainer,
+                    ).copyWith(
+                      foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                          states.contains(WidgetState.hovered) || states.contains(WidgetState.pressed)
+                              ? AppColors.danger
+                              : AppColors.muted),
+                    ),
+                    icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
                     onPressed: () => ref.read(cartProvider.notifier).remove(i),
                   ),
                 ]),
@@ -885,10 +912,9 @@ class _PhoneCheckoutBar extends ConsumerWidget {
                   style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ]),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: cart.isEmpty || busy ? null : onOpen,
-            icon: const Icon(PhosphorIconsFill.shoppingCartSimple),
-            label: const Text('Checkout'),
+            child: const Text('Checkout'),
           ),
         ]),
       ),
@@ -961,7 +987,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
     return ListView(
       padding: const EdgeInsets.all(Space.l),
       children: [
-        const SectionHeader('Customer', icon: PhosphorIconsFill.userCircle),
+        const SectionHeader('Customer', icon: PhosphorIconsBold.userCircle),
         if (credit)
           _CreditCustomerPicker(selected: cart.creditCustomer, onChanged: notifier.setCreditCustomer)
         else ...[
@@ -969,7 +995,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
             controller: _name,
             decoration: const InputDecoration(
               labelText: 'Name (optional)',
-              prefixIcon: Icon(PhosphorIconsFill.user, size: 18),
+              prefixIcon: Icon(PhosphorIconsBold.user, size: 18),
             ),
             textCapitalization: TextCapitalization.words,
             onChanged: (v) => notifier.setCustomer(name: v),
@@ -979,7 +1005,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
             controller: _phone,
             decoration: const InputDecoration(
               labelText: 'Mobile (WhatsApp bill)',
-              prefixIcon: Icon(PhosphorIconsFill.whatsappLogo, size: 18),
+              prefixIcon: Icon(PhosphorIconsBold.whatsappLogo, size: 18),
             ),
             keyboardType: TextInputType.phone,
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(15)],
@@ -987,7 +1013,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           ),
         ],
         const SizedBox(height: Space.l),
-        const SectionHeader('Payment', icon: PhosphorIconsFill.wallet),
+        const SectionHeader('Payment', icon: PhosphorIconsBold.wallet),
         Wrap(spacing: Space.s, runSpacing: Space.s, children: [
           for (final mode in PaymentMode.values.where((m) => udhaarEnabled || m != PaymentMode.credit))
             ChoiceChip(
@@ -1042,7 +1068,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(children: [
-              Icon(PhosphorIconsFill.tag, size: 16, color: AppColors.accent),
+              Icon(PhosphorIconsBold.tag, size: 16, color: AppColors.accent),
               const SizedBox(width: Space.xs),
               Expanded(
                 child: Text(cart.appliedBillDiscountPaise > 0 ? 'Discount' : 'Add discount',
@@ -1067,12 +1093,12 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           ]),
         ),
         const SizedBox(height: Space.l),
-        FilledButton.icon(
+        FilledButton(
           onPressed: cart.isEmpty || busy ? null : _complete,
-          icon: busy
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Icon(PhosphorIconsFill.check),
-          label: Text(busy ? 'Saving…' : cart.editing != null ? 'Save changes' : 'Complete sale'),
+              : Text(cart.editing != null ? 'Save changes' : 'Complete sale'),
         ),
         if (ScheduleCompliance.requiresPrescriptionRecord(cart.schedules)) ...[
           const SizedBox(height: Space.s),
@@ -1101,7 +1127,7 @@ class _CreditCustomerPicker extends ConsumerWidget {
           title: Text(live.name, overflow: TextOverflow.ellipsis),
           subtitle: Text('${live.phoneNumber.isEmpty ? 'No phone' : live.phoneNumber} · ${live.outstandingBalancePaise < 0 ? 'advance' : 'owes'} ${formatRupees(live.outstandingBalancePaise.abs())}'
               '${live.creditLimitPaise > 0 ? ' of ${formatRupees(live.creditLimitPaise)} limit' : ''}'),
-          trailing: IconButton(tooltip: 'Change customer', icon: const Icon(PhosphorIconsFill.x), onPressed: () => onChanged(null)),
+          trailing: IconButton(tooltip: 'Change customer', icon: const Icon(PhosphorIconsBold.x), onPressed: () => onChanged(null)),
         ),
       );
     }
@@ -1113,7 +1139,7 @@ class _CreditCustomerPicker extends ConsumerWidget {
           final customer = await pickCustomer(context);
           if (customer != null) onChanged(customer);
         },
-        icon: const Icon(PhosphorIconsFill.userFocus),
+        icon: const Icon(PhosphorIconsBold.userFocus),
         label: const Text('Choose customer'),
       ),
     ]);
@@ -1228,14 +1254,14 @@ class _ScanHubState extends State<_ScanHub> {
             decoration: const InputDecoration(
               labelText: 'Barcode',
               hintText: 'Scan with the USB scanner, or type and press Enter',
-              prefixIcon: Icon(PhosphorIconsFill.barcode),
+              prefixIcon: Icon(PhosphorIconsBold.barcode),
             ),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: Space.s),
           if (feedback != null)
             Row(children: [
-              Icon(feedback.ok ? PhosphorIconsFill.checkCircle : PhosphorIconsFill.warningCircle,
+              Icon(feedback.ok ? PhosphorIconsBold.checkCircle : PhosphorIconsBold.warningCircle,
                   color: feedback.ok ? AppColors.accent : AppColors.danger, size: 20),
               const SizedBox(width: Space.s),
               Expanded(child: Text(feedback.message, style: text.bodyMedium)),
@@ -1249,7 +1275,7 @@ class _ScanHubState extends State<_ScanHub> {
           if (widget.onSmartScan != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(PhosphorIconsFill.camera),
+              leading: const Icon(PhosphorIconsBold.camera),
               title: const Text('Smart Scan'),
               subtitle: const Text('Point at a barcode to add it, or tap the camera button for a pack or a bill'),
               onTap: () => _then(widget.onSmartScan!),
@@ -1257,7 +1283,7 @@ class _ScanHubState extends State<_ScanHub> {
           if (widget.onToggleStation != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(station == null ? PhosphorIconsFill.deviceMobile : PhosphorIconsFill.deviceMobileSlash),
+              leading: Icon(station == null ? PhosphorIconsBold.deviceMobile : PhosphorIconsBold.deviceMobileSlash),
               title: Text(station == null ? 'Use a phone as the scanner' : 'Stop receiving phone scans'),
               subtitle: Text(station == null
                   ? 'Scans made on the iPhone app appear on this bill'
@@ -1313,7 +1339,7 @@ class _IncomingScanCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
               child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(scan.ok ? PhosphorIconsFill.bellRinging : PhosphorIconsFill.warningCircle,
+                Icon(scan.ok ? PhosphorIconsBold.bellRinging : PhosphorIconsBold.warningCircle,
                     color: scan.ok ? AppColors.accent : AppColors.danger, size: 20),
                 const SizedBox(width: Space.s),
                 Flexible(
@@ -1329,4 +1355,24 @@ class _IncomingScanCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The − or + in a bill line's quantity pill.
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.tooltip, required this.icon, required this.onPressed});
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+        padding: EdgeInsets.zero,
+        iconSize: 16,
+        color: AppColors.primary,
+        icon: Icon(icon),
+      );
 }

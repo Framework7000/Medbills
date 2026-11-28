@@ -67,7 +67,7 @@ class _StartupFailed extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(PhosphorIconsFill.cloudSlash, size: 48, color: AppColors.danger),
+                  const Icon(PhosphorIconsBold.cloudSlash, size: 48, color: AppColors.danger),
                   const SizedBox(height: Space.l),
                   Text('MedBills could not start', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: Space.s),
@@ -82,7 +82,7 @@ class _StartupFailed extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
                   const SizedBox(height: Space.l),
-                  FilledButton.icon(onPressed: onRetry, icon: const Icon(PhosphorIconsFill.arrowClockwise), label: const Text('Try again')),
+                  FilledButton.icon(onPressed: onRetry, icon: const Icon(PhosphorIconsBold.arrowClockwise), label: const Text('Try again')),
                 ]),
               ),
             ),

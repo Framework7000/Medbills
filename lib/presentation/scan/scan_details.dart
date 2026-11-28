@@ -71,7 +71,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
     switch (code) {
       case final EInvoiceCode bill:
         title = '${bill.docTypeLabel} (GST e-invoice)';
-        icon = PhosphorIconsFill.receipt;
+        icon = PhosphorIconsBold.receipt;
         final ownGstin = ref.watch(storeProvider).valueOrNull?.gstin.trim().toUpperCase() ?? '';
         rows.addAll([
           _Row('Supplier GSTIN', bill.sellerGstin, copy: true),
@@ -91,7 +91,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
           if (bill.irnDate.isNotEmpty) _Row('IRN date', bill.irnDate),
         ]);
       case final PackCode pack:
-        icon = PhosphorIconsFill.pill;
+        icon = PhosphorIconsBold.pill;
         final index = ref.watch(stockIndexProvider).valueOrNull ?? const <String, StockSummary>{};
         final stock = _storeMatch(pack, index);
         final catalogue = stock == null ? _catalogueMatch(ref, pack) : null;
@@ -130,7 +130,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
         ]);
       case final TextCode other:
         title = other.isUrl ? 'Link' : 'Code';
-        icon = PhosphorIconsFill.qrCode;
+        icon = PhosphorIconsBold.qrCode;
         rows.add(_Row(other.isUrl ? 'Address' : 'Text', other.raw, copy: true));
     }
 
@@ -152,7 +152,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
                 Navigator.of(context).pop();
                 onLink!();
               },
-              icon: const Icon(PhosphorIconsFill.link),
+              icon: const Icon(PhosphorIconsBold.link),
               label: const Text('Link to a medicine'),
             ),
           ],
@@ -217,7 +217,7 @@ class _Row extends StatelessWidget {
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: 'Copy',
-            icon: const Icon(PhosphorIconsFill.copy, size: 18),
+            icon: const Icon(PhosphorIconsBold.copy, size: 18),
             onPressed: () => Clipboard.setData(ClipboardData(text: value)),
           ),
       ]),

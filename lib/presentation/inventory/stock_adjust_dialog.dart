@@ -94,7 +94,7 @@ class _StockAdjustDialogState extends ConsumerState<StockAdjustDialog> {
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               tooltip: perPack > 1 ? 'One pack less' : 'One less',
-              icon: const Icon(PhosphorIconsFill.minus),
+              icon: const Icon(PhosphorIconsBold.minus),
               onPressed: () => _set(units - perPack),
             ),
             const SizedBox(width: Space.xs),
@@ -130,7 +130,7 @@ class _StockAdjustDialogState extends ConsumerState<StockAdjustDialog> {
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               tooltip: perPack > 1 ? 'One pack more' : 'One more',
-              icon: const Icon(PhosphorIconsFill.plus),
+              icon: const Icon(PhosphorIconsBold.plus),
               onPressed: () => _set(units + perPack),
             ),
           ]),
@@ -142,7 +142,7 @@ class _StockAdjustDialogState extends ConsumerState<StockAdjustDialog> {
                 _set(0);
                 if (_reason == AdjustReason.count) setState(() => _reason = AdjustReason.expired);
               },
-              icon: const Icon(PhosphorIconsFill.trash, color: AppColors.danger),
+              icon: const Icon(PhosphorIconsBold.trash, color: AppColors.danger),
               label: const Text('Empty this batch', style: TextStyle(color: AppColors.danger)),
             ),
           ),

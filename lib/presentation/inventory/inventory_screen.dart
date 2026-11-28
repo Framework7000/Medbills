@@ -67,7 +67,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             child: TextButton.icon(
               key: const ValueKey('order-list'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OrderListScreen())),
-              icon: const Icon(PhosphorIconsFill.clipboardText),
+              icon: const Icon(PhosphorIconsBold.clipboardText),
               label: const Text('Order list'),
             ),
           ),
@@ -103,7 +103,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   controller: _query,
                   decoration: const InputDecoration(
                     hintText: 'Search name, generic, manufacturer or shelf',
-                    prefixIcon: Icon(PhosphorIconsFill.magnifyingGlass),
+                    prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -130,7 +130,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               Expanded(
                 child: shown.isEmpty
                     ? EmptyState(
-                        icon: PhosphorIconsFill.package,
+                        icon: PhosphorIconsBold.package,
                         title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
                         message: all.isEmpty ? 'Owners and pharmacists receive stock from Purchases.' : null,
                       )
@@ -187,12 +187,7 @@ class _StockValueBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
-            child: const Icon(PhosphorIconsFill.coins, color: Colors.white, size: 26),
-          ),
+          const Icon(PhosphorIconsBold.coins, color: Colors.white, size: 28),
           const SizedBox(width: Space.l),
           tile('Stock value (cost)', formatRupees(value.costPaise)),
           tile('At MRP', formatRupees(value.mrpPaise)),
@@ -290,7 +285,7 @@ class MedicineDetailScreen extends ConsumerWidget {
           if (manager)
             IconButton(
               tooltip: 'Edit medicine',
-              icon: const Icon(PhosphorIconsFill.pencilSimple),
+              icon: const Icon(PhosphorIconsBold.pencilSimple),
               onPressed: () => showMedicineEditor(context, initial: m),
             ),
         ],
@@ -484,7 +479,7 @@ class _BatchCard extends ConsumerWidget {
                         message: 'Change stock (count, empty, more or less)',
                         child: ActionChip(
                           key: ValueKey('stock-${batch.id}'),
-                          avatar: const Icon(PhosphorIconsFill.pencilSimple, size: 16),
+                          avatar: const Icon(PhosphorIconsBold.pencilSimple, size: 16),
                           label: Text(PackUnits.describe(batch.quantity, unitsPerPack), style: text.titleSmall),
                           onPressed: () => showStockAdjustDialog(context, batch, unitsPerPack),
                         ),
@@ -497,7 +492,7 @@ class _BatchCard extends ConsumerWidget {
               if (manager)
                 IconButton(
                   tooltip: 'Edit dates and prices',
-                  icon: const Icon(PhosphorIconsFill.pencilSimple),
+                  icon: const Icon(PhosphorIconsBold.pencilSimple),
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => BatchEditDialog(batch: batch),

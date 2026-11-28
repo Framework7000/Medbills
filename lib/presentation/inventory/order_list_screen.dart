@@ -41,7 +41,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
           final lines = OrderList.build(stock: index.values, sales: sales, purchases: purchases, now: DateTime.now());
           if (lines.isEmpty) {
             return const EmptyState(
-              icon: PhosphorIconsFill.checkCircle,
+              icon: PhosphorIconsBold.checkCircle,
               title: 'Nothing to order',
               message: 'No medicine is out of stock or below its minimum.',
             );
@@ -99,13 +99,13 @@ class _DistributorOrder extends StatelessWidget {
           children: [
             SectionHeader(
               distributor.isEmpty ? 'Distributor not known' : distributor,
-              icon: PhosphorIconsFill.truck,
+              icon: PhosphorIconsBold.truck,
               trailing: Wrap(
                 spacing: Space.xs,
                 children: [
                   IconButton(
                     tooltip: 'Copy order',
-                    icon: const Icon(PhosphorIconsFill.copy),
+                    icon: const Icon(PhosphorIconsBold.copy),
                     onPressed: chosen.isEmpty
                         ? null
                         : () async {
@@ -121,7 +121,7 @@ class _DistributorOrder extends StatelessWidget {
                             Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}'),
                             mode: LaunchMode.externalApplication,
                           ),
-                    icon: const Icon(PhosphorIconsFill.whatsappLogo),
+                    icon: const Icon(PhosphorIconsBold.whatsappLogo),
                     label: const Text('Send'),
                   ),
                 ],
@@ -155,19 +155,37 @@ class _DistributorOrder extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'One pack less',
-                      icon: const Icon(PhosphorIconsFill.minusCircle),
-                      onPressed: l.packs == 0 ? null : () => onPacks(l.medicine.id, l.packs - 1),
-                    ),
-                    SizedBox(
-                      width: 32,
-                      child: Text('${l.packs}', textAlign: TextAlign.center, style: text.titleMedium),
-                    ),
-                    IconButton(
-                      tooltip: 'One pack more',
-                      icon: const Icon(PhosphorIconsFill.plusCircle),
-                      onPressed: () => onPacks(l.medicine.id, l.packs + 1),
+                    Container(
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.scaffold,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: 'One pack less',
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          color: AppColors.primary,
+                          icon: const Icon(PhosphorIconsBold.minus),
+                          onPressed: l.packs == 0 ? null : () => onPacks(l.medicine.id, l.packs - 1),
+                        ),
+                        SizedBox(
+                          width: 32,
+                          child: Text('${l.packs}', textAlign: TextAlign.center, style: text.titleSmall),
+                        ),
+                        IconButton(
+                          tooltip: 'One pack more',
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          color: AppColors.primary,
+                          icon: const Icon(PhosphorIconsBold.plus),
+                          onPressed: () => onPacks(l.medicine.id, l.packs + 1),
+                        ),
+                      ]),
                     ),
                   ],
                 ),

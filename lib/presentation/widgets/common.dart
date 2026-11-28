@@ -78,7 +78,7 @@ class ErrorPanel extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Space.xl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(PhosphorIconsFill.warningCircle, color: AppColors.danger, size: 40),
+          const Icon(PhosphorIconsBold.warningCircle, color: AppColors.danger, size: 40),
           const SizedBox(height: Space.m),
           Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
         ]),
@@ -111,19 +111,7 @@ class EmptyState extends StatelessWidget {
             child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 84,
-            height: 84,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.primaryContainer, AppColors.primaryContainer.withValues(alpha: 0.35)],
-              ),
-            ),
-            child: Icon(icon, size: 40, color: AppColors.primary),
-          ),
+          Icon(icon, size: 48, color: AppColors.primary.withValues(alpha: 0.75)),
           const SizedBox(height: Space.l),
           Text(title, textAlign: TextAlign.center, style: text.titleMedium),
           if (message != null) ...[
@@ -155,12 +143,7 @@ class SectionHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Row(children: [
-        Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(color: AppColors.primaryContainer, borderRadius: BorderRadius.circular(7)),
-          child: Icon(icon, size: 16, color: AppColors.primary),
-        ),
+        Icon(icon, size: 18, color: AppColors.primary),
         const SizedBox(width: Space.s),
         Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
         ?trailing,
@@ -179,25 +162,20 @@ class MedicineIcon extends StatelessWidget {
   final double size;
 
   static (IconData, Color, Color) styleOf(MedicineForm form) => switch (form) {
-        MedicineForm.tablet => (PhosphorIconsFill.pill, AppColors.primary, AppColors.primaryContainer),
-        MedicineForm.liquid => (PhosphorIconsFill.flask, const Color(0xFF1F5A99), AppColors.infoContainer),
-        MedicineForm.drops => (PhosphorIconsFill.drop, const Color(0xFF0E7490), const Color(0xFFDDF3F7)),
-        MedicineForm.injection => (PhosphorIconsFill.syringe, AppColors.danger, AppColors.dangerContainer),
-        MedicineForm.topical => (PhosphorIconsFill.eyedropper, AppColors.warning, AppColors.warningContainer),
-        MedicineForm.inhaler => (PhosphorIconsFill.sprayBottle, const Color(0xFF5B3FA0), const Color(0xFFECE6F7)),
-        MedicineForm.device => (PhosphorIconsFill.bandaids, AppColors.muted, AppColors.infoContainer),
-        MedicineForm.other => (PhosphorIconsFill.firstAidKit, AppColors.muted, AppColors.infoContainer),
+        MedicineForm.tablet => (PhosphorIconsBold.pill, AppColors.primary, AppColors.primaryContainer),
+        MedicineForm.liquid => (PhosphorIconsBold.flask, const Color(0xFF1F5A99), AppColors.infoContainer),
+        MedicineForm.drops => (PhosphorIconsBold.drop, const Color(0xFF0E7490), const Color(0xFFDDF3F7)),
+        MedicineForm.injection => (PhosphorIconsBold.syringe, AppColors.danger, AppColors.dangerContainer),
+        MedicineForm.topical => (PhosphorIconsBold.eyedropper, AppColors.warning, AppColors.warningContainer),
+        MedicineForm.inhaler => (PhosphorIconsBold.sprayBottle, const Color(0xFF5B3FA0), const Color(0xFFECE6F7)),
+        MedicineForm.device => (PhosphorIconsBold.bandaids, AppColors.muted, AppColors.infoContainer),
+        MedicineForm.other => (PhosphorIconsBold.firstAidKit, AppColors.muted, AppColors.infoContainer),
       };
 
   @override
   Widget build(BuildContext context) {
-    final (icon, fg, bg) = styleOf(medicineFormOf(name, packLabel));
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * 0.28)),
-      child: Icon(icon, size: size * 0.55, color: fg),
-    );
+    final (icon, fg, _) = styleOf(medicineFormOf(name, packLabel));
+    return SizedBox(width: size, height: size, child: Icon(icon, size: size * 0.62, color: fg));
   }
 }
 

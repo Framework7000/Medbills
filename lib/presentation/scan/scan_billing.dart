@@ -432,10 +432,10 @@ class _SmartScanChipState extends ConsumerState<SmartScanChip> {
 
     final draft = ref.watch(receivingDraftProvider);
     final (IconData icon, String label) = mode == ScanMode.receiving
-        ? (PhosphorIconsFill.package, 'Receiving · ${draft.lines.length}')
+        ? (PhosphorIconsBold.package, 'Receiving · ${draft.lines.length}')
         : target != null
-            ? (PhosphorIconsFill.desktop, 'To ${target.name}')
-            : (PhosphorIconsFill.deviceMobile, stations.isEmpty ? 'No counter online · this phone' : 'To this phone');
+            ? (PhosphorIconsBold.desktop, 'To ${target.name}')
+            : (PhosphorIconsBold.deviceMobile, stations.isEmpty ? 'No counter online · this phone' : 'To this phone');
 
     return Material(
       color: Colors.black54,
@@ -453,7 +453,7 @@ class _SmartScanChipState extends ConsumerState<SmartScanChip> {
                   overflow: TextOverflow.ellipsis, style: text.labelLarge?.copyWith(color: Colors.white)),
             ),
             const SizedBox(width: Space.xs),
-            const Icon(PhosphorIconsFill.caretDown, color: Colors.white, size: 14),
+            const Icon(PhosphorIconsBold.caretDown, color: Colors.white, size: 14),
           ]),
         ),
       ),
@@ -646,7 +646,7 @@ class _ScanTargetPickerState extends ConsumerState<ScanTargetPicker> {
         : Padding(
             padding: const EdgeInsets.only(bottom: Space.s),
             child: Row(children: [
-              const Icon(PhosphorIconsFill.wifiSlash, size: 16, color: AppColors.muted),
+              const Icon(PhosphorIconsBold.wifiSlash, size: 16, color: AppColors.muted),
               const SizedBox(width: Space.xs),
               Expanded(
                 child: Text('Counter offline: $offlineName',
@@ -694,7 +694,7 @@ class NotDeliveredScans extends ConsumerWidget {
         padding: const EdgeInsets.all(Space.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(PhosphorIconsFill.warningCircle, color: AppColors.warning, size: 20),
+            const Icon(PhosphorIconsBold.warningCircle, color: AppColors.warning, size: 20),
             const SizedBox(width: Space.s),
             Text('Not delivered (${stale.length})',
                 style: text.titleSmall?.copyWith(color: AppColors.warning)),
@@ -728,9 +728,9 @@ class ScanModeToggle extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: Space.s),
       child: SegmentedButton<ScanMode>(
         segments: const [
-          ButtonSegment(value: ScanMode.selling, label: Text('Selling'), icon: Icon(PhosphorIconsFill.cashRegister)),
+          ButtonSegment(value: ScanMode.selling, label: Text('Selling'), icon: Icon(PhosphorIconsBold.cashRegister)),
           ButtonSegment(
-              value: ScanMode.receiving, label: Text('Receiving'), icon: Icon(PhosphorIconsFill.package)),
+              value: ScanMode.receiving, label: Text('Receiving'), icon: Icon(PhosphorIconsBold.package)),
         ],
         selected: {mode},
         onSelectionChanged: (s) => ref.read(scanModeProvider.notifier).state = s.first,
