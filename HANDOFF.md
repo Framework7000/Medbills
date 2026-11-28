@@ -3,6 +3,16 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 28 Nov 2026: new look, themes, order list (see CLAUDE.md for the A-to-Z)
+
+- `CLAUDE.md` at the repo root is now the project memory (auto-loaded).
+- Order list / shortbook (`order_list.dart`, Stock → Order list), medicine
+  icons by form (`medicine_form.dart`), Reports → Share summary.
+- Appearance in Settings: 6 colour themes, 3 text sizes (`state/appearance.dart`,
+  `buildThemeFor`). Font Poppins. Phosphor Bold icons, no boxes behind
+  icons, text-only premium buttons, pill quantity stepper, quiet delete,
+  gradient stock-value card and sale-complete banner.
+
 ## 27 Nov 2026: second recording — photo still upside down, junk line, ₹71 lakh total
 
 - Which way up is now a vote (`SupplierBillParser.isUpsideDown`): ML Kit's
