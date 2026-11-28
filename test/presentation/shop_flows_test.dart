@@ -142,6 +142,58 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a customer returns medicine from the Returns page; the medicine shows its whole story ($w wide)', (tester) async {
+      final container = await start(tester);
+      final repo = container.read(repositoryProvider)!;
+      final stock = container.read(stockIndexProvider).value!;
+      final item = stock.values.firstWhere((s) =>
+          s.sellableBatches.any((b) => b.quantity >= s.medicine.unitsPerPack * 3) &&
+          s.medicine.scheduleType.isSellable &&
+          !s.medicine.scheduleType.requiresRegisterEntry);
+      final perPack = item.medicine.unitsPerPack;
+      final batch = item.sellableBatches.firstWhere((b) => b.quantity >= perPack * 3);
+      container.read(cartProvider.notifier).addMedicine(item.medicine, [batch], perPack * 2);
+      await tester.pumpAndSettle();
+      if (find.widgetWithText(FilledButton, 'Complete sale').hitTestable().evaluate().isEmpty) {
+        await tester.tap(find.widgetWithText(FilledButton, 'Checkout'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.widgetWithText(FilledButton, 'Complete sale'));
+      await _settle(tester);
+      final sale = (await tester.runAsync(() => repo.watchRecentSales().first))!.first;
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+
+      // Returns, in the menu: find the bill by its number and take one pack back.
+      await _open(tester, 'Returns');
+      await tester.enterText(find.byKey(const ValueKey('returns-search')), sale.invoiceNumber.toLowerCase());
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining(sale.invoiceNumber).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('return-more-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Return'));
+      await _settle(tester);
+      final after = (await tester.runAsync(() => repo.watchRecentSales().first))!.firstWhere((s) => s.id == sale.id);
+      expect(after.returnedUnits, [perPack]);
+      expect(find.byKey(const ValueKey('recent-returns')), findsOneWidget, reason: 'listed under recent returns');
+      expect(tester.takeException(), isNull);
+
+      // Stock → the medicine: sold on 1 bill, 1 pack returned, where it came from.
+      await _open(tester, 'Stock');
+      await tester.enterText(find.byType(TextField).first, item.medicine.name);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item.medicine.name).last);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('ledger-sold')), matching: find.textContaining('1 bill')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('ledger-returned')), matching: find.text('0')), findsNothing,
+          reason: 'one pack came back');
+      expect(find.byKey(const ValueKey('ledger-amount')), findsOneWidget, reason: 'the owner sees the bills amount');
+      await tester.scrollUntilVisible(find.text('Where it came from'), 300, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Where it came from'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a bill is edited later (more strips, Cash + UPI), same number, stock moved ($w wide)', (tester) async {
       final container = await start(tester);
       final repo = container.read(repositoryProvider)!;

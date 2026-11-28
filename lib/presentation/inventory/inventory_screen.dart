@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models/batch.dart';
+import '../../domain/models/purchase_record.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/services/billing_calculator.dart';
+import '../../domain/services/medicine_ledger.dart';
 import '../../domain/services/pack_units.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
@@ -322,6 +324,8 @@ class MedicineDetailScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: Space.l),
+            _Ledger(stock: stock, manager: manager),
+            const SizedBox(height: Space.l),
             Text('Batches (nearest expiry first)', style: text.titleMedium),
             const SizedBox(height: Space.s),
             if (stock.batches.isEmpty)
@@ -358,30 +362,12 @@ class _RecentSales extends ConsumerWidget {
           for (final l in s.lines)
             if (l.medicineId == medicineId) (s, l),
     ];
-    final units = rows.fold<int>(0, (sum, r) => sum + r.$2.quantity);
-    final revenue = rows.fold<int>(0, (sum, r) => sum + r.$2.lineTotalPaise);
-    final cost = rows.fold<int>(0, (sum, r) => sum + r.$2.costPaise);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Sales', style: text.titleMedium),
-        const SizedBox(height: Space.s),
-        if (manager)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(Space.l),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AmountRow('Units sold', '$units'),
-                  AmountRow('Revenue', formatRupees(revenue)),
-                  AmountRow('Cost', formatRupees(cost)),
-                  AmountRow('Profit', formatRupees(revenue - cost), emphasis: true),
-                ],
-              ),
-            ),
-          ),
+        // Totals (net of returns) are in the stock story above; this is the
+        // list of bills.
+        Text('Bills', style: text.titleMedium),
         const SizedBox(height: Space.s),
         if (rows.isEmpty)
           const Card(
@@ -521,5 +507,158 @@ class _BatchCard extends ConsumerWidget {
     if (batch.mrpPaise <= 0) return '—';
     final pct = (batch.mrpPaise - batch.purchasePricePaise) * 100 / batch.mrpPaise;
     return '${pct.toStringAsFixed(0)}%';
+  }
+}
+
+/// The medicine's whole story at a glance: how much came in and from whom,
+/// how much went out on how many bills (and for how much), what came back,
+/// what is left — then every stock receipt, newest first.
+class _Ledger extends ConsumerWidget {
+  const _Ledger({required this.stock, required this.manager});
+  final StockSummary stock;
+  final bool manager;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final m = stock.medicine;
+    final ledger = MedicineLedger.build(
+      medicineId: m.id,
+      purchases: ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[],
+      sales: ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[],
+    );
+    String units(int u) => u == 0 ? '0' : PackUnits.describe(u, m.unitsPerPack);
+    final figures = [
+      _Figure(key: const ValueKey('ledger-in'), icon: PhosphorIconsBold.truck, label: 'Came in', value: units(ledger.receivedUnits),
+          caption: ledger.freeUnits > 0 ? 'incl. ${units(ledger.freeUnits)} free' : null),
+      _Figure(key: const ValueKey('ledger-sold'), icon: PhosphorIconsBold.receipt, label: 'Sold', value: units(ledger.soldUnits),
+          caption: '${ledger.billCount} bill${ledger.billCount == 1 ? '' : 's'}'),
+      if (manager)
+        _Figure(key: const ValueKey('ledger-amount'), icon: PhosphorIconsBold.currencyInr, label: 'Bills amount', value: formatRupees(ledger.soldPaise),
+            caption: 'profit ${formatRupees(ledger.profitPaise)}'),
+      _Figure(key: const ValueKey('ledger-returned'), icon: PhosphorIconsBold.arrowUUpLeft, label: 'Returned', value: units(ledger.returnedUnits)),
+      _Figure(key: const ValueKey('ledger-left'), icon: PhosphorIconsBold.package, label: 'Left', value: units(stock.sellableUnits),
+          caption: '${stock.batches.where((b) => b.quantity > 0).length} of ${ledger.batchesReceived > stock.batches.length ? ledger.batchesReceived : stock.batches.length} batches'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Stock story', style: text.titleMedium),
+        const SizedBox(height: Space.s),
+        LayoutBuilder(builder: (context, box) {
+          final perRow = box.maxWidth > 700 ? figures.length : 2;
+          final w = (box.maxWidth - Space.s * (perRow - 1)) / perRow;
+          return Wrap(
+            spacing: Space.s,
+            runSpacing: Space.s,
+            children: [for (final f in figures) SizedBox(width: w, child: f)],
+          );
+        }),
+        const SizedBox(height: Space.l),
+        Text('Where it came from', style: text.titleMedium),
+        const SizedBox(height: Space.s),
+        if (ledger.purchases.isEmpty)
+          const Card(
+            child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No stock received for this medicine yet.')),
+          )
+        else
+          Card(
+            key: const ValueKey('ledger-purchases'),
+            child: Column(children: [
+              for (final s in ledger.suppliers)
+                ListTile(
+                  leading: const Icon(PhosphorIconsBold.truck, color: AppColors.muted),
+                  title: Text(s.name.isEmpty ? 'Supplier not entered' : s.name, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${s.times} time${s.times == 1 ? '' : 's'} · last ${DateFormat('d MMM yyyy').format(s.lastAt)}'),
+                  trailing: Text(units(s.units), style: text.titleSmall),
+                ),
+              const Divider(height: 1),
+              for (var i = 0; i < ledger.purchases.length && i < 30; i++) ...[
+                if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
+                _PurchaseRow(p: ledger.purchases[i], manager: manager),
+              ],
+              if (ledger.purchases.length > 30)
+                Padding(
+                  padding: const EdgeInsets.all(Space.m),
+                  child: Text('+ ${ledger.purchases.length - 30} more in Purchases → History.',
+                      style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                ),
+            ]),
+          ),
+        const SizedBox(height: Space.xs),
+        Text('Counted from the latest 300 bills and 1,000 stock entries.',
+            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+      ],
+    );
+  }
+}
+
+class _Figure extends StatelessWidget {
+  const _Figure({super.key, required this.icon, required this.label, required this.value, this.caption});
+  final IconData icon;
+  final String label;
+  final String value;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.m),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 15, color: AppColors.primary),
+            const SizedBox(width: Space.xs),
+            Expanded(
+              child: Text(label,
+                  style: text.labelMedium?.copyWith(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ]),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          ),
+          Text(caption ?? '', style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ]),
+      ),
+    );
+  }
+}
+
+class _PurchaseRow extends StatelessWidget {
+  const _PurchaseRow({required this.p, required this.manager});
+  final PurchaseRecord p;
+  final bool manager;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final perPack = p.unitsPerPack < 1 ? 1 : p.unitsPerPack;
+    return ListTile(
+      dense: true,
+      title: Text(
+        '${DateFormat('d MMM yyyy').format(p.createdAt)} · '
+        '${p.supplierName.trim().isEmpty ? 'Supplier not entered' : p.supplierName.trim()}',
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        [
+          'Batch ${p.batchNumber}',
+          if (p.supplierInvoiceNumber.isNotEmpty) 'Bill ${p.supplierInvoiceNumber}',
+          if (manager) 'cost ${formatRupees(p.purchasePricePaise)}/pack',
+        ].join(' · '),
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Text(PackUnits.describe(p.quantity, perPack), style: text.titleSmall),
+        if (p.freeQuantity > 0)
+          Text('${PackUnits.describe(p.freeQuantity, perPack)} free', style: text.bodySmall?.copyWith(color: AppColors.accent)),
+      ]),
+    );
   }
 }

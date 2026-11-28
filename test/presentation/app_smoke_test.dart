@@ -88,7 +88,7 @@ void main() {
       await _pumpApp(tester, entry.value);
       expect(find.text('Billing'), findsWidgets);
 
-      for (final section in ['Scan', 'Stock', 'Bills', 'Purchases', 'Reports', 'Settings']) {
+      for (final section in ['Scan', 'Stock', 'Bills', 'Purchases', 'Returns', 'Reports', 'Settings']) {
         await _open(tester, section);
         expect(tester.takeException(), isNull, reason: section);
         if (Navigator.of(tester.element(find.byType(Scaffold).last)).canPop()) await _back(tester);
@@ -98,6 +98,9 @@ void main() {
       await _open(tester, 'Stock');
       await tester.tap(find.byType(ListTile).first);
       await tester.pumpAndSettle();
+      expect(find.text('Stock story'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'stock story figures fit');
+      await tester.scrollUntilVisible(find.textContaining('Batches'), 300, scrollable: find.byType(Scrollable).last);
       expect(find.textContaining('Batches'), findsOneWidget);
       await _back(tester);
     });

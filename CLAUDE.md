@@ -124,8 +124,13 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   register, WhatsApp bill (PDF/PNG), A4 invoice with logo/signature/seal.
 - **Bills**: history, cancel with reason (never delete), **edit a bill**
   (same number/date, old one marked replaced), returns (stock back).
+- **Returns** (own menu item, owner/pharmacist): find the bill by number,
+  customer, mobile or medicine → return dialog; returns of the last 30 days.
 - **Stock**: list with filters (All/Low/Out/Expiring), stock value card,
-  batch edit, stock count adjust, medicine icons by form,
+  batch edit, stock count adjust, medicine icons by form, and on each
+  medicine a **Stock story** (`medicine_ledger.dart`): came in (from which
+  distributors, every receipt), sold (units, bills, ₹, profit — net of
+  returns), returned, left, batches,
   **Order list** (what to reorder, grouped by distributor, Copy / Send on
   WhatsApp, packs editable).
 - **Purchases**: enter by hand, receive stock, distributor field, scanned

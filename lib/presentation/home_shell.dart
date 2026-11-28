@@ -16,6 +16,7 @@ import 'reports/reports_screen.dart';
 import 'scan/scan_billing.dart' show PhoneStartup;
 import 'scan/scan_screen.dart';
 import 'sales/bill_history_screen.dart';
+import 'sales/returns_screen.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
@@ -42,6 +43,9 @@ List<_Destination> _destinationsFor(UserRole role, {required bool udhaarEnabled}
       if (role.canManageStock)
         _Destination(paymentsLabel, PhosphorIconsBold.handCoins, PhosphorIconsFill.handCoins,
             () => const PurchasePaymentScreen()),
+      // A customer brings medicines back: find the bill, return, done.
+      if (role.canCancelSales)
+        _Destination('Returns', PhosphorIconsBold.arrowUUpLeft, PhosphorIconsFill.arrowUUpLeft, () => const ReturnsScreen()),
       if (role.canViewReports)
         _Destination('Reports', PhosphorIconsBold.trendUp, PhosphorIconsFill.trendUp, () => const ReportsScreen()),
       _Destination('Settings', PhosphorIconsBold.gear, PhosphorIconsFill.gear, () => const SettingsScreen()),
