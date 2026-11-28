@@ -149,6 +149,9 @@ jobs:
   android-install-check:
     needs: android
     runs-on: ubuntu-latest
+    # Normally about 5 minutes. An emulator that never boots would otherwise
+    # hold the whole release for hours (28 Nov 2026: it sat for 30+ min).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

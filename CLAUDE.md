@@ -56,6 +56,16 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   APK version code = `github.run_number`, so each build installs as an
   update. If the key is ever lost: one uninstall/reinstall on the phone.
 - `ios-testflight.yml`: needs a paid Apple account; not in use.
+- The release waits for ALL jobs, Windows and the Android emulator check
+  included. 28 Nov 2026: Windows failed with `C2220 warning treated as
+  error` (C4238 in firebase_auth's C++) on code that built on 14 Nov,
+  because GitHub's Windows runner compiler changed. Fix: no `/WX` in
+  `windows/CMakeLists.txt` (`APPLY_STANDARD_SETTINGS`). The same day the
+  `android-install-check` emulator hung for 30+ min (normally ~5): it now
+  has `timeout-minutes: 20`; fix by "Re-run failed jobs" on GitHub (this
+  session cannot cancel or re-run: 403). If a job breaks with no code
+  change, read its log first (`mcp__github__get_job_logs`) before touching
+  code.
 
 ## Toolchain and checks (run all before saying "done")
 
