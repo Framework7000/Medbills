@@ -83,20 +83,38 @@ class InvoiceScreen extends ConsumerWidget {
                 if (justCompleted)
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.l),
-                    child: Card(
-                      color: AppColors.primaryContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(Space.l),
-                        child: Row(children: [
-                          Icon(PhosphorIconsBold.checkCircle, color: AppColors.primary),
-                          const SizedBox(width: Space.m),
-                          Expanded(
-                            child: Text('${sale.invoiceNumber} saved · collect ${formatRupees(sale.payablePaise)}'
-                                ' (${sale.paymentLabel})',
-                                style: Theme.of(context).textTheme.titleMedium),
-                          ),
-                        ]),
+                    child: Container(
+                      padding: const EdgeInsets.all(Space.l),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: AppColors.primary.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 4)),
+                        ],
                       ),
+                      child: Row(children: [
+                        // The tick pops in once, the moment the sale is saved.
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: const Duration(milliseconds: 520),
+                          curve: Curves.elasticOut,
+                          builder: (context, t, child) => Transform.scale(scale: t, child: child),
+                          child: const Icon(PhosphorIconsFill.checkCircle, color: Colors.white, size: 30),
+                        ),
+                        const SizedBox(width: Space.m),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Collect ${formatRupees(sale.payablePaise)}',
+                                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white)),
+                            Text('${sale.invoiceNumber} saved · ${sale.paymentLabel}',
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                          ]),
+                        ),
+                      ]),
                     ),
                   ),
                 _InvoiceActions(sale: sale, store: store),
