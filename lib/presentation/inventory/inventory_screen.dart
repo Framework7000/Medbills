@@ -160,13 +160,13 @@ class _StockValueBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: text.labelMedium?.copyWith(color: AppColors.muted)),
+          Text(label, style: text.labelMedium?.copyWith(color: Colors.white.withValues(alpha: 0.8))),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               amount,
-              style: text.titleLarge?.copyWith(color: color, fontWeight: FontWeight.w700),
+              style: text.titleLarge?.copyWith(color: color ?? Colors.white, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -175,16 +175,29 @@ class _StockValueBar extends StatelessWidget {
     return Container(
       key: const ValueKey('stock-value'),
       margin: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 0),
-      padding: const EdgeInsets.all(Space.m),
-      decoration: BoxDecoration(color: AppColors.primaryContainer, borderRadius: BorderRadius.circular(12)),
+      padding: const EdgeInsets.all(Space.l),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
+        ),
+        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))],
+      ),
       child: Row(
         children: [
-          Icon(PhosphorIconsRegular.coins, color: AppColors.primary, size: 28),
-          const SizedBox(width: Space.m),
-          tile('Stock value (cost)', formatRupees(value.costPaise), color: AppColors.primary),
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+            child: const Icon(PhosphorIconsFill.coins, color: Colors.white, size: 26),
+          ),
+          const SizedBox(width: Space.l),
+          tile('Stock value (cost)', formatRupees(value.costPaise)),
           tile('At MRP', formatRupees(value.mrpPaise)),
           if (value.expiredCostPaise > 0)
-            tile('Expired', formatRupees(value.expiredCostPaise), color: AppColors.danger),
+            tile('Expired', formatRupees(value.expiredCostPaise), color: const Color(0xFFFFC9C4)),
         ],
       ),
     );
