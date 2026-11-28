@@ -290,7 +290,7 @@ class _BillListState extends State<_BillList> {
             : ListView.separated(
                 itemCount: shown.length,
                 separatorBuilder: (_, _) => const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                itemBuilder: (context, i) {
+                itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
                   final b = shown[i];
                   final bal = balances[b.id];
                   final (label, fg, bg) = !b.isCredit
@@ -315,7 +315,7 @@ class _BillListState extends State<_BillList> {
                         '${bal != null && bal.isPartlyPaid ? ' · ${formatRupees(bal.balancePaise)} left' : ''}',
                     trailing: Text(formatRupees(b.totalPaise), style: text.titleSmall),
                   );
-                },
+                })),
               ),
       ),
     ]);
@@ -345,7 +345,7 @@ class _PaymentList extends StatelessWidget {
     return ListView.separated(
       itemCount: shown.length,
       separatorBuilder: (_, _) => const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-      itemBuilder: (context, i) {
+      itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
         final p = shown[i];
         return _EditableTile(
           onEdit: () => showSupplierPaymentDialog(context, payment: p),
@@ -354,7 +354,7 @@ class _PaymentList extends StatelessWidget {
               '${p.note.isEmpty ? '' : ' · ${p.note}'}',
           trailing: Text(formatRupees(p.amountPaise), style: text.titleSmall?.copyWith(color: AppColors.warning)),
         );
-      },
+      })),
     );
   }
 }
@@ -381,7 +381,7 @@ class _DistributorList extends StatelessWidget {
     return ListView.separated(
       itemCount: list.length,
       separatorBuilder: (_, _) => const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-      itemBuilder: (context, i) {
+      itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
         final a = list[i];
         final owed = a.outstandingPaise;
         return _EditableTile(
@@ -396,7 +396,7 @@ class _DistributorList extends StatelessWidget {
             style: text.titleSmall?.copyWith(color: owed > 0 ? AppColors.danger : AppColors.accent),
           ),
         );
-      },
+      })),
     );
   }
 }

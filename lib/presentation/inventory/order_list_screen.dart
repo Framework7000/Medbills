@@ -60,13 +60,13 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                     style: text.bodySmall?.copyWith(color: AppColors.muted),
                   ),
                   const SizedBox(height: Space.m),
-                  for (final entry in groups.entries) ...[
-                    _DistributorOrder(
+                  for (final (i, entry) in groups.entries.indexed) ...[
+                    FadeSlideIn(index: i, child: _DistributorOrder(
                       distributor: entry.key,
                       lines: entry.value,
                       shop: shop,
                       onPacks: (id, packs) => setState(() => _packs[id] = packs),
-                    ),
+                    )),
                     const SizedBox(height: Space.l),
                   ],
                 ],
@@ -174,7 +174,7 @@ class _DistributorOrder extends StatelessWidget {
                         ),
                         SizedBox(
                           width: 32,
-                          child: Text('${l.packs}', textAlign: TextAlign.center, style: text.titleSmall),
+                          child: RollingText('${l.packs}', textAlign: TextAlign.center, style: text.titleSmall),
                         ),
                         IconButton(
                           tooltip: 'One pack more',

@@ -18,6 +18,7 @@ import 'scan/scan_screen.dart';
 import 'sales/bill_history_screen.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';
+import 'widgets/common.dart';
 
 class _Destination {
   const _Destination(this.label, this.icon, this.selectedIcon, this.builder);
@@ -48,6 +49,10 @@ List<_Destination> _destinationsFor(UserRole role, {required bool udhaarEnabled}
 
 const paymentsLabel = 'Purchase & Payment';
 
+/// The section last open, kept above the app so a colour-theme change
+/// (which rebuilds the app) comes back to the same place.
+final homeTabProvider = StateProvider<int?>((ref) => null);
+
 /// Bottom-bar slots on a phone; the rest live behind "More".
 const _phonePrimaryCount = 4;
 
@@ -60,7 +65,12 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   // A phone is the shop's scanner: it opens on Scan. Computers open on Billing.
-  int _index = DeviceFeatures.isPhone && PhoneStartup.scannerFirst ? 1 : 0;
+  late int _index = ref.read(homeTabProvider) ?? (DeviceFeatures.isPhone && PhoneStartup.scannerFirst ? 1 : 0);
+
+  void _select(int i) {
+    setState(() => _index = i);
+    ref.read(homeTabProvider.notifier).state = i;
+  }
 
   /// Supplier bills already known when this computer opened, plus those
   /// announced since — so each new one from a phone is announced once.
@@ -140,7 +150,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     selectedIndex: _index,
                     labelType: NavigationRailLabelType.all,
                     leading: _RailHeader(user: user),
-                    onDestinationSelected: (i) => setState(() => _index = i),
+                    onDestinationSelected: _select,
                     destinations: [
                       for (final d in destinations)
                         NavigationRailDestination(
@@ -155,9 +165,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             ),
             const VerticalDivider(width: 1),
             Expanded(
-              child: IndexedStack(
-                index: _index,
-                children: [for (final d in destinations) d.builder()],
+              // A soft fade between sections; each keeps its place and state.
+              child: FadeOnChange(
+                trigger: _index,
+                child: IndexedStack(
+                  index: _index,
+                  children: [for (final d in destinations) d.builder()],
+                ),
               ),
             ),
           ]),
@@ -169,16 +183,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final more = destinations.skip(_phonePrimaryCount).toList();
     final selected = _index < primary.length ? _index : primary.length;
     return Scaffold(
-      body: IndexedStack(
-        index: selected,
-        children: [
-          for (final d in primary) d.builder(),
-          _MorePage(destinations: more),
-        ],
+      body: FadeOnChange(
+        trigger: selected,
+        child: IndexedStack(
+          index: selected,
+          children: [
+            for (final d in primary) d.builder(),
+            _MorePage(destinations: more),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _select,
         destinations: [
           for (final d in primary)
             NavigationDestination(icon: icon(d, d.icon), selectedIcon: icon(d, d.selectedIcon), label: d.label),

@@ -151,7 +151,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                   child: ListView.separated(
                     itemCount: shown.length,
                     separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                    itemBuilder: (context, i) => _SaleTile(sale: shown[i]),
+                    itemBuilder: (context, i) => FadeSlideIn(index: i, child: _SaleTile(sale: shown[i])),
                   ),
                 ),
               ]);

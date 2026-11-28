@@ -167,6 +167,12 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 - Buttons: rounded corners (12), soft shadow, gentle press animation, theme
   colour. Quantity steppers are a slim pill, not solid circles. Delete is a
   quiet grey trash that turns red only on hover/press.
+- Motion (minimal, professional; all in `widgets/common.dart`, all off when
+  the phone's "remove animations" is on via `reduceMotion`): `FadeSlideIn`
+  for list rows (first 10 staggered), `RollingText` for changing numbers,
+  `FadeOnChange` between tabs, `CountUpAmount` for totals; cart rows slide
+  in and pulse on a quantity change; a theme change cross-fades and returns
+  to the same tab (`homeTabProvider`). No bouncy or looping animations.
 - Colours come from the chosen theme (`AppColors.primary` etc. are mutable,
   so don't make widgets using them `const`).
 

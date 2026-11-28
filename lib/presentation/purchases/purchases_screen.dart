@@ -451,7 +451,7 @@ class _PurchaseHistory extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: Space.s),
       itemCount: purchases.length,
       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-      itemBuilder: (context, i) {
+      itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
         final p = purchases[i];
         return ListTile(
           title: Text(p.medicineName, overflow: TextOverflow.ellipsis),
@@ -465,7 +465,7 @@ class _PurchaseHistory extends StatelessWidget {
           isThreeLine: true,
           trailing: Text(formatRupees(p.totalCostPaise), style: text.titleSmall),
         );
-      },
+      })),
     );
   }
 }

@@ -265,7 +265,11 @@ void main() {
       expect(prefs!.getString('appearance.palette'), 'ocean');
       expect(tester.takeException(), isNull);
 
-      // The app starts again on its first screen in the new colours.
+      // The app comes back in the new colours, on the same section.
+      if (size.width > 900) {
+        final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+        expect(rail.selectedIndex, rail.destinations.length - 1, reason: 'still on Settings');
+      }
       await _open(tester, 'Settings');
       await tester.scrollUntilVisible(find.byKey(const ValueKey('text-size')), 300, scrollable: settingsList());
       await tester.ensureVisible(find.byKey(const ValueKey('text-size')));

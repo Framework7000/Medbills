@@ -359,3 +359,97 @@ class _DoubleClickAreaState extends State<DoubleClickArea> {
         child: widget.child,
       );
 }
+
+/// Whether motion is turned down (the phone's "remove animations" setting).
+bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+/// A list item easing in: a short fade and an 8 px rise. The first few rows
+/// of a list follow one another by [index]; later rows (scrolled to) and
+/// anything past [index] 10 appear at once, so long lists never feel slow.
+class FadeSlideIn extends StatelessWidget {
+  const FadeSlideIn({super.key, required this.child, this.index = 0});
+  final Widget child;
+  final int index;
+
+  static const _base = 240, _step = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    if (index > 10 || reduceMotion(context)) return child;
+    final total = _base + index * _step;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: total),
+      curve: Interval(index * _step / total, 1, curve: Curves.easeOutCubic),
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
+      ),
+    );
+  }
+}
+
+/// Text that changes with a quick roll: the old value slides out, the new
+/// one in (a quantity, a count). Same text: nothing moves.
+class RollingText extends StatelessWidget {
+  const RollingText(this.text, {super.key, this.style, this.textAlign});
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.35), end: Offset.zero).animate(animation),
+          child: child,
+        ),
+      ),
+      layoutBuilder: (current, previous) => Stack(alignment: Alignment.center, children: [...previous, ?current]),
+      child: Text(text, key: ValueKey(text), style: style, textAlign: textAlign),
+    );
+  }
+}
+
+/// Fades its child in again, with a slight rise, whenever [trigger]
+/// changes — for switching between tabs without losing their state.
+class FadeOnChange extends StatefulWidget {
+  const FadeOnChange({super.key, required this.trigger, required this.child});
+  final Object trigger;
+  final Widget child;
+
+  @override
+  State<FadeOnChange> createState() => _FadeOnChangeState();
+}
+
+class _FadeOnChangeState extends State<FadeOnChange> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: 1);
+  late final _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+
+  @override
+  void didUpdateWidget(FadeOnChange old) {
+    super.didUpdateWidget(old);
+    if (old.trigger != widget.trigger && !reduceMotion(context)) _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _curve,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(_curve),
+          child: widget.child,
+        ),
+      );
+}

@@ -623,7 +623,7 @@ class _SearchResults extends StatelessWidget {
       itemBuilder: (context, i) {
         final s = results[i];
         final next = s.nextBatch;
-        return ListTile(
+        return FadeSlideIn(index: i, child: ListTile(
           onTap: () => onPick(s),
           leading: MedicineIcon(name: s.medicine.name, packLabel: s.medicine.packSizeLabel),
           title: Row(children: [
@@ -645,7 +645,7 @@ class _SearchResults extends StatelessWidget {
               ),
             ]),
           ),
-        );
+        ));
       },
     );
   }
@@ -776,7 +776,7 @@ class _CartList extends ConsumerWidget {
                           constraints: const BoxConstraints(minWidth: 36),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
-                            child: Text(
+                            child: RollingText(
                               line.unitsPerPack > 1 ? PackUnits.describe(line.quantity, line.unitsPerPack) : '${line.quantity}',
                               textAlign: TextAlign.center,
                               style: text.titleSmall,
@@ -847,6 +847,12 @@ class _CartRowAnimator extends StatefulWidget {
 
 class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderStateMixin {
   late final _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))..forward();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) _entrance.value = 1;
+  }
   late final _enterCurve = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
   late final _pulseController = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
   late final _pulse = TweenSequence<double>([
@@ -857,7 +863,7 @@ class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderS
   @override
   void didUpdateWidget(_CartRowAnimator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.quantity != oldWidget.quantity) _pulseController.forward(from: 0);
+    if (widget.quantity != oldWidget.quantity && !reduceMotion(context)) _pulseController.forward(from: 0);
   }
 
   @override

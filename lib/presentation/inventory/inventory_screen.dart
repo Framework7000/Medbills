@@ -137,7 +137,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     : ListView.separated(
                         itemCount: shown.length,
                         separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                        itemBuilder: (context, i) => _StockTile(stock: shown[i]),
+                        itemBuilder: (context, i) => FadeSlideIn(index: i, child: _StockTile(stock: shown[i])),
                       ),
               ),
             ],
@@ -156,7 +156,7 @@ class _StockValueBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    Widget tile(String label, String amount, {Color? color}) => Expanded(
+    Widget tile(String label, int paise, {Color? color}) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -164,8 +164,9 @@ class _StockValueBar extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              amount,
+            // Counts up to the figure when the card appears.
+            child: CountUpAmount(
+              paise,
               style: text.titleLarge?.copyWith(color: color ?? Colors.white, fontWeight: FontWeight.w700),
             ),
           ),
@@ -189,10 +190,10 @@ class _StockValueBar extends StatelessWidget {
         children: [
           const Icon(PhosphorIconsBold.coins, color: Colors.white, size: 28),
           const SizedBox(width: Space.l),
-          tile('Stock value (cost)', formatRupees(value.costPaise)),
-          tile('At MRP', formatRupees(value.mrpPaise)),
+          tile('Stock value (cost)', value.costPaise),
+          tile('At MRP', value.mrpPaise),
           if (value.expiredCostPaise > 0)
-            tile('Expired', formatRupees(value.expiredCostPaise), color: const Color(0xFFFFC9C4)),
+            tile('Expired', value.expiredCostPaise, color: const Color(0xFFFFC9C4)),
         ],
       ),
     );

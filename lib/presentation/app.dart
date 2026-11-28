@@ -15,21 +15,27 @@ class MedBillsApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final look = ref.watch(appearanceProvider);
-    return MaterialApp(
-      // A new colour theme repaints every screen (many read the brand colour
-      // directly), so the app is rebuilt fresh with it.
-      key: ValueKey(look.palette),
-      title: 'MedBills',
-      debugShowCheckedModeBanner: false,
-      theme: buildThemeFor(look.palette),
-      builder: (context, child) {
-        final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * look.textSize.scale)),
-          child: child!,
-        );
-      },
-      home: const AuthGate(),
+    // A new colour theme repaints every screen (many read the brand colour
+    // directly), so the app is rebuilt fresh with it — cross-faded, and
+    // back on the same section (see homeTabProvider).
+    return AnimatedSwitcher(
+      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 350),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: MaterialApp(
+        key: ValueKey(look.palette),
+        title: 'MedBills',
+        debugShowCheckedModeBanner: false,
+        theme: buildThemeFor(look.palette),
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * look.textSize.scale)),
+            child: child!,
+          );
+        },
+        home: const AuthGate(),
+      ),
     );
   }
 }
