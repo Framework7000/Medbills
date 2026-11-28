@@ -96,6 +96,7 @@ class PaymentToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SegmentedButton<PurchasePayment>(
+      showSelectedIcon: false,
       segments: const [
         ButtonSegment(value: PurchasePayment.cash, icon: Icon(PhosphorIconsBold.money), label: Text('Cash (paid)')),
         ButtonSegment(value: PurchasePayment.credit, icon: Icon(PhosphorIconsBold.clockCountdown), label: Text('Udhaar (credit)')),

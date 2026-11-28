@@ -201,6 +201,7 @@ class _BillDiscountDialogState extends State<_BillDiscountDialog> {
           Text('Bill ${formatRupees(widget.subtotal)}', style: text.bodyMedium?.copyWith(color: AppColors.muted)),
           const SizedBox(height: Space.m),
           SegmentedButton<bool>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: false, label: Text('₹ off')),
               ButtonSegment(value: true, label: Text('% off')),

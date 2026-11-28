@@ -152,6 +152,8 @@ ThemeData buildTheme() {
       ),
     ),
     chipTheme: const ChipThemeData(
+      // No tick inside a chosen chip: the fill shows it is chosen.
+      showCheckmark: false,
       side: BorderSide(color: AppColors.border),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
     ),

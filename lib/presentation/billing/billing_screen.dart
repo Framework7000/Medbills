@@ -899,9 +899,13 @@ class _PhoneCheckoutBar extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final summary = cart.summary;
     final text = Theme.of(context).textTheme;
-    return Material(
-      color: AppColors.surface,
-      elevation: 6,
+    // A hairline and a soft shadow above, not a heavy band.
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: const Border(top: BorderSide(color: AppColors.border)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 16, offset: const Offset(0, -4))],
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
         child: Row(children: [
