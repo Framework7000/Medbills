@@ -101,9 +101,30 @@ class EmptyState extends StatelessWidget {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Space.xl),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 44, color: AppColors.muted),
-          const SizedBox(height: Space.m),
+        // Fades and rises in gently, so an empty screen doesn't just blink.
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.primaryContainer, AppColors.primaryContainer.withValues(alpha: 0.35)],
+              ),
+            ),
+            child: Icon(icon, size: 40, color: AppColors.primary),
+          ),
+          const SizedBox(height: Space.l),
           Text(title, textAlign: TextAlign.center, style: text.titleMedium),
           if (message != null) ...[
             const SizedBox(height: Space.xs),
@@ -111,6 +132,7 @@ class EmptyState extends StatelessWidget {
           ],
           if (action != null) ...[const SizedBox(height: Space.l), action!],
         ]),
+        ),
       ),
     );
   }
