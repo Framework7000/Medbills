@@ -347,13 +347,21 @@ class MedicineDetailScreen extends ConsumerWidget {
 
 /// This medicine's own sale history and, for managers, the profit it has
 /// actually made — not just the store-wide figure in Reports.
-class _RecentSales extends ConsumerWidget {
+class _RecentSales extends ConsumerStatefulWidget {
   const _RecentSales({required this.medicineId, required this.manager});
   final String medicineId;
   final bool manager;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RecentSales> createState() => _RecentSalesState();
+}
+
+class _RecentSalesState extends ConsumerState<_RecentSales> {
+  bool _all = false;
+  String get medicineId => widget.medicineId;
+
+  @override
+  Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
     final rows = <(SaleInvoice, SaleLine)>[
@@ -377,7 +385,7 @@ class _RecentSales extends ConsumerWidget {
           Card(
             child: Column(
               children: [
-                for (var i = 0; i < rows.length && i < 20; i++) ...[
+                for (var i = 0; i < rows.length && (_all || i < 20); i++) ...[
                   if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                   ListTile(
                     onTap: () => showInvoice(context, rows[i].$1),
@@ -388,12 +396,13 @@ class _RecentSales extends ConsumerWidget {
                     trailing: Text(formatRupees(rows[i].$2.lineTotalPaise), style: text.titleSmall),
                   ),
                 ],
-                if (rows.length > 20)
+                if (rows.length > 20 && !_all)
                   Padding(
-                    padding: const EdgeInsets.all(Space.m),
-                    child: Text(
-                      '+ ${rows.length - 20} more — see Bills for the full history.',
-                      style: text.bodySmall?.copyWith(color: AppColors.muted),
+                    padding: const EdgeInsets.all(Space.s),
+                    child: TextButton(
+                      key: const ValueKey('show-all-bills'),
+                      onPressed: () => setState(() => _all = true),
+                      child: Text('Show all ${rows.length} bills'),
                     ),
                   ),
               ],
@@ -513,20 +522,31 @@ class _BatchCard extends ConsumerWidget {
 /// The medicine's whole story at a glance: how much came in and from whom,
 /// how much went out on how many bills (and for how much), what came back,
 /// what is left — then every stock receipt, newest first.
-class _Ledger extends ConsumerWidget {
+class _Ledger extends ConsumerStatefulWidget {
   const _Ledger({required this.stock, required this.manager});
   final StockSummary stock;
   final bool manager;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Ledger> createState() => _LedgerState();
+}
+
+class _LedgerState extends ConsumerState<_Ledger> {
+  bool _allPurchases = false;
+  StockSummary get stock => widget.stock;
+  bool get manager => widget.manager;
+
+  @override
+  Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final m = stock.medicine;
+    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
     final ledger = MedicineLedger.build(
       medicineId: m.id,
       purchases: ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[],
-      sales: ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[],
+      sales: sales,
     );
+    final oldest = sales.isEmpty ? null : sales.map((s) => s.createdAt).reduce((a, b) => a.isBefore(b) ? a : b);
     String units(int u) => u == 0 ? '0' : PackUnits.describe(u, m.unitsPerPack);
     final figures = [
       _Figure(key: const ValueKey('ledger-in'), icon: PhosphorIconsBold.truck, label: 'Came in', value: units(ledger.receivedUnits),
@@ -574,20 +594,28 @@ class _Ledger extends ConsumerWidget {
                   trailing: Text(units(s.units), style: text.titleSmall),
                 ),
               const Divider(height: 1),
-              for (var i = 0; i < ledger.purchases.length && i < 30; i++) ...[
+              for (var i = 0; i < ledger.purchases.length && (_allPurchases || i < 30); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                 _PurchaseRow(p: ledger.purchases[i], manager: manager),
               ],
-              if (ledger.purchases.length > 30)
+              if (ledger.purchases.length > 30 && !_allPurchases)
                 Padding(
-                  padding: const EdgeInsets.all(Space.m),
-                  child: Text('+ ${ledger.purchases.length - 30} more in Purchases → History.',
-                      style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                  padding: const EdgeInsets.all(Space.s),
+                  child: TextButton(
+                    key: const ValueKey('show-all-purchases'),
+                    onPressed: () => setState(() => _allPurchases = true),
+                    child: Text('Show all ${ledger.purchases.length} entries'),
+                  ),
                 ),
             ]),
           ),
         const SizedBox(height: Space.xs),
-        Text('Counted from the latest 300 bills and 1,000 stock entries.',
+        Text(
+            oldest == null
+                ? 'No bills yet.'
+                : 'Sales counted from ${DateFormat('d MMM yyyy').format(oldest)} '
+                    '(${sales.length >= 300 ? 'the latest 300 bills' : 'all ${sales.length} bills'}).',
+            key: const ValueKey('ledger-range'),
             style: text.bodySmall?.copyWith(color: AppColors.muted)),
       ],
     );

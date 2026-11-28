@@ -4,6 +4,7 @@ import '../domain/models/batch.dart';
 import '../domain/models/customer_credit.dart';
 import '../domain/models/medicine.dart';
 import '../domain/models/sale_invoice.dart';
+import '../domain/models/sale_return.dart';
 import '../domain/models/schedule_type.dart';
 import '../domain/services/billing_calculator.dart';
 import '../domain/services/checkout_engine.dart';
@@ -99,9 +100,13 @@ class CartState {
   /// holds — they go back to stock when it is saved, so they can be sold
   /// on the corrected bill.
   final Map<String, int> heldUnits;
+  /// Medicines the customer hands back while this bill is made: they go
+  /// back to stock and their value comes off what the customer pays.
+  final List<ReturnLine> returns;
 
   const CartState({
     this.lines = const [],
+    this.returns = const [],
     this.billDiscountPaise = 0,
     this.paymentMode = PaymentMode.cash,
     this.customerName = '',
@@ -114,6 +119,16 @@ class CartState {
 
   /// The UPI part of a Cash + UPI bill.
   int get upiPaise => summary.payablePaise - cashPaise;
+
+  /// Value of the medicines handed back on this bill.
+  int get returnPaise => returns.fold(0, (s, r) => s + r.refundPaise);
+
+  /// What the customer pays: the bill less what they handed back (negative:
+  /// money goes back to them).
+  int get toPayPaise => summary.payablePaise - returnPaise;
+
+  /// Anything on the counter: medicines sold or handed back.
+  bool get hasAnything => lines.isNotEmpty || returns.isNotEmpty;
 
   /// Units of [batchId] this cart may sell beyond the batch's stock (see [heldUnits]).
   int heldOf(String batchId) => heldUnits[batchId] ?? 0;
@@ -162,6 +177,7 @@ class CartState {
 
   CartState copyWith({
     List<CartLine>? lines,
+    List<ReturnLine>? returns,
     PaymentMode? paymentMode,
     String? customerName,
     String? customerPhone,
@@ -173,6 +189,7 @@ class CartState {
     final newLines = lines ?? this.lines;
     return CartState(
       lines: newLines,
+      returns: returns ?? this.returns,
       // An empty bill has no discount.
       billDiscountPaise: newLines.isEmpty ? 0 : billDiscountPaise ?? this.billDiscountPaise,
       paymentMode: paymentMode ?? this.paymentMode,
@@ -358,4 +375,12 @@ class CartNotifier extends StateNotifier<CartState> {
   }
 
   void clear() => state = const CartState();
+
+  /// A medicine the customer hands back on this bill.
+  void addReturn(ReturnLine line) => state = state.copyWith(returns: [...state.returns, line]);
+
+  void removeReturn(int index) {
+    if (index < 0 || index >= state.returns.length) return;
+    state = state.copyWith(returns: [...state.returns]..removeAt(index));
+  }
 }

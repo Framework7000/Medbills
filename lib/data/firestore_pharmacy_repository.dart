@@ -12,6 +12,7 @@ import '../domain/models/scan_link.dart';
 import '../domain/models/sale_return.dart';
 import '../domain/models/store_profile.dart';
 import '../domain/models/supplier_account.dart';
+import '../domain/services/loose_return.dart';
 import '../domain/services/batch_correction.dart';
 import '../domain/services/stock_adjustment.dart';
 import '../domain/services/billing_calculator.dart';
@@ -621,6 +622,75 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       }
       tx.set(_audit.doc(), _auditEntry('sale_return', sale.id,
           '${sale.invoiceNumber}: ${formatRupees(plan.refundPaise)} back (${refundMode.label})'
+              '${reason.trim().isEmpty ? '' : ' — ${reason.trim()}'}'));
+      return ret;
+    });
+  }
+
+  @override
+  Future<SaleReturn> returnMedicines({
+    required List<ReturnLine> lines,
+    required RefundMode refundMode,
+    String saleId = '',
+    String invoiceNumber = '',
+    String customerName = '',
+    String reason = '',
+  }) async {
+    requireManager(actor, 'take back a return');
+    final early = LooseReturn.problems(lines, refundMode);
+    if (early.isNotEmpty) throw OperationException(early);
+    final returnRef = _returns.doc();
+    return _db.runTransaction<SaleReturn>((tx) async {
+      // All reads first (a Firestore transaction rule), then the writes.
+      final back = <String, int>{};
+      for (final l in lines) {
+        back.update(l.batchId, (v) => v + l.quantity, ifAbsent: () => l.quantity);
+      }
+      final quantities = <String, int>{};
+      final problems = <String>[];
+      for (final id in back.keys) {
+        final snap = await tx.get(_batches.doc(id));
+        final medicineId = lines.firstWhere((l) => l.batchId == id).medicineId;
+        if (!snap.exists || snap.data()!['medicineId'] != medicineId) {
+          problems.add('${lines.firstWhere((l) => l.batchId == id).name}: that batch is not in stock records.');
+          continue;
+        }
+        quantities[id] = (snap.data()!['quantity'] as num).toInt();
+      }
+      SaleInvoice? sale;
+      if (saleId.isNotEmpty) {
+        final snap = await tx.get(_sales.doc(saleId));
+        if (snap.exists) sale = SaleInvoice.fromMap(_read(snap));
+        if (sale == null || sale.isCancelled) problems.add('Bill not found.');
+      }
+      if (problems.isNotEmpty) throw OperationException(problems);
+
+      final ret = SaleReturn(
+        id: returnRef.id,
+        storeId: storeId,
+        saleId: saleId,
+        invoiceNumber: invoiceNumber,
+        customerName: customerName.trim().isEmpty ? 'Walk-in Customer' : customerName.trim(),
+        lines: lines,
+        refundMode: refundMode,
+        reason: reason.trim(),
+        createdAt: DateTime.now(),
+        createdBy: actor.uid,
+        createdByName: actor.name,
+      );
+      for (final entry in quantities.entries) {
+        tx.update(_batches.doc(entry.key), {'quantity': entry.value + back[entry.key]!});
+      }
+      if (sale != null) {
+        tx.update(_sales.doc(sale.id), {
+          'returnedUnits': sale.returnedUnits,
+          'refundedPaise': sale.refundedPaise + ret.refundPaise,
+        });
+      }
+      tx.set(returnRef, ret.toMap());
+      tx.set(_audit.doc(), _auditEntry('medicine_return', sale?.id ?? returnRef.id,
+          '${invoiceNumber.isEmpty ? 'Without bill' : invoiceNumber}: '
+              '${lines.map((l) => l.name).join(', ')} — ${formatRupees(ret.refundPaise)} back (${refundMode.label})'
               '${reason.trim().isEmpty ? '' : ' — ${reason.trim()}'}'));
       return ret;
     });

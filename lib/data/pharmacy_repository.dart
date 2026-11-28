@@ -99,6 +99,20 @@ abstract class PharmacyRepository {
     String reason = '',
   });
 
+  /// Medicines brought back without their bill, or handed back while a new
+  /// bill is made ([saleId] / [invoiceNumber] of that bill: its refunded
+  /// amount goes up, so the bill shows what the customer actually paid).
+  /// Each line goes back to its batch; the refund is on today's figures.
+  /// Managers only; cash or UPI.
+  Future<SaleReturn> returnMedicines({
+    required List<ReturnLine> lines,
+    required RefundMode refundMode,
+    String saleId = '',
+    String invoiceNumber = '',
+    String customerName = '',
+    String reason = '',
+  });
+
   Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to);
   Stream<List<SaleReturn>> watchReturnsFor(String saleId);
 

@@ -108,7 +108,11 @@ class InvoiceScreen extends ConsumerWidget {
                         const SizedBox(width: Space.m),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('Collect ${formatRupees(sale.payablePaise)}',
+                            // Medicines handed back on this bill come off what is collected.
+                            Text(
+                                sale.payablePaise - sale.refundedPaise >= 0
+                                    ? 'Collect ${formatRupees(sale.payablePaise - sale.refundedPaise)}'
+                                    : 'Give back ${formatRupees(sale.refundedPaise - sale.payablePaise)}',
                                 style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white)),
                             Text('${sale.invoiceNumber} saved · ${sale.paymentLabel}',
                                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85))),

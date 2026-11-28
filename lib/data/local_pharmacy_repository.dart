@@ -11,6 +11,7 @@ import '../domain/models/scan_link.dart';
 import '../domain/models/sale_return.dart';
 import '../domain/models/store_profile.dart';
 import '../domain/models/supplier_account.dart';
+import '../domain/services/loose_return.dart';
 import '../domain/services/batch_correction.dart';
 import '../domain/services/stock_adjustment.dart';
 import '../domain/services/billing_calculator.dart';
@@ -442,6 +443,50 @@ class LocalPharmacyRepository implements PharmacyRepository {
       'returnedUnits': plan.newReturnedUnits,
       'refundedPaise': sale.refundedPaise + plan.refundPaise,
     });
+    _returns.add(ret);
+    _notify();
+    return ret;
+  }
+
+  @override
+  Future<SaleReturn> returnMedicines({
+    required List<ReturnLine> lines,
+    required RefundMode refundMode,
+    String saleId = '',
+    String invoiceNumber = '',
+    String customerName = '',
+    String reason = '',
+  }) async {
+    requireManager(actor, 'take back a return');
+    final problems = LooseReturn.problems(lines, refundMode);
+    for (final l in lines) {
+      final b = _batches[l.batchId];
+      if (b == null || b.medicineId != l.medicineId) problems.add('${l.name}: that batch is not in stock records.');
+    }
+    final sale = saleId.isEmpty ? null : _sales[saleId];
+    if (saleId.isNotEmpty && (sale == null || sale.isCancelled)) problems.add('Bill not found.');
+    if (problems.isNotEmpty) throw OperationException(problems);
+    final now = DateTime.now();
+    final ret = SaleReturn(
+      id: _nextId('ret'),
+      storeId: storeId,
+      saleId: saleId,
+      invoiceNumber: invoiceNumber,
+      customerName: customerName.trim().isEmpty ? 'Walk-in Customer' : customerName.trim(),
+      lines: lines,
+      refundMode: refundMode,
+      reason: reason.trim(),
+      createdAt: now,
+      createdBy: actor.uid,
+      createdByName: actor.name,
+    );
+    for (final l in lines) {
+      final b = _batches[l.batchId]!;
+      _batches[b.id] = b.copyWith(quantity: b.quantity + l.quantity);
+    }
+    if (sale != null) {
+      _sales[sale.id] = SaleInvoice.fromMap({...sale.toMap(), 'refundedPaise': sale.refundedPaise + ret.refundPaise});
+    }
     _returns.add(ret);
     _notify();
     return ret;

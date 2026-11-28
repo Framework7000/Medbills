@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuskha_pms/domain/models/bill_scan.dart';
+import 'package:nuskha_pms/domain/services/billing_calculator.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
@@ -191,6 +192,68 @@ void main() {
       expect(find.byKey(const ValueKey('ledger-amount')), findsOneWidget, reason: 'the owner sees the bills amount');
       await tester.scrollUntilVisible(find.text('Where it came from'), 300, scrollable: find.byType(Scrollable).last);
       expect(find.text('Where it came from'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('medicine handed back: without a bill on Returns, and on a new bill in Billing ($w wide)', (tester) async {
+      final container = await start(tester);
+      final repo = container.read(repositoryProvider)!;
+      final stock = container.read(stockIndexProvider).value!;
+      final item = stock.values.firstWhere((s) =>
+          s.sellableBatches.any((b) => b.quantity >= s.medicine.unitsPerPack * 3) &&
+          s.medicine.unitsPerPack > 1 &&
+          s.medicine.scheduleType.isSellable &&
+          !s.medicine.scheduleType.requiresRegisterEntry);
+      final name = item.medicine.name;
+      Future<int> unitsLeft() async =>
+          (await tester.runAsync(() => repo.watchBatches().first))!
+              .where((b) => b.medicineId == item.medicine.id)
+              .fold<int>(0, (sum, b) => sum + b.quantity);
+      Future<void> chooseInDialog() async {
+        await tester.enterText(find.byKey(const ValueKey('return-medicine-search')), name.substring(0, 5));
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text(name)).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('return-done')));
+        await _settle(tester);
+      }
+
+      // Returns → Return medicine: no bill needed; one pack back to stock.
+      final before = await unitsLeft();
+      await _open(tester, 'Returns');
+      await tester.tap(find.byKey(const ValueKey('return-medicine')));
+      await tester.pumpAndSettle();
+      await chooseInDialog();
+      expect(await unitsLeft(), before + item.medicine.unitsPerPack);
+      expect(find.text('Without bill · Walk-in Customer'), findsOneWidget, reason: 'listed under recent returns');
+      expect(tester.takeException(), isNull);
+
+      // Billing: buy 2 packs and hand 1 back on the same bill.
+      await _open(tester, 'Billing');
+      container.read(cartProvider.notifier).addMedicine(item.medicine, item.batches, item.medicine.unitsPerPack * 2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bill-return')));
+      await tester.pumpAndSettle();
+      await chooseInDialog();
+      final cart = container.read(cartProvider);
+      expect(cart.returns, hasLength(1));
+      expect(find.byKey(const ValueKey('cart-return-0')), findsOneWidget);
+      expect(cart.toPayPaise, cart.summary.payablePaise - cart.returnPaise);
+      if (find.widgetWithText(FilledButton, 'Complete sale').hitTestable().evaluate().isEmpty) {
+        await tester.tap(find.widgetWithText(FilledButton, 'Checkout'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Returned medicines'), findsOneWidget);
+      expect(find.text('To pay'), findsOneWidget);
+      final afterReturn = await unitsLeft();
+      await tester.tap(find.widgetWithText(FilledButton, 'Complete sale'));
+      await _settle(tester);
+      final sale = (await tester.runAsync(() => repo.watchRecentSales().first))!.first;
+      expect(sale.refundedPaise, cart.returnPaise);
+      expect(await unitsLeft(), afterReturn - item.medicine.unitsPerPack * 2 + item.medicine.unitsPerPack);
+      expect(find.text('Collect ${formatRupees(sale.payablePaise - sale.refundedPaise)}'), findsOneWidget,
+          reason: 'only the difference is collected');
+      expect(container.read(cartProvider).hasAnything, isFalse);
       expect(tester.takeException(), isNull);
     });
 

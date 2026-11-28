@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../data/pharmacy_repository.dart';
 import '../../domain/models/customer_credit.dart';
 import '../../domain/models/sale_invoice.dart';
+import '../../domain/models/sale_return.dart';
 import '../../domain/models/scan_link.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/gs1_parser.dart';
@@ -25,6 +26,7 @@ import '../scan/barcode_scanner_screen.dart';
 import '../scan/scan_billing.dart';
 import '../scan/scan_flows.dart';
 import '../sales/invoice_view.dart';
+import '../sales/medicine_return_dialog.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'price_dialogs.dart';
@@ -306,12 +308,48 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
+  Future<void> _addReturn() async {
+    if (ref.read(cartProvider).paymentMode == PaymentMode.credit) {
+      showMessage(context, 'An udhaar bill cannot take a return here: use Returns.', error: true);
+      return;
+    }
+    final choice = await showMedicineReturnDialog(context, onBill: true);
+    if (choice != null) ref.read(cartProvider.notifier).addReturn(choice.line);
+  }
+
   /// [sheetContext] is the phone checkout sheet, closed once the sale is saved.
   Future<void> _checkout({BuildContext? sheetContext}) async {
     if (_checkingOut) return;
     final cart = ref.read(cartProvider);
-    if (cart.isEmpty) {
+    if (!cart.hasAnything) {
       showMessage(context, 'Add a medicine to the bill first.');
+      return;
+    }
+    if (cart.returns.isNotEmpty && cart.paymentMode == PaymentMode.credit) {
+      showMessage(context, 'An udhaar bill cannot take a return here: use Returns.', error: true);
+      return;
+    }
+    // Money for medicines handed back goes the way this bill is paid.
+    final refundMode = cart.paymentMode == PaymentMode.upi ? RefundMode.upi : RefundMode.cash;
+    if (cart.isEmpty) {
+      // Only medicines handed back, nothing bought.
+      setState(() => _checkingOut = true);
+      try {
+        final done = await ref.read(repositoryProvider)!.returnMedicines(
+              lines: cart.returns,
+              refundMode: refundMode,
+              customerName: cart.customerName,
+            );
+        ref.read(cartProvider.notifier).clear();
+        if (sheetContext != null && sheetContext.mounted) Navigator.of(sheetContext).pop();
+        if (mounted) {
+          showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
+        }
+      } catch (e) {
+        if (mounted) showMessage(context, friendlyError(e), error: true);
+      } finally {
+        if (mounted) setState(() => _checkingOut = false);
+      }
       return;
     }
     if (ScheduleCompliance.hasUnclassified(cart.schedules)) {
@@ -342,7 +380,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       final repo = ref.read(repositoryProvider)!;
       final request = cart.toRequest(prescription: prescription);
       final sale = editing == null ? await repo.checkout(request) : await repo.editSale(editing.id, request);
+      // Medicines handed back on this bill: back to stock, off the bill.
+      String? returnFailed;
+      if (editing == null && cart.returns.isNotEmpty) {
+        try {
+          await repo.returnMedicines(
+            lines: cart.returns,
+            refundMode: refundMode,
+            saleId: sale.id,
+            invoiceNumber: sale.invoiceNumber,
+            customerName: sale.customerName,
+          );
+        } catch (e) {
+          returnFailed = friendlyError(e);
+        }
+      }
       ref.read(cartProvider.notifier).clear();
+      if (returnFailed != null && mounted) {
+        showMessage(context, 'Bill saved, but the return was not: $returnFailed Take it from Returns.', error: true);
+      }
       if (!mounted) return;
       if (sheetContext != null && sheetContext.mounted) Navigator.of(sheetContext).pop();
       if (editing != null) {
@@ -462,7 +518,22 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   icon: const Icon(PhosphorIconsBold.desktop),
                   onPressed: () => sendCartToStation(context, ref),
                 ),
-              if (!ref.watch(cartProvider.select((c) => c.isEmpty)))
+              // A customer hands medicine back while buying: it comes off this bill.
+              if (ref.watch(currentUserProvider)?.role.canCancelSales ?? false)
+                wide
+                    ? TextButton.icon(
+                        key: const ValueKey('bill-return'),
+                        onPressed: _addReturn,
+                        icon: const Icon(PhosphorIconsBold.arrowUUpLeft),
+                        label: const Text('Return medicine'),
+                      )
+                    : IconButton(
+                        key: const ValueKey('bill-return'),
+                        tooltip: 'Return medicine',
+                        icon: const Icon(PhosphorIconsBold.arrowUUpLeft),
+                        onPressed: _addReturn,
+                      ),
+              if (ref.watch(cartProvider.select((c) => c.hasAnything)))
                 TextButton.icon(
                   onPressed: () async {
                     if (await confirmDialog(context, title: 'Clear this bill?', message: 'All lines will be removed.', confirmLabel: 'Clear')) {
@@ -663,7 +734,7 @@ class _CartList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
-    if (cart.isEmpty) {
+    if (!cart.hasAnything) {
       return EmptyState(
         icon: PhosphorIconsBold.basket,
         title: 'New bill',
@@ -676,9 +747,16 @@ class _CartList extends ConsumerWidget {
     final batchById = {for (final s in index.values) for (final b in s.batches) b.id: b};
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.l),
-      itemCount: cart.lines.length,
+      itemCount: cart.lines.length + cart.returns.length,
       separatorBuilder: (_, _) => const SizedBox(height: Space.s),
       itemBuilder: (context, i) {
+        if (i >= cart.lines.length) {
+          final r = i - cart.lines.length;
+          return FadeSlideIn(
+            key: ValueKey('cart-return-$r'),
+            child: _ReturnRow(line: cart.returns[r], onRemove: () => ref.read(cartProvider.notifier).removeReturn(r)),
+          );
+        }
         final line = cart.lines[i];
         final batch = batchById[line.batchId];
         // While editing a bill, what that bill already holds counts as available.
@@ -917,13 +995,19 @@ class _PhoneCheckoutBar extends ConsumerWidget {
         child: Row(children: [
           Expanded(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              CountUpAmount(summary.payablePaise, style: text.titleLarge),
-              Text('${cart.lines.length} line${cart.lines.length == 1 ? '' : 's'} · incl. GST ${formatRupees(summary.gstPaise)}',
+              if (cart.toPayPaise >= 0)
+                CountUpAmount(cart.toPayPaise, style: text.titleLarge)
+              else
+                Text('Give back ${formatRupees(-cart.toPayPaise)}', style: text.titleLarge?.copyWith(color: AppColors.danger)),
+              Text(
+                  '${cart.lines.length} line${cart.lines.length == 1 ? '' : 's'}'
+                  '${cart.returns.isEmpty ? '' : ' · ${cart.returns.length} returned'}'
+                  ' · incl. GST ${formatRupees(summary.gstPaise)}',
                   style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ]),
           ),
           FilledButton(
-            onPressed: cart.isEmpty || busy ? null : onOpen,
+            onPressed: !cart.hasAnything || busy ? null : onOpen,
             child: const Text('Checkout'),
           ),
         ]),
@@ -1094,21 +1178,31 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
         AmountRow('Taxable value', formatRupees(summary.taxablePaise)),
         AmountRow('Round off', formatRupees(summary.roundOffPaise)),
         const Divider(height: Space.l),
+        if (cart.returns.isNotEmpty) ...[
+          AmountRow('Bill', formatRupees(summary.payablePaise)),
+          AmountRow('Returned medicines', '−${formatRupees(cart.returnPaise)}'),
+        ],
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
-            Expanded(child: Text('Payable', style: text.titleMedium)),
+            Expanded(
+              child: Text(cart.returns.isEmpty ? 'Payable' : (cart.toPayPaise >= 0 ? 'To pay' : 'Give back'),
+                  style: text.titleMedium),
+            ),
             const SizedBox(width: Space.s),
-            CountUpAmount(summary.payablePaise, style: text.titleMedium, textAlign: TextAlign.right),
+            CountUpAmount(cart.toPayPaise.abs(),
+                key: const ValueKey('to-pay'),
+                style: text.titleMedium?.copyWith(color: cart.toPayPaise < 0 ? AppColors.danger : null),
+                textAlign: TextAlign.right),
           ]),
         ),
         const SizedBox(height: Space.l),
         FilledButton(
-          onPressed: cart.isEmpty || busy ? null : _complete,
+          onPressed: !cart.hasAnything || busy ? null : _complete,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           child: busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : Text(cart.editing != null ? 'Save changes' : 'Complete sale'),
+              : Text(cart.editing != null ? 'Save changes' : (cart.isEmpty ? 'Complete return' : 'Complete sale')),
         ),
         if (ScheduleCompliance.requiresPrescriptionRecord(cart.schedules)) ...[
           const SizedBox(height: Space.s),
@@ -1385,4 +1479,44 @@ class _StepButton extends StatelessWidget {
         color: AppColors.primary,
         icon: Icon(icon),
       );
+}
+
+/// A medicine handed back on this bill: shown under the lines sold, its
+/// value taken off what the customer pays.
+class _ReturnRow extends StatelessWidget {
+  const _ReturnRow({required this.line, required this.onRemove});
+  final ReturnLine line;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xs, Space.s),
+        child: Row(children: [
+          const Icon(PhosphorIconsBold.arrowUUpLeft, size: 26, color: AppColors.warning),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: Text(line.name, style: text.titleSmall, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: Space.s),
+                const Pill('Return', foreground: AppColors.warning, background: AppColors.warningContainer),
+              ]),
+              Text('Batch ${line.batchNumber} · ${PackUnits.describe(line.quantity, line.unitsPerPack)} back to stock',
+                  style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 2),
+            ]),
+          ),
+          Text('−${formatRupees(line.refundPaise)}', style: text.titleSmall?.copyWith(color: AppColors.danger)),
+          IconButton(
+            tooltip: 'Remove return',
+            icon: const Icon(PhosphorIconsBold.x, size: 18),
+            color: AppColors.muted,
+            onPressed: onRemove,
+          ),
+        ]),
+      ),
+    );
+  }
 }

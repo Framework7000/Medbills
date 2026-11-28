@@ -334,6 +334,20 @@ await check('counterStaff cannot write a return record', () =>
 await check('a return record is never edited', () =>
   assertFails(updateDoc(doc(owner, `stores/${STORE}/saleReturns/ret-1`), { refundPaise: 1 })));
 
+console.log('\n--- medicine returned without its bill, or on a new bill (returnMedicines) ---');
+await check('a manager records a return with no bill', () =>
+  assertSucceeds(setDoc(doc(pharm, `stores/${STORE}/saleReturns/ret-loose`),
+    { ...saleReturn('pharm-uid'), id: 'ret-loose', saleId: '', invoiceNumber: '' })));
+await check('counterStaff cannot record a return with no bill', () =>
+  assertFails(setDoc(doc(counter, `stores/${STORE}/saleReturns/ret-loose-2`),
+    { ...saleReturn('counter-uid'), id: 'ret-loose-2', saleId: '', invoiceNumber: '' })));
+await check('a manager puts the returned medicine back in its batch', () =>
+  assertSucceeds(updateDoc(doc(pharm, `stores/${STORE}/batches/batch-1`), { quantity: 25 })));
+await check('counterStaff cannot put stock back', () =>
+  assertFails(updateDoc(doc(counter, `stores/${STORE}/batches/batch-1`), { quantity: 30 })));
+await check('a manager takes a medicine handed back off the new bill (refund only, lines untouched)', () =>
+  assertSucceeds(updateDoc(doc(owner, `stores/${STORE}/sales/sale-2`), { returnedUnits: [1], refundedPaise: 80 })));
+
 console.log('\n--- distributors, supplier bills, payments ---');
 await check('a manager adds a distributor', () =>
   assertSucceeds(setDoc(doc(pharm, `stores/${STORE}/distributors/d_shree`), {

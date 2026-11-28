@@ -127,13 +127,21 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   register, WhatsApp bill (PDF/PNG), A4 invoice with logo/signature/seal.
 - **Bills**: history, cancel with reason (never delete), **edit a bill**
   (same number/date, old one marked replaced), returns (stock back).
-- **Returns** (own menu item, owner/pharmacist): find the bill by number,
-  customer, mobile or medicine → return dialog; returns of the last 30 days.
+- **Returns** (own menu item, owner/pharmacist): **Return medicine without
+  a bill** (pick medicine, batch, packs/loose, amount at MRP or typed, cash
+  /UPI) or find the bill (number, customer, mobile, medicine) → return
+  dialog; returns of the last 30 days. Billing has **Return medicine** too:
+  the medicine handed back shows as a minus line, "To pay" = bill − returns;
+  on Complete the sale is saved as sold, then `returnMedicines` (saleId set)
+  puts stock back and raises the sale's `refundedPaise`. No-bill returns are
+  `saleReturns` docs with `saleId ''`, lines with `lineIndex −1`
+  (`loose_return.dart`). No rules change was needed (emulator 95/95).
 - **Stock**: list with filters (All/Low/Out/Expiring), stock value card,
   batch edit, stock count adjust, medicine icons by form, and on each
   medicine a **Stock story** (`medicine_ledger.dart`): came in (from which
   distributors, every receipt), sold (units, bills, ₹, profit — net of
-  returns), returned, left, batches,
+  returns), returned, left, batches; every bill and receipt listed ("Show
+  all"); sales counted from the latest 300 bills (the date is shown),
   **Order list** (what to reorder, grouped by distributor, Copy / Send on
   WhatsApp, packs editable).
 - **Purchases**: enter by hand, receive stock, distributor field, scanned

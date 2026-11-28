@@ -14,6 +14,7 @@ import 'package:nuskha_pms/domain/models/schedule_type.dart';
 import 'package:nuskha_pms/domain/models/sale_return.dart';
 import 'package:nuskha_pms/domain/models/store_profile.dart';
 import 'package:nuskha_pms/domain/models/supplier_account.dart';
+import 'package:nuskha_pms/domain/services/loose_return.dart';
 import 'package:nuskha_pms/domain/services/stock_adjustment.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/domain/services/batch_correction.dart';
@@ -423,6 +424,50 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     final returns = await asOwner.returnsBetween(DateTime(today.year, today.month, today.day), today.add(const Duration(days: 1)));
     expect(returns.map((r) => r.refundPaise).toList()..sort(), [2240, 4480]);
     expect((await asOwner.watchReturnsFor(sale.id).first), hasLength(2));
+  });
+
+  test('a medicine returned without its bill goes back to its batch; one handed back on a new bill comes off it', () async {
+    final batch = (await repo.watchBatches().first).firstWhere((b) => b.id == doloBatchId);
+    final medicine = (await repo.watchMedicines().first).firstWhere((m) => m.id == 'dolo');
+    final strip = LooseReturn.line(medicine: medicine, batch: batch, units: 15); // one strip at MRP ₹33.60
+    expect(strip.refundPaise, 3360);
+    expect(strip.costPaise, 2400);
+    expect(strip.lineIndex, -1);
+
+    await expectLater(
+      as(counter).returnMedicines(lines: [strip], refundMode: RefundMode.cash),
+      throwsA(isA<NotPermittedException>()),
+    );
+    repo = as(owner);
+    await expectLater(
+      repo.returnMedicines(lines: [strip], refundMode: RefundMode.udhaar),
+      throwsA(isA<OperationException>()),
+      reason: 'no bill, no udhaar account to reduce',
+    );
+    final loose = await repo.returnMedicines(lines: [strip], refundMode: RefundMode.cash, customerName: 'Ravi');
+    expect(await stock(), 165);
+    expect((loose.saleId, loose.invoiceNumber, loose.customerName, loose.refundPaise), ('', '', 'Ravi', 3360));
+
+    // A new bill of 2 strips (₹67.20) with 1 strip handed back: the bill is
+    // saved as sold, the strip goes back and ₹33.60 comes off it.
+    final sale = await sell(30);
+    final onBill = await repo.returnMedicines(
+      lines: [LooseReturn.line(medicine: medicine, batch: batch, units: 15)],
+      refundMode: RefundMode.cash,
+      saleId: sale.id,
+      invoiceNumber: sale.invoiceNumber,
+    );
+    expect(onBill.saleId, sale.id);
+    expect(await stock(), 165 - 30 + 15);
+    final stored = (await repo.watchRecentSales().first).firstWhere((x) => x.id == sale.id);
+    expect(stored.refundedPaise, 3360);
+    expect(stored.payablePaise, 6700, reason: '₹67.20 rounds to ₹67');
+    expect(stored.payablePaise - stored.refundedPaise, 3340, reason: 'what the customer actually paid');
+    expect(stored.returnedUnits.every((u) => u == 0), isTrue, reason: 'the bill lines themselves are untouched');
+
+    final today = DateTime.now();
+    final returns = await repo.returnsBetween(DateTime(today.year, today.month, today.day), today.add(const Duration(days: 1)));
+    expect(returns.map((r) => r.refundPaise).toList(), [3360, 3360], reason: 'both count in today\'s figures');
   });
 
   test('a return on an udhaar bill lowers what the customer owes', () async {

@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'invoice_view.dart';
+import 'medicine_return_dialog.dart';
 import 'return_dialog.dart';
 
 /// Returns made in the last 30 days, newest first.
@@ -48,6 +49,26 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
         s.lines.any((l) => l.name.toLowerCase().contains(q));
   }
 
+  /// Without the bill: the customer names the medicine, it goes back to
+  /// stock and the money back is on today's figures.
+  Future<void> _returnWithoutBill() async {
+    final choice = await showMedicineReturnDialog(context);
+    if (choice == null || !mounted) return;
+    try {
+      final done = await ref.read(repositoryProvider)!.returnMedicines(
+            lines: [choice.line],
+            refundMode: choice.mode,
+            customerName: choice.customerName,
+          );
+      if (mounted) {
+        showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+    ref.invalidate(recentReturnsProvider);
+  }
+
   Future<void> _return(SaleInvoice sale) async {
     await showReturnDialog(context, ref, sale);
     ref.invalidate(recentReturnsProvider);
@@ -75,6 +96,31 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(Space.l),
                 children: [
+                  // Most customers don't remember the bill: start from the medicine.
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.l),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Return medicine', style: text.titleMedium),
+                            const SizedBox(height: 2),
+                            Text('No bill needed: choose the medicine, how many, and the money back.',
+                                style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                          ]),
+                        ),
+                        const SizedBox(width: Space.m),
+                        FilledButton(
+                          key: const ValueKey('return-medicine'),
+                          onPressed: _returnWithoutBill,
+                          child: const Text('Return medicine'),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: Space.xl),
+                  const SectionHeader('Or find the bill', icon: PhosphorIconsBold.receipt),
+                  const SizedBox(height: Space.s),
                   TextField(
                     key: const ValueKey('returns-search'),
                     controller: _search,
@@ -94,9 +140,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                     ),
                     onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
                   ),
-                  const SizedBox(height: Space.l),
-                  SectionHeader(_query.isEmpty ? 'Recent bills' : 'Bills found', icon: PhosphorIconsBold.receipt),
-                  const SizedBox(height: Space.s),
+                  const SizedBox(height: Space.m),
                   if (bills.isEmpty)
                     Card(
                       child: Padding(
@@ -126,7 +170,9 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                           if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                           ListTile(
                             onTap: byId[returns[i].saleId] == null ? null : () => showInvoice(context, byId[returns[i].saleId]!),
-                            title: Text('${returns[i].invoiceNumber} · ${returns[i].customerName}', overflow: TextOverflow.ellipsis),
+                            title: Text(
+                                '${returns[i].invoiceNumber.isEmpty ? 'Without bill' : returns[i].invoiceNumber} · ${returns[i].customerName}',
+                                overflow: TextOverflow.ellipsis),
                             subtitle: Text(
                               '${DateFormat('d MMM, hh:mm a').format(returns[i].createdAt)} · '
                               '${returns[i].lines.map((l) => l.name).join(', ')}',
