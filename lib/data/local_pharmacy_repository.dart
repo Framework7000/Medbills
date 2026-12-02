@@ -147,6 +147,10 @@ class LocalPharmacyRepository implements PharmacyRepository {
       .toList();
 
   @override
+  Future<List<PurchaseRecord>> purchasesOf(String medicineId) async =>
+      _purchases.where((p) => p.medicineId == medicineId).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
       _watch(() => (_purchases.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt))).take(limit).toList());
 

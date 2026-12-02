@@ -124,6 +124,13 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
+  Future<List<PurchaseRecord>> purchasesOf(String medicineId) async {
+    final q = await _purchases.where('medicineId', isEqualTo: medicineId).get();
+    return q.docs.map((d) => PurchaseRecord.fromMap(_read(d))).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) => _purchases
       .orderBy('createdAt', descending: true)
       .limit(limit)

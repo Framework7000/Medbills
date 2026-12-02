@@ -9,6 +9,7 @@ import 'package:nuskha_pms/domain/services/billing_calculator.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
+import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
 import 'package:nuskha_pms/presentation/theme.dart';
 import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
@@ -185,12 +186,27 @@ void main() {
       await tester.enterText(find.byType(TextField).first, item.medicine.name);
       await tester.pumpAndSettle();
       await tester.tap(find.text(item.medicine.name).last);
-      await tester.pumpAndSettle();
+      await _settle(tester);
+      final page = find.descendant(of: find.byType(MedicineDetailScreen), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('ledger-sold')), 400, scrollable: page);
       expect(find.descendant(of: find.byKey(const ValueKey('ledger-sold')), matching: find.textContaining('1 bill')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('ledger-returned')), matching: find.text('0')), findsNothing,
           reason: 'one pack came back');
-      expect(find.byKey(const ValueKey('ledger-amount')), findsOneWidget, reason: 'the owner sees the bills amount');
-      await tester.scrollUntilVisible(find.text('Where it came from'), 300, scrollable: find.byType(Scrollable).last);
+      expect(find.byKey(const ValueKey('ledger-amount')), findsOneWidget, reason: 'the owner sees the business amount');
+
+      // Month by month: this month's row is there; tapping it narrows everything to the month.
+      final now = DateTime.now();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('ledger-months')), 400, scrollable: page);
+      final row = find.byKey(ValueKey('month-row-${now.year}-${now.month}'));
+      expect(row, findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('ledger-period')), -400, scrollable: page);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('ledger-period'))).data, contains('${now.year}'),
+          reason: 'the story now shows one month, not "All time"');
+      await tester.scrollUntilVisible(find.text('Where it came from'), 400, scrollable: page);
       expect(find.text('Where it came from'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

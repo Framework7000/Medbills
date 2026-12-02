@@ -138,10 +138,18 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   (`loose_return.dart`). No rules change was needed (emulator 95/95).
 - **Stock**: list with filters (All/Low/Out/Expiring), stock value card,
   batch edit, stock count adjust, medicine icons by form, and on each
-  medicine a **Stock story** (`medicine_ledger.dart`): came in (from which
-  distributors, every receipt), sold (units, bills, ₹, profit — net of
-  returns), returned, left, batches; every bill and receipt listed ("Show
-  all"); sales counted from the latest 300 bills (the date is shown),
+  medicine a **Stock story** (`medicine_ledger.dart`), below its batches:
+  month chips (All time / each month with anything), figures for the chosen
+  period (came in + free, sold units/bills, business ₹ + profit for the
+  owner, returned, left now), a **Month by month** table (tap a month),
+  where it came from (per supplier + every receipt with batch/bill no.) and
+  every bill. It reads **every bill ever** (`allSalesProvider` via
+  `salesBetween(2000..)`, with the live latest 300 laid over it =
+  `everySaleProvider`), **every return** (`allReturnsProvider`) and **every
+  receipt of that medicine** (`purchasesOfProvider` → `purchasesOf`). Never
+  use `recentSalesProvider` (latest 300) for totals: that bug showed 5 sold
+  when 11 were. Returns come off the month they were taken (like the day
+  book). Reads = one per bill, once per app start, then cached;
   **Order list** (what to reorder, grouped by distributor, Copy / Send on
   WhatsApp, packs editable).
 - **Purchases**: enter by hand, receive stock, distributor field, scanned

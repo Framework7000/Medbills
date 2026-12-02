@@ -324,8 +324,6 @@ class MedicineDetailScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: Space.l),
-            _Ledger(stock: stock, manager: manager),
-            const SizedBox(height: Space.l),
             Text('Batches (nearest expiry first)', style: text.titleMedium),
             const SizedBox(height: Space.s),
             if (stock.batches.isEmpty)
@@ -337,78 +335,10 @@ class MedicineDetailScreen extends ConsumerWidget {
               const SizedBox(height: Space.s),
             ],
             const SizedBox(height: Space.l),
-            _RecentSales(medicineId: medicineId, manager: manager),
+            _StockStory(stock: stock, manager: manager),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// This medicine's own sale history and, for managers, the profit it has
-/// actually made — not just the store-wide figure in Reports.
-class _RecentSales extends ConsumerStatefulWidget {
-  const _RecentSales({required this.medicineId, required this.manager});
-  final String medicineId;
-  final bool manager;
-
-  @override
-  ConsumerState<_RecentSales> createState() => _RecentSalesState();
-}
-
-class _RecentSalesState extends ConsumerState<_RecentSales> {
-  bool _all = false;
-  String get medicineId => widget.medicineId;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
-    final rows = <(SaleInvoice, SaleLine)>[
-      for (final s in sales)
-        if (!s.isCancelled)
-          for (final l in s.lines)
-            if (l.medicineId == medicineId) (s, l),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Totals (net of returns) are in the stock story above; this is the
-        // list of bills.
-        Text('Bills', style: text.titleMedium),
-        const SizedBox(height: Space.s),
-        if (rows.isEmpty)
-          const Card(
-            child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No sales of this medicine yet.')),
-          )
-        else
-          Card(
-            child: Column(
-              children: [
-                for (var i = 0; i < rows.length && (_all || i < 20); i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                  ListTile(
-                    onTap: () => showInvoice(context, rows[i].$1),
-                    title: Text(
-                      '${PackUnits.describe(rows[i].$2.quantity, rows[i].$2.unitsPerPack)} · ${rows[i].$1.invoiceNumber}',
-                    ),
-                    subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(rows[i].$1.createdAt)),
-                    trailing: Text(formatRupees(rows[i].$2.lineTotalPaise), style: text.titleSmall),
-                  ),
-                ],
-                if (rows.length > 20 && !_all)
-                  Padding(
-                    padding: const EdgeInsets.all(Space.s),
-                    child: TextButton(
-                      key: const ValueKey('show-all-bills'),
-                      onPressed: () => setState(() => _all = true),
-                      child: Text('Show all ${rows.length} bills'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }
@@ -519,46 +449,111 @@ class _BatchCard extends ConsumerWidget {
   }
 }
 
-/// The medicine's whole story at a glance: how much came in and from whom,
-/// how much went out on how many bills (and for how much), what came back,
-/// what is left — then every stock receipt, newest first.
-class _Ledger extends ConsumerStatefulWidget {
-  const _Ledger({required this.stock, required this.manager});
+/// The medicine's whole story: what came in (from whom, when), what went
+/// out (bills, units, money), what came back, what is left. Every bill and
+/// every receipt ever — nothing cut off — month by month; tap a month to
+/// see just that month.
+class _StockStory extends ConsumerStatefulWidget {
+  const _StockStory({required this.stock, required this.manager});
   final StockSummary stock;
   final bool manager;
 
   @override
-  ConsumerState<_Ledger> createState() => _LedgerState();
+  ConsumerState<_StockStory> createState() => _StockStoryState();
 }
 
-class _LedgerState extends ConsumerState<_Ledger> {
-  bool _allPurchases = false;
+class _StockStoryState extends ConsumerState<_StockStory> {
+  /// The month shown (first day); null: all time.
+  DateTime? _month;
+  bool _allBills = false;
+  bool _allReceipts = false;
+
   StockSummary get stock => widget.stock;
   bool get manager => widget.manager;
+
+  void _pick(DateTime? month) => setState(() {
+        _month = month;
+        _allBills = false;
+        _allReceipts = false;
+      });
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final m = stock.medicine;
-    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
-    final ledger = MedicineLedger.build(
+    final sales = ref.watch(everySaleProvider);
+    final returns = ref.watch(allReturnsProvider);
+    final purchases = ref.watch(purchasesOfProvider(m.id));
+
+    final failure = sales.error ?? returns.error ?? purchases.error;
+    if (failure != null) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(PhosphorIconsBold.warningCircle, color: AppColors.warning),
+          title: const Text('Could not load the full history'),
+          subtitle: Text(friendlyError(failure)),
+          trailing: TextButton(
+            onPressed: () {
+              ref.invalidate(allSalesProvider);
+              ref.invalidate(allReturnsProvider);
+              ref.invalidate(purchasesOfProvider(m.id));
+            },
+            child: const Text('Try again'),
+          ),
+        ),
+      );
+    }
+    if (!sales.hasValue || !returns.hasValue || !purchases.hasValue) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(Space.l),
+          child: Row(children: [
+            SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: Space.m),
+            Expanded(child: Text('Reading every bill and every stock entry...')),
+          ]),
+        ),
+      );
+    }
+
+    final everything = MedicineLedger.build(
       medicineId: m.id,
-      purchases: ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[],
-      sales: sales,
+      purchases: purchases.value!,
+      sales: sales.value!,
+      returns: returns.value!,
     );
-    final oldest = sales.isEmpty ? null : sales.map((s) => s.createdAt).reduce((a, b) => a.isBefore(b) ? a : b);
+    final month = _month;
+    final ledger = month == null
+        ? everything
+        : MedicineLedger.build(
+            medicineId: m.id,
+            purchases: purchases.value!,
+            sales: sales.value!,
+            returns: returns.value!,
+            from: month,
+            to: DateTime(month.year, month.month + 1),
+          );
+    final firstBill = everything.months.isEmpty
+        ? null
+        : sales.value!.where((s) => !s.isCancelled && s.lines.any((l) => l.medicineId == m.id)).fold<DateTime?>(
+            null, (a, s) => a == null || s.createdAt.isBefore(a) ? s.createdAt : a);
+
     String units(int u) => u == 0 ? '0' : PackUnits.describe(u, m.unitsPerPack);
+    final period = month == null ? 'All time' : DateFormat('MMMM yyyy').format(month);
     final figures = [
       _Figure(key: const ValueKey('ledger-in'), icon: PhosphorIconsBold.truck, label: 'Came in', value: units(ledger.receivedUnits),
-          caption: ledger.freeUnits > 0 ? 'incl. ${units(ledger.freeUnits)} free' : null),
+          caption: [
+            '${ledger.purchases.length} time${ledger.purchases.length == 1 ? '' : 's'}',
+            if (ledger.freeUnits > 0) 'incl. ${units(ledger.freeUnits)} free',
+          ].join(' · ')),
       _Figure(key: const ValueKey('ledger-sold'), icon: PhosphorIconsBold.receipt, label: 'Sold', value: units(ledger.soldUnits),
           caption: '${ledger.billCount} bill${ledger.billCount == 1 ? '' : 's'}'),
       if (manager)
-        _Figure(key: const ValueKey('ledger-amount'), icon: PhosphorIconsBold.currencyInr, label: 'Bills amount', value: formatRupees(ledger.soldPaise),
+        _Figure(key: const ValueKey('ledger-amount'), icon: PhosphorIconsBold.currencyInr, label: 'Business', value: formatRupees(ledger.soldPaise),
             caption: 'profit ${formatRupees(ledger.profitPaise)}'),
       _Figure(key: const ValueKey('ledger-returned'), icon: PhosphorIconsBold.arrowUUpLeft, label: 'Returned', value: units(ledger.returnedUnits)),
-      _Figure(key: const ValueKey('ledger-left'), icon: PhosphorIconsBold.package, label: 'Left', value: units(stock.sellableUnits),
-          caption: '${stock.batches.where((b) => b.quantity > 0).length} of ${ledger.batchesReceived > stock.batches.length ? ledger.batchesReceived : stock.batches.length} batches'),
+      _Figure(key: const ValueKey('ledger-left'), icon: PhosphorIconsBold.package, label: 'Left now', value: units(stock.sellableUnits),
+          caption: '${stock.batches.where((b) => b.quantity > 0).length} of ${stock.batches.length} batches'),
     ];
 
     return Column(
@@ -566,6 +561,37 @@ class _LedgerState extends ConsumerState<_Ledger> {
       children: [
         Text('Stock story', style: text.titleMedium),
         const SizedBox(height: Space.s),
+        // Pick a month, or all time.
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: Space.s),
+                child: ChoiceChip(
+                  key: const ValueKey('month-all'),
+                  label: const Text('All time'),
+                  selected: month == null,
+                  onSelected: (_) => _pick(null),
+                ),
+              ),
+              for (final f in everything.months)
+                Padding(
+                  padding: const EdgeInsets.only(right: Space.s),
+                  child: ChoiceChip(
+                    key: ValueKey('month-${f.year}-${f.month}'),
+                    label: Text(DateFormat('MMM yyyy').format(f.start)),
+                    selected: month != null && month.year == f.year && month.month == f.month,
+                    onSelected: (_) => _pick(f.start),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.s),
+        Text(period, key: const ValueKey('ledger-period'), style: text.labelLarge?.copyWith(color: AppColors.muted)),
+        const SizedBox(height: Space.xs),
         LayoutBuilder(builder: (context, box) {
           final perRow = box.maxWidth > 700 ? figures.length : 2;
           final w = (box.maxWidth - Space.s * (perRow - 1)) / perRow;
@@ -576,12 +602,50 @@ class _LedgerState extends ConsumerState<_Ledger> {
           );
         }),
         const SizedBox(height: Space.l),
+
+        // Month by month: tap one to see only that month.
+        if (everything.months.isNotEmpty) ...[
+          Text('Month by month', style: text.titleMedium),
+          const SizedBox(height: Space.s),
+          Card(
+            key: const ValueKey('ledger-months'),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xs),
+                child: Row(children: [
+                  Expanded(flex: 3, child: Text('Month', style: text.labelMedium?.copyWith(color: AppColors.muted))),
+                  Expanded(flex: 3, child: Text('Came in', textAlign: TextAlign.right, style: text.labelMedium?.copyWith(color: AppColors.muted))),
+                  Expanded(flex: 3, child: Text('Sold', textAlign: TextAlign.right, style: text.labelMedium?.copyWith(color: AppColors.muted))),
+                  if (manager)
+                    Expanded(flex: 3, child: Text('Business', textAlign: TextAlign.right, style: text.labelMedium?.copyWith(color: AppColors.muted))),
+                ]),
+              ),
+              for (final f in everything.months) ...[
+                const Divider(height: 1),
+                InkWell(
+                  key: ValueKey('month-row-${f.year}-${f.month}'),
+                  onTap: () => _pick(f.start),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
+                    child: Row(children: [
+                      Expanded(flex: 3, child: Text(DateFormat('MMM yyyy').format(f.start), style: text.titleSmall)),
+                      Expanded(flex: 3, child: Text(units(f.receivedUnits), textAlign: TextAlign.right, style: text.bodyMedium)),
+                      Expanded(flex: 3, child: Text(units(f.soldUnits), textAlign: TextAlign.right, style: text.bodyMedium)),
+                      if (manager)
+                        Expanded(flex: 3, child: Text(formatRupees(f.soldPaise), textAlign: TextAlign.right, style: text.bodyMedium)),
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          const SizedBox(height: Space.l),
+        ],
+
         Text('Where it came from', style: text.titleMedium),
         const SizedBox(height: Space.s),
         if (ledger.purchases.isEmpty)
-          const Card(
-            child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No stock received for this medicine yet.')),
-          )
+          Card(child: Padding(padding: const EdgeInsets.all(Space.l), child: Text(month == null ? 'No stock received for this medicine yet.' : 'Nothing came in during $period.')))
         else
           Card(
             key: const ValueKey('ledger-purchases'),
@@ -594,30 +658,78 @@ class _LedgerState extends ConsumerState<_Ledger> {
                   trailing: Text(units(s.units), style: text.titleSmall),
                 ),
               const Divider(height: 1),
-              for (var i = 0; i < ledger.purchases.length && (_allPurchases || i < 30); i++) ...[
+              for (var i = 0; i < ledger.purchases.length && (_allReceipts || i < 30); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                 _PurchaseRow(p: ledger.purchases[i], manager: manager),
               ],
-              if (ledger.purchases.length > 30 && !_allPurchases)
+              if (ledger.purchases.length > 30 && !_allReceipts)
                 Padding(
                   padding: const EdgeInsets.all(Space.s),
                   child: TextButton(
                     key: const ValueKey('show-all-purchases'),
-                    onPressed: () => setState(() => _allPurchases = true),
+                    onPressed: () => setState(() => _allReceipts = true),
                     child: Text('Show all ${ledger.purchases.length} entries'),
+                  ),
+                ),
+            ]),
+          ),
+        const SizedBox(height: Space.l),
+
+        Text('Bills', style: text.titleMedium),
+        const SizedBox(height: Space.s),
+        if (ledger.sales.isEmpty)
+          Card(child: Padding(padding: const EdgeInsets.all(Space.l), child: Text(month == null ? 'No bill has this medicine yet.' : 'No bill in $period.')))
+        else
+          Card(
+            key: const ValueKey('ledger-bills'),
+            child: Column(children: [
+              for (var i = 0; i < ledger.sales.length && (_allBills || i < 20); i++) ...[
+                if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
+                _BillRow(sale: ledger.sales[i], medicineId: m.id),
+              ],
+              if (ledger.sales.length > 20 && !_allBills)
+                Padding(
+                  padding: const EdgeInsets.all(Space.s),
+                  child: TextButton(
+                    key: const ValueKey('show-all-bills'),
+                    onPressed: () => setState(() => _allBills = true),
+                    child: Text('Show all ${ledger.sales.length} bills'),
                   ),
                 ),
             ]),
           ),
         const SizedBox(height: Space.xs),
         Text(
-            oldest == null
-                ? 'No bills yet.'
-                : 'Sales counted from ${DateFormat('d MMM yyyy').format(oldest)} '
-                    '(${sales.length >= 300 ? 'the latest 300 bills' : 'all ${sales.length} bills'}).',
-            key: const ValueKey('ledger-range'),
-            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+          firstBill == null
+              ? 'No bills yet.'
+              : 'Every bill since ${DateFormat('d MMM yyyy').format(firstBill)} is counted.',
+          key: const ValueKey('ledger-range'),
+          style: text.bodySmall?.copyWith(color: AppColors.muted),
+        ),
       ],
+    );
+  }
+}
+
+/// One bill with this medicine on it: how much of it, for how much.
+class _BillRow extends StatelessWidget {
+  const _BillRow({required this.sale, required this.medicineId});
+  final SaleInvoice sale;
+  final String medicineId;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final mine = sale.lines.where((l) => l.medicineId == medicineId).toList();
+    final units = mine.fold<int>(0, (s, l) => s + l.quantity);
+    final paise = mine.fold<int>(0, (s, l) => s + l.lineTotalPaise);
+    final perPack = mine.first.unitsPerPack;
+    return ListTile(
+      dense: true,
+      onTap: () => showInvoice(context, sale),
+      title: Text('${PackUnits.describe(units, perPack)} · ${sale.invoiceNumber}'),
+      subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(sale.createdAt)),
+      trailing: Text(formatRupees(paise), style: text.titleSmall),
     );
   }
 }

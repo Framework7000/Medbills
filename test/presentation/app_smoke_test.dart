@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuskha_pms/presentation/app.dart';
+import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
 
 /// Real fonts, so text measures as it does on a device and overflow checks
 /// mean something (the default test font is far narrower or wider).
@@ -98,10 +99,12 @@ void main() {
       await _open(tester, 'Stock');
       await tester.tap(find.byType(ListTile).first);
       await tester.pumpAndSettle();
-      expect(find.text('Stock story'), findsOneWidget);
-      expect(tester.takeException(), isNull, reason: 'stock story figures fit');
-      await tester.scrollUntilVisible(find.textContaining('Batches'), 300, scrollable: find.byType(Scrollable).last);
       expect(find.textContaining('Batches'), findsOneWidget);
+      // The long story (months, receipts, bills) sits below the batches, even for a medicine with no history.
+      final page = find.descendant(of: find.byType(MedicineDetailScreen), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('Where it came from'), 400, scrollable: page);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('ledger-range')), 400, scrollable: page);
+      expect(tester.takeException(), isNull, reason: 'the whole story fits');
       await _back(tester);
     });
 

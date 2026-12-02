@@ -62,6 +62,9 @@ abstract class PharmacyRepository {
   Stream<List<Batch>> watchBatches();
   Stream<List<SaleInvoice>> watchRecentSales({int limit = 300});
   Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to);
+  /// Every stock receipt of one medicine, however old, newest first.
+  Future<List<PurchaseRecord>> purchasesOf(String medicineId);
+
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200});
   Stream<List<CustomerCredit>> watchCustomers();
   Stream<List<CreditLedgerEntry>> watchLedger(String customerId);

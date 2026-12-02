@@ -15,6 +15,7 @@ import 'package:nuskha_pms/domain/models/sale_return.dart';
 import 'package:nuskha_pms/domain/models/store_profile.dart';
 import 'package:nuskha_pms/domain/models/supplier_account.dart';
 import 'package:nuskha_pms/domain/services/loose_return.dart';
+import 'package:nuskha_pms/domain/services/medicine_ledger.dart';
 import 'package:nuskha_pms/domain/services/stock_adjustment.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/domain/services/batch_correction.dart';
@@ -424,6 +425,30 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     final returns = await asOwner.returnsBetween(DateTime(today.year, today.month, today.day), today.add(const Duration(days: 1)));
     expect(returns.map((r) => r.refundPaise).toList()..sort(), [2240, 4480]);
     expect((await asOwner.watchReturnsFor(sale.id).first), hasLength(2));
+  });
+
+  test('more than 300 bills: the latest 300 are live, but every bill and every receipt of a medicine can be read', () async {
+    final medicine = (await repo.watchMedicines().first).firstWhere((m) => m.id == 'dolo');
+    // 320 one-tablet bills, then one more strip received from a second supplier.
+    final second = receipt(dolo, packs: 40, batchNumber: 'DL9999', supplierName: 'Second Distributor');
+    await repo.receiveStock(second);
+    for (var i = 0; i < 320; i++) {
+      await repo.checkout(CheckoutRequest(
+        lines: [CheckoutLineRequest(medicineId: 'dolo', batchId: second.batchId, quantity: 1)],
+        paymentMode: PaymentMode.cash,
+      ));
+    }
+    expect((await repo.watchRecentSales().first), hasLength(300), reason: 'the live list is capped');
+    final today = DateTime.now();
+    final every = await repo.salesBetween(DateTime(2000), today.add(const Duration(days: 1)));
+    expect(every, hasLength(320), reason: 'nothing is cut off');
+    final receipts = await repo.purchasesOf(medicine.id);
+    expect(receipts.map((p) => p.supplierName).toSet(), {'Shree Distributors', 'Second Distributor'});
+    expect(await repo.purchasesOf('no-such-medicine'), isEmpty);
+    final ledger = MedicineLedger.build(medicineId: medicine.id, purchases: receipts, sales: every);
+    expect(ledger.billCount, 320);
+    expect(ledger.soldUnits, 320);
+    expect(ledger.receivedUnits, 150 + 600);
   });
 
   test('a medicine returned without its bill goes back to its batch; one handed back on a new bill comes off it', () async {

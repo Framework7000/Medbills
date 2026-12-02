@@ -17,6 +17,7 @@ import '../domain/models/customer_credit.dart';
 import '../domain/models/medicine.dart';
 import '../domain/models/purchase_record.dart';
 import '../domain/models/sale_invoice.dart';
+import '../domain/models/sale_return.dart';
 import '../domain/models/scan_link.dart';
 import '../domain/models/store_profile.dart';
 import '../domain/models/supplier_account.dart';
@@ -86,6 +87,45 @@ final batchesProvider = StreamProvider<List<Batch>>((ref) => _repo(ref).watchBat
 final recentSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchRecentSales());
 
 final purchasesProvider = StreamProvider<List<PurchaseRecord>>((ref) => _repo(ref).watchRecentPurchases(limit: 1000));
+
+/// Every bill ever made, not only the latest 300 — for a medicine's whole
+/// story. Read once when first needed, then kept; the latest bills (which
+/// are live) are laid over it, so a sale just made shows at once.
+final allSalesProvider = FutureProvider<List<SaleInvoice>>((ref) async {
+  final repo = _repo(ref);
+  final now = DateTime.now();
+  final old = await repo.salesBetween(DateTime(2000), now.add(const Duration(days: 1)));
+  // Re-read after any sale, return or edit (the live list changes then).
+  ref.watch(recentSalesProvider);
+  return old;
+});
+
+/// All bills: the full history with the live latest bills laid over it.
+final everySaleProvider = Provider<AsyncValue<List<SaleInvoice>>>((ref) {
+  final all = ref.watch(allSalesProvider);
+  final recent = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
+  return all.whenData((history) {
+    final byId = {for (final s in history) s.id: s};
+    for (final s in recent) {
+      byId[s.id] = s;
+    }
+    return byId.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  });
+});
+
+/// Every return ever taken (with or without its bill).
+final allReturnsProvider = FutureProvider<List<SaleReturn>>((ref) async {
+  final repo = _repo(ref);
+  ref.watch(recentSalesProvider); // a return changes its bill
+  return repo.returnsBetween(DateTime(2000), DateTime.now().add(const Duration(days: 1)));
+});
+
+/// Every stock receipt of one medicine, however old.
+final purchasesOfProvider = FutureProvider.family<List<PurchaseRecord>, String>((ref, medicineId) async {
+  final repo = _repo(ref);
+  ref.watch(purchasesProvider); // new stock received
+  return repo.purchasesOf(medicineId);
+});
 
 final customersProvider = StreamProvider<List<CustomerCredit>>((ref) => _repo(ref).watchCustomers());
 
