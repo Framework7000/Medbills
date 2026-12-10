@@ -105,6 +105,16 @@ void main() {
       expect(PackUnits.describe(30, 15), '2 × 15');
       expect(PackUnits.describe(5, 15), '5 loose');
       expect(PackUnits.describe(7, 1), '7');
+    });
+
+    test('a bottle with an old stored pack size shows bottles, not "19 × 30 + 25"', () {
+      expect(PackUnits.describeFor(595, 30, 'Bottle of 30 ml'), '19 + 25 loose');
+      expect(PackUnits.describeFor(570, 30, 'Bottle of 30 ml'), '19');
+      expect(PackUnits.describeFor(25, 30, '100 ml Syrup'), '25 loose');
+      expect(PackUnits.describeFor(60, 1, 'Bottle of 60 ml'), '60');
+      // strips keep the pack × size form
+      expect(PackUnits.describeFor(32, 15, 'Strip of 15'), '2 × 15 + 2');
+      expect(PackUnits.describeFor(30, 15, '15 Tablets Strip'), '2 × 15');
       expect(PackUnits.split(32, 15), (2, 2));
     });
   });

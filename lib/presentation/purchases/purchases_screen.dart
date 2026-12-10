@@ -199,7 +199,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
       if (!mounted) return;
       showMessage(
         context,
-        'Received ${PackUnits.describe(receipt.totalUnits, receipt.medicine.unitsPerPack)} of ${receipt.medicine.name} '
+        'Received ${PackUnits.describeFor(receipt.totalUnits, receipt.medicine.unitsPerPack, receipt.medicine.packSizeLabel)} of ${receipt.medicine.name} '
         '(batch ${receipt.normalisedBatchNumber}).'
         '${onBill ? '' : '\nStock saved, but the supplier bill was not: the owner must publish the new database rules (see INSTALL).'}',
         error: !onBill,

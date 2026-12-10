@@ -228,7 +228,7 @@ class _MedicineReturnDialogState extends ConsumerState<_MedicineReturnDialog> {
           }, keyName: 'return-loose'),
         ],
         const SizedBox(height: Space.xs),
-        Text(_units == 0 ? 'Nothing chosen' : 'Back to stock: ${PackUnits.describe(_units, _perPack)}',
+        Text(_units == 0 ? 'Nothing chosen' : 'Back to stock: ${PackUnits.describeFor(_units, _perPack, m.packSizeLabel)}',
             style: text.bodySmall?.copyWith(color: AppColors.muted)),
         const SizedBox(height: Space.m),
         TextField(

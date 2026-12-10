@@ -144,8 +144,8 @@ class _DistributorOrder extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            '${l.haveUnits == 0 ? 'Out of stock' : 'Left ${PackUnits.describe(l.haveUnits, l.unitsPerPack)}'}'
-                            ' · sold ${l.soldUnits == 0 ? '0' : PackUnits.describe(l.soldUnits, l.unitsPerPack)}'
+                            '${l.haveUnits == 0 ? 'Out of stock' : 'Left ${PackUnits.describeFor(l.haveUnits, l.unitsPerPack, l.medicine.packSizeLabel)}'}'
+                            ' · sold ${l.soldUnits == 0 ? '0' : PackUnits.describeFor(l.soldUnits, l.unitsPerPack, l.medicine.packSizeLabel)}'
                             '${l.medicine.packSizeLabel.isEmpty ? '' : ' · ${l.medicine.packSizeLabel}'}',
                             style: text.bodySmall?.copyWith(
                               color: l.haveUnits == 0 ? AppColors.danger : AppColors.muted,

@@ -108,7 +108,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
             _Row('GST', '${medicine.gstRate % 1 == 0 ? medicine.gstRate.toInt() : medicine.gstRate}%  ·  HSN ${medicine.hsnCode}'),
             if (stock != null)
               _Row('In stock',
-                  stock.isOutOfStock ? 'None' : PackUnits.describe(stock.sellableUnits, medicine.unitsPerPack),
+                  stock.isOutOfStock ? 'None' : PackUnits.describeFor(stock.sellableUnits, medicine.unitsPerPack, medicine.packSizeLabel),
                   warn: stock.isOutOfStock)
             else
               const _Row('In stock', 'Not stocked yet', warn: true),

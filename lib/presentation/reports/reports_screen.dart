@@ -241,6 +241,7 @@ class _ReportBody extends ConsumerWidget {
     final top = MedicineSales.byAmount(sold);
 
     final stock = ref.watch(stockIndexProvider).valueOrNull?.values.toList() ?? const <StockSummary>[];
+    final labels = {for (final s in stock) s.medicine.id: s.medicine.packSizeLabel};
     final low = stock.where((s) => s.isLowStock).length;
     final out = stock.where((s) => s.isOutOfStock).length;
     final expiring = stock.where((s) => s.hasExpiringSoon).length;
@@ -351,7 +352,7 @@ class _ReportBody extends ConsumerWidget {
             Text('What was bought', style: text.titleSmall),
             for (final p in items.take(60))
               _RowLink(
-                title: '${p.medicineName} · ${PackUnits.describe(p.quantity, p.unitsPerPack)}',
+                title: '${p.medicineName} · ${PackUnits.describeFor(p.quantity, p.unitsPerPack, labels[p.medicineId] ?? '')}',
                 subtitle: '${p.supplierName.isEmpty ? 'No supplier' : p.supplierName}'
                     '${p.supplierInvoiceNumber.isEmpty ? '' : ' · bill ${p.supplierInvoiceNumber}'} · '
                     '${DateFormat('d MMM').format(p.createdAt)}',
@@ -418,14 +419,14 @@ class _ReportBody extends ConsumerWidget {
         children: [
           if (top.isEmpty) const Text('No sales.'),
           for (final t in top.take(10))
-            AmountRow('${t.name} · ${PackUnits.describe(t.units, t.perPack)}', formatRupees(t.valuePaise)),
+            AmountRow('${t.name} · ${PackUnits.describeFor(t.units, t.perPack, labels[t.medicineId] ?? '')}', formatRupees(t.valuePaise)),
           if (top.length > 10)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 key: const ValueKey('see-all-medicines'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => SoldMedicinesScreen(rows: sold, periodLabel: rangeLabel),
+                  builder: (_) => SoldMedicinesScreen(rows: sold, periodLabel: rangeLabel, labels: labels),
                 )),
                 child: Text('See all ${top.length} medicines'),
               ),
@@ -443,7 +444,7 @@ class _ReportBody extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.xs),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${e.line.name} · ${PackUnits.describe(e.line.quantity, e.line.unitsPerPack)} · batch ${e.line.batchNumber}',
+                  Text('${e.line.name} · ${PackUnits.describeFor(e.line.quantity, e.line.unitsPerPack, labels[e.line.medicineId] ?? '')} · batch ${e.line.batchNumber}',
                       style: text.bodyMedium),
                   Text(
                     '${DateFormat('d MMM, hh:mm a').format(e.sale.createdAt)} · ${e.sale.invoiceNumber}\n'

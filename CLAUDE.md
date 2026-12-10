@@ -243,11 +243,14 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 
 ## Open items (update this list)
 
-- Syrups/liquids stored with a wrong pack size show "19 × 30 + 25" (a 30 ml
-  bottle counted as 30 units) in Reports/Stock. New receipts use
-  `PackUnits.forCatalogue` (bottle = 1) but old medicines in the live store
-  keep their stored `unitsPerPack`; a fix needs a data migration (owner's OK
-  first: quantities are stored in base units).
+- Syrups/liquids with an old stored `unitsPerPack` (30 for a 30 ml bottle):
+  **fixed as display only** (Aryan: "purana data ko kuch nai hona chahiye").
+  `PackUnits.describeFor(units, perPack, label)` shows whole bottles
+  ("19 + 25 loose") instead of "19 × 30 + 25" in Stock, Reports, Order list,
+  Billing, Purchases, Scan. Stored data is untouched. **Do not tap Settings →
+  "Update N medicines"** unless the owner asks: it rewrites pack sizes, stock
+  and min stock. Old sale lines (invoice/PDF/return dialog) still use
+  `describe` (no label on a sale line).
 - Real-device check of the bill scan fixes (upside-down, junk lines) on the
   Motorola phone + Windows counter.
 - Aryan once showed a screenshot asking for a search bar "where it was";

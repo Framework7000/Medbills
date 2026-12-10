@@ -241,7 +241,7 @@ class _StockTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              PackUnits.describe(stock.sellableUnits, m.unitsPerPack),
+              PackUnits.describeFor(stock.sellableUnits, m.unitsPerPack, m.packSizeLabel),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: text.titleSmall,
@@ -315,8 +315,8 @@ class MedicineDetailScreen extends ConsumerWidget {
                     AmountRow('Pack', '${m.packSizeLabel} (${m.unitsPerPack} unit${m.unitsPerPack == 1 ? '' : 's'})'),
                     AmountRow('Schedule', m.scheduleType.label),
                     AmountRow('GST / HSN', '${rate(m.gstRate)}% / ${m.hsnCode}'),
-                    AmountRow('Sellable stock', PackUnits.describe(stock.sellableUnits, m.unitsPerPack)),
-                    AmountRow('Reorder below', PackUnits.describe(m.minStock, m.unitsPerPack)),
+                    AmountRow('Sellable stock', PackUnits.describeFor(stock.sellableUnits, m.unitsPerPack, m.packSizeLabel)),
+                    AmountRow('Reorder below', PackUnits.describeFor(m.minStock, m.unitsPerPack, m.packSizeLabel)),
                     if (m.shelfLocation.isNotEmpty) AmountRow('Shelf', m.shelfLocation),
                     if ((m.barcode ?? '').isNotEmpty) AmountRow('Barcode', m.barcode!),
                   ],
@@ -331,7 +331,7 @@ class MedicineDetailScreen extends ConsumerWidget {
                 child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No batches received yet.')),
               ),
             for (final b in stock.batches) ...[
-              _BatchCard(batch: b, unitsPerPack: m.unitsPerPack, asOf: stock.asOf, manager: manager),
+              _BatchCard(batch: b, unitsPerPack: m.unitsPerPack, packLabel: m.packSizeLabel, asOf: stock.asOf, manager: manager),
               const SizedBox(height: Space.s),
             ],
             const SizedBox(height: Space.l),
@@ -344,9 +344,10 @@ class MedicineDetailScreen extends ConsumerWidget {
 }
 
 class _BatchCard extends ConsumerWidget {
-  const _BatchCard({required this.batch, required this.unitsPerPack, required this.asOf, required this.manager});
+  const _BatchCard({required this.batch, required this.unitsPerPack, required this.packLabel, required this.asOf, required this.manager});
   final Batch batch;
   final int unitsPerPack;
+  final String packLabel;
   final DateTime asOf;
   final bool manager;
 
@@ -406,12 +407,12 @@ class _BatchCard extends ConsumerWidget {
                         child: ActionChip(
                           key: ValueKey('stock-${batch.id}'),
                           avatar: const Icon(PhosphorIconsBold.pencilSimple, size: 16),
-                          label: Text(PackUnits.describe(batch.quantity, unitsPerPack), style: text.titleSmall),
+                          label: Text(PackUnits.describeFor(batch.quantity, unitsPerPack, packLabel), style: text.titleSmall),
                           onPressed: () => showStockAdjustDialog(context, batch, unitsPerPack),
                         ),
                       )
                     else
-                      Text(PackUnits.describe(batch.quantity, unitsPerPack), style: text.bodyMedium),
+                      Text(PackUnits.describeFor(batch.quantity, unitsPerPack, packLabel), style: text.bodyMedium),
                   ],
                 ),
               ),
@@ -538,7 +539,7 @@ class _StockStoryState extends ConsumerState<_StockStory> {
         : sales.value!.where((s) => !s.isCancelled && s.lines.any((l) => l.medicineId == m.id)).fold<DateTime?>(
             null, (a, s) => a == null || s.createdAt.isBefore(a) ? s.createdAt : a);
 
-    String units(int u) => u == 0 ? '0' : PackUnits.describe(u, m.unitsPerPack);
+    String units(int u) => u == 0 ? '0' : PackUnits.describeFor(u, m.unitsPerPack, m.packSizeLabel);
     final period = month == null ? 'All time' : DateFormat('MMMM yyyy').format(month);
     final figures = [
       _Figure(key: const ValueKey('ledger-in'), icon: PhosphorIconsBold.truck, label: 'Came in', value: units(ledger.receivedUnits),
@@ -660,7 +661,7 @@ class _StockStoryState extends ConsumerState<_StockStory> {
               const Divider(height: 1),
               for (var i = 0; i < ledger.purchases.length && (_allReceipts || i < 30); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                _PurchaseRow(p: ledger.purchases[i], manager: manager),
+                _PurchaseRow(p: ledger.purchases[i], manager: manager, packLabel: m.packSizeLabel),
               ],
               if (ledger.purchases.length > 30 && !_allReceipts)
                 Padding(
@@ -685,7 +686,7 @@ class _StockStoryState extends ConsumerState<_StockStory> {
             child: Column(children: [
               for (var i = 0; i < ledger.sales.length && (_allBills || i < 20); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                _BillRow(sale: ledger.sales[i], medicineId: m.id),
+                _BillRow(sale: ledger.sales[i], medicineId: m.id, packLabel: m.packSizeLabel),
               ],
               if (ledger.sales.length > 20 && !_allBills)
                 Padding(
@@ -713,9 +714,10 @@ class _StockStoryState extends ConsumerState<_StockStory> {
 
 /// One bill with this medicine on it: how much of it, for how much.
 class _BillRow extends StatelessWidget {
-  const _BillRow({required this.sale, required this.medicineId});
+  const _BillRow({required this.sale, required this.medicineId, required this.packLabel});
   final SaleInvoice sale;
   final String medicineId;
+  final String packLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -727,7 +729,7 @@ class _BillRow extends StatelessWidget {
     return ListTile(
       dense: true,
       onTap: () => showInvoice(context, sale),
-      title: Text('${PackUnits.describe(units, perPack)} · ${sale.invoiceNumber}'),
+      title: Text('${PackUnits.describeFor(units, perPack, packLabel)} · ${sale.invoiceNumber}'),
       subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(sale.createdAt)),
       trailing: Text(formatRupees(paise), style: text.titleSmall),
     );
@@ -771,9 +773,10 @@ class _Figure extends StatelessWidget {
 }
 
 class _PurchaseRow extends StatelessWidget {
-  const _PurchaseRow({required this.p, required this.manager});
+  const _PurchaseRow({required this.p, required this.manager, required this.packLabel});
   final PurchaseRecord p;
   final bool manager;
+  final String packLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -795,9 +798,9 @@ class _PurchaseRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Text(PackUnits.describe(p.quantity, perPack), style: text.titleSmall),
+        Text(PackUnits.describeFor(p.quantity, perPack, packLabel), style: text.titleSmall),
         if (p.freeQuantity > 0)
-          Text('${PackUnits.describe(p.freeQuantity, perPack)} free', style: text.bodySmall?.copyWith(color: AppColors.accent)),
+          Text('${PackUnits.describeFor(p.freeQuantity, perPack, packLabel)} free', style: text.bodySmall?.copyWith(color: AppColors.accent)),
       ]),
     );
   }

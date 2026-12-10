@@ -77,7 +77,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     } else if (units > _available) {
       error = _available <= 0
           ? 'No more stock available.'
-          : 'Only ${PackUnits.describe(_available, _perPack)} available.';
+          : 'Only ${PackUnits.describeFor(_available, _perPack, widget.stock.medicine.packSizeLabel)} available.';
     }
     if (error != null) {
       setState(() => _error = error);
@@ -119,7 +119,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${medicine.packSizeLabel} · ${PackUnits.describe(_available.clamp(0, 1 << 30), _perPack)} available',
+            Text('${medicine.packSizeLabel} · ${PackUnits.describeFor(_available.clamp(0, 1 << 30), _perPack, medicine.packSizeLabel)} available',
                 style: text.bodyMedium?.copyWith(color: AppColors.muted)),
             if (widget.batchNumber != null)
               Text('Batch ${widget.batchNumber}', style: text.bodySmall?.copyWith(color: AppColors.muted))

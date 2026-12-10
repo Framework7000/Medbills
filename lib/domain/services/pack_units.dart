@@ -43,6 +43,19 @@ class PackUnits {
     return '$packs × $unitsPerPack + $loose';
   }
 
+  /// Like [describe], but a bottle, tube or vial ([label] is measured, e.g.
+  /// "Bottle of 30 ml") is shown as whole bottles, never "19 × 30 + 25".
+  /// Old medicines may keep a stored [unitsPerPack] of 30 for such a pack;
+  /// this only changes how the same stored numbers are shown, nothing is
+  /// written back.
+  static String describeFor(int units, int unitsPerPack, String label) {
+    if (unitsPerPack <= 1 || !isMeasured(label)) return describe(units, unitsPerPack);
+    final (bottles, loose) = split(units, unitsPerPack);
+    if (bottles == 0) return '$loose loose';
+    if (loose == 0) return '$bottles';
+    return '$bottles + $loose loose';
+  }
+
   static final _measured = RegExp(r'\d+(?:\.\d+)?\s*(?:ml|gm|g|ltr|lt|l|kg|lb)\b', caseSensitive: false);
 
   /// True for a pack sold by volume or weight ("bottle of 60 ml Syrup",

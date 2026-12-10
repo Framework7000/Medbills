@@ -115,7 +115,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
                 ListTile(
                   dense: true,
                   title: Text(s.medicine.name, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${s.medicine.packSizeLabel} · ${PackUnits.describe(s.sellableUnits, s.medicine.unitsPerPack)} in stock',
+                  subtitle: Text('${s.medicine.packSizeLabel} · ${PackUnits.describeFor(s.sellableUnits, s.medicine.unitsPerPack, s.medicine.packSizeLabel)} in stock',
                       overflow: TextOverflow.ellipsis),
                   onTap: () => Navigator.pop(
                     context,

@@ -21,8 +21,10 @@ enum _Sort {
 /// much of each went out, on how many bills, for how much. Search a name,
 /// sort, tap one for its whole story.
 class SoldMedicinesScreen extends StatefulWidget {
-  const SoldMedicinesScreen({super.key, required this.rows, required this.periodLabel});
+  const SoldMedicinesScreen({super.key, required this.rows, required this.periodLabel, this.labels = const {}});
   final List<MedicineSale> rows;
+  /// Pack label per medicine id, so bottles show as bottles.
+  final Map<String, String> labels;
   final String periodLabel;
 
   @override
@@ -131,7 +133,7 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(PackUnits.describe(r.units, r.perPack), style: text.titleSmall),
+                            Text(PackUnits.describeFor(r.units, r.perPack, widget.labels[r.medicineId] ?? ''), style: text.titleSmall),
                             Text(formatRupees(r.valuePaise), style: text.bodySmall?.copyWith(color: AppColors.muted)),
                           ],
                         ),

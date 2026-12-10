@@ -126,7 +126,7 @@ ScanFeedback addScannedToBill(WidgetRef ref, StockSummary stock, {String? batchN
   // almost always a single batch, which is what undo needs to know.
   final usedBatch = batches.where((b) => b.isSellableAt(now)).firstOrNull;
   return ScanFeedback(
-    'Added ${PackUnits.describe(units, m.unitsPerPack)} · ${m.name}'
+    'Added ${PackUnits.describeFor(units, m.unitsPerPack, m.packSizeLabel)} · ${m.name}'
     '${wanted != null && !usedWanted ? ' (batch $wanted not in stock — billed nearest expiry)' : ''}'
     '${units < wantedUnits ? ' (only $units of $wantedUnits available)' : ''}',
     appliedBatchId: usedBatch?.id,

@@ -709,7 +709,7 @@ class _SearchResults extends StatelessWidget {
             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(next == null ? '—' : formatRupees(next.mrpPaise), style: text.titleSmall),
               Text(
-                s.isOutOfStock ? 'Out of stock' : PackUnits.describe(s.sellableUnits, s.medicine.unitsPerPack),
+                s.isOutOfStock ? 'Out of stock' : PackUnits.describeFor(s.sellableUnits, s.medicine.unitsPerPack, s.medicine.packSizeLabel),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: text.bodySmall?.copyWith(color: s.isOutOfStock ? AppColors.danger : AppColors.muted),
@@ -855,7 +855,9 @@ class _CartList extends ConsumerWidget {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
                             child: RollingText(
-                              line.unitsPerPack > 1 ? PackUnits.describe(line.quantity, line.unitsPerPack) : '${line.quantity}',
+                              line.unitsPerPack > 1
+                                  ? PackUnits.describeFor(line.quantity, line.unitsPerPack, stock?.medicine.packSizeLabel ?? '')
+                                  : '${line.quantity}',
                               textAlign: TextAlign.center,
                               style: text.titleSmall,
                             ),
