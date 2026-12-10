@@ -26,36 +26,26 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 
 - GitHub `framework7000/medbills`, branch **`claude/medbills-repo-t8ueeh`**
   (it is also the default branch). Never open a PR unless asked.
-- **Push is blocked (checked 10 Dec 2026). Why:** the session's GitHub token
-  is **read-only** for this repo: `gh api repos/Framework7000/Medbills --jq .permissions`
-  → `{"pull":true,"push":false,…}`. The proxy tunnel is fine (CONNECT 200,
-  fetch works); the egress proxy answers `403 Forbidden` to the git push
-  itself. `add_repo` with push access is refused ("Unauthorized Access"),
-  and the GitHub MCP is retired. Do **not** try to get around it.
-  **Fix (only Aryan can do it):** on GitHub → Settings → Applications →
-  Installed GitHub Apps → *Claude* → Configure → repository access must
-  include `Medbills` with **Contents: Read and write**; and reconnect GitHub
-  at https://claude.ai/customize/connectors?auth_start=github&auth_start_force=1
-  granting write; then start a **new session** (the repos/permissions are
-  fixed when a session starts). A new session is fine only after the
-  unpushed commits below reached GitHub — they live only in the old
-  container. Check first: `gh api repos/Framework7000/Medbills --jq .permissions`
-  must show `"push":true`, and `git ls-remote origin` / `git push --dry-run`.
-- **Until then, the working route** (Aryan does one thing on his Mac):
-  1. Commit locally (trailers below).
-  2. `scripts/make_push_script.sh <out>.sh "what is in it"` writes ONE file
-     (the commits are inside it as base64).
-  3. Test it on a throwaway bare remote: `git init --bare r.git`,
-     `git -C r.git config receive.shallowUpdate true`, clone, check out
-     `origin/<branch>` there, point `origin` at `r.git`, push, make a fake
-     `$HOME` with `MedbillsApp` -> that clone, run the script with
-     `HOME=… bash <out>.sh`, then `git diff <your HEAD>` must be empty.
-  4. Send it (SendUserFile). He downloads it and runs ONE line:
-     `bash ~/Downloads/<out>.sh` (pulls, applies, pushes; prints `4/4 Ho gaya`).
-     He dislikes guides and zips: give the file and that one line only.
-  5. After he says "push ho gaya": `git fetch`, check `git diff HEAD origin/<branch>`
-     is empty, `git reset --hard origin/<branch>` (hashes differ after
-     `git am`), then watch CI.
+- **Push works again (10 Dec 2026).** Until then the session token was
+  read-only (`gh api repos/Framework7000/Medbills --jq .permissions` →
+  `push:false`, git push → 403) until Aryan gave the Claude GitHub App write
+  access. **Always check first:** that command must show `"push":true`, and
+  `git push --dry-run` must succeed. Then just `git push -u origin
+  claude/medbills-repo-t8ueeh` (no PR unless asked). Never ask for or accept
+  a token pasted in chat: the fix is app permission, not a token.
+- **If push is blocked again** (token read-only, 403): do not get around it
+  (`add_repo` push access was refused as "Unauthorized Access"; the GitHub
+  MCP is retired). Aryan fixes it: GitHub → Settings → Applications →
+  Installed GitHub Apps → Claude → Configure → `Medbills` with Contents:
+  Read and write, and reconnect GitHub at
+  https://claude.ai/customize/connectors?auth_start=github&auth_start_force=1,
+  then a NEW session. Meanwhile: `scripts/make_push_script.sh <out>.sh
+  "what is in it"` writes ONE file with the commits inside; test it on a
+  throwaway bare remote (`git init --bare`, `receive.shallowUpdate true`,
+  fake `$HOME/MedbillsApp`), send it, and give him ONE line:
+  `bash ~/Downloads/<out>.sh`. He dislikes guides and zips. After "push ho
+  gaya": `git fetch`, `git diff HEAD origin/<branch>` empty, `git reset
+  --hard origin/<branch>` (hashes differ after `git am`).
 - CI check (GitHub MCP is gone; use `gh api`, REST only):
   `gh api repos/Framework7000/Medbills/actions/runs?per_page=1`, then
   `…/runs/<id>/jobs`; logs: `gh api repos/…/actions/jobs/<id>/logs`.
@@ -253,11 +243,6 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 
 ## Open items (update this list)
 
-- **Unpushed (10 Dec 2026), only in the old cloud container until Aryan
-  runs the push file:** "Medicine stock story: every bill, month by month"
-  and the Reports months + "See all medicines" commit. Make the push file
-  again with `scripts/make_push_script.sh` if the container is gone (the
-  work would then have to be redone: so push first).
 - Syrups/liquids stored with a wrong pack size show "19 × 30 + 25" (a 30 ml
   bottle counted as 30 units) in Reports/Stock. New receipts use
   `PackUnits.forCatalogue` (bottle = 1) but old medicines in the live store
