@@ -10,6 +10,7 @@ import '../../domain/models/sale_return.dart';
 import '../../domain/models/supplier_account.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/day_book.dart';
+import '../../domain/services/medicine_sales.dart';
 import '../../domain/services/pack_units.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
@@ -18,6 +19,7 @@ import '../sales/invoice_view.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import 'sold_medicines_screen.dart';
 
 typedef _Range = ({DateTime from, DateTime to});
 
@@ -73,6 +75,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   _Preset _preset = _Preset.today;
   _Range? _custom;
 
+  /// A month chosen from the month chips (first day), or null.
+  DateTime? _month;
+
+  /// The last 12 months before last month, newest first (this month and
+  /// last month have their own chips).
+  static List<DateTime> _olderMonths(DateTime now) =>
+      [for (var i = 2; i <= 13; i++) DateTime(now.year, now.month - i)];
+
   Future<void> _pickCustom() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -87,19 +97,29 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     setState(() {
       _custom = (from: _day(picked.start), to: _day(picked.end).add(const Duration(days: 1)));
       _preset = _Preset.custom;
+      _month = null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider).valueOrNull ?? DateTime.now();
-    final range = _rangeFor(_preset, now, _custom);
+    final month = _month;
+    final range = month != null
+        ? (from: month, to: DateTime(month.year, month.month + 1))
+        : _rangeFor(_preset, now, _custom);
     final sales = ref.watch(_salesInRangeProvider(range));
     final lastDay = range.to.subtract(const Duration(days: 1));
     final dates = DateFormat('d MMM yyyy');
-    final rangeLabel = _day(range.from) == lastDay
-        ? dates.format(range.from)
-        : '${dates.format(range.from)} – ${dates.format(lastDay)}';
+    // A whole calendar month reads as its name ("November 2026").
+    final wholeMonth = range.from.day == 1 &&
+        range.to == DateTime(range.from.year, range.from.month + 1) &&
+        range.to.difference(range.from).inDays >= 28;
+    final rangeLabel = wholeMonth
+        ? DateFormat('MMMM yyyy').format(range.from)
+        : _day(range.from) == lastDay
+            ? dates.format(range.from)
+            : '${dates.format(range.from)} – ${dates.format(lastDay)}';
 
     return Scaffold(
       appBar: AppBar(
@@ -122,15 +142,37 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
             children: [
-              for (final p in _Preset.values)
+              for (final p in _Preset.values.where((p) => p != _Preset.custom))
                 Padding(
                   padding: const EdgeInsets.only(right: Space.s),
                   child: ChoiceChip(
                     label: Text(p.label),
-                    selected: _preset == p,
-                    onSelected: (_) => p == _Preset.custom ? _pickCustom() : setState(() => _preset = p),
+                    selected: month == null && _preset == p,
+                    onSelected: (_) => setState(() {
+                      _preset = p;
+                      _month = null;
+                    }),
                   ),
                 ),
+              // Older months, one tap each (the last 12 before last month).
+              for (final m in _olderMonths(now))
+                Padding(
+                  padding: const EdgeInsets.only(right: Space.s),
+                  child: ChoiceChip(
+                    key: ValueKey('month-${m.year}-${m.month}'),
+                    label: Text(DateFormat('MMM yyyy').format(m)),
+                    selected: month == m,
+                    onSelected: (_) => setState(() => _month = m),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(right: Space.s),
+                child: ChoiceChip(
+                  label: Text(_Preset.custom.label),
+                  selected: month == null && _preset == _Preset.custom,
+                  onSelected: (_) => _pickCustom(),
+                ),
+              ),
             ],
           ),
         ),
@@ -193,20 +235,10 @@ class _ReportBody extends ConsumerWidget {
           if (line.scheduleType.requiresRegisterEntry) (sale: sale, line: line),
     ];
 
-    // Top sellers by value.
-    final byMedicine = <String, ({String name, int units, int perPack, int value})>{};
-    for (final sale in live) {
-      for (final l in sale.lines) {
-        final cur = byMedicine[l.medicineId];
-        byMedicine[l.medicineId] = (
-          name: l.name,
-          units: (cur?.units ?? 0) + l.quantity,
-          perPack: l.unitsPerPack,
-          value: (cur?.value ?? 0) + l.lineTotalPaise,
-        );
-      }
-    }
-    final top = byMedicine.values.toList()..sort((a, b) => b.value.compareTo(a.value));
+    // Every medicine sold in the period (returns taken off); the card shows
+    // the top ten by amount and "See all" opens the whole list.
+    final sold = MedicineSales.build(live, returns: returns);
+    final top = MedicineSales.byAmount(sold);
 
     final stock = ref.watch(stockIndexProvider).valueOrNull?.values.toList() ?? const <StockSummary>[];
     final low = stock.where((s) => s.isLowStock).length;
@@ -386,7 +418,18 @@ class _ReportBody extends ConsumerWidget {
         children: [
           if (top.isEmpty) const Text('No sales.'),
           for (final t in top.take(10))
-            AmountRow('${t.name} · ${PackUnits.describe(t.units, t.perPack)}', formatRupees(t.value)),
+            AmountRow('${t.name} · ${PackUnits.describe(t.units, t.perPack)}', formatRupees(t.valuePaise)),
+          if (top.length > 10)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const ValueKey('see-all-medicines'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SoldMedicinesScreen(rows: sold, periodLabel: rangeLabel),
+                )),
+                child: Text('See all ${top.length} medicines'),
+              ),
+            ),
         ],
       ),
       _Section(

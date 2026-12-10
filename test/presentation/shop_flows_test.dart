@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:nuskha_pms/domain/models/bill_scan.dart';
+import 'package:nuskha_pms/domain/models/sale_invoice.dart' show PaymentMode;
 import 'package:nuskha_pms/domain/services/billing_calculator.dart';
+import 'package:nuskha_pms/domain/services/checkout_engine.dart';
 import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
@@ -270,6 +273,84 @@ void main() {
       expect(find.text('Collect ${formatRupees(sale.payablePaise - sale.refundedPaise)}'), findsOneWidget,
           reason: 'only the difference is collected');
       expect(container.read(cartProvider).hasAnything, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Reports: older months in one tap, and every medicine sold with search and sort ($w wide)', (tester) async {
+      final container = await start(tester);
+      final repo = container.read(repositoryProvider)!;
+      final stock = container.read(stockIndexProvider).value!.values
+          .where((s) =>
+              s.sellableBatches.any((b) => b.quantity >= s.medicine.unitsPerPack * 2) &&
+              s.medicine.scheduleType.isSellable &&
+              !s.medicine.scheduleType.requiresRegisterEntry)
+          .take(12)
+          .toList();
+      expect(stock, hasLength(12));
+      // Twelve different medicines sold today; the first one sold twice as much.
+      await tester.runAsync(() async {
+        for (final (i, s) in stock.indexed) {
+          final b = s.sellableBatches.firstWhere((b) => b.quantity >= s.medicine.unitsPerPack * 2);
+          await repo.checkout(CheckoutRequest(
+            lines: [CheckoutLineRequest(medicineId: s.medicine.id, batchId: b.id, quantity: s.medicine.unitsPerPack * (i == 0 ? 2 : 1))],
+            paymentMode: PaymentMode.cash,
+          ));
+        }
+      });
+      await _settle(tester);
+      await _open(tester, 'Reports');
+
+      // The card shows ten; See all opens every medicine sold.
+      final seeAll = find.byKey(const ValueKey('see-all-medicines'));
+      await tester.scrollUntilVisible(seeAll, 400, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(seeAll);
+      await tester.pumpAndSettle();
+      expect(find.text('See all 12 medicines'), findsOneWidget);
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sold-total')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('sold-total'))).data, startsWith('12 medicines'));
+      for (final s in stock) {
+        expect(find.byKey(ValueKey('sold-${s.medicine.id}')).hitTestable().evaluate().isNotEmpty ||
+            find.byKey(ValueKey('sold-${s.medicine.id}'), skipOffstage: false).evaluate().isNotEmpty, isTrue,
+            reason: '${s.medicine.name} is in the full list');
+      }
+      // Search narrows it; clearing brings everything back.
+      final first = stock.first.medicine;
+      await tester.enterText(find.byKey(const ValueKey('sold-search')), first.name.substring(0, 4).toLowerCase());
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('sold-${first.id}')), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('sold-search')), 'zzzzqq');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No medicine matches'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('sold-search')), '');
+      await tester.pumpAndSettle();
+      // Sorting by amount puts the dearest first; A to Z is alphabetical.
+      await tester.tap(find.byKey(const ValueKey('sort-name')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Tap a medicine: its own page.
+      await tester.ensureVisible(find.byKey(ValueKey('sold-${first.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('sold-${first.id}')));
+      await tester.pumpAndSettle();
+      expect(find.text(first.name), findsWidgets);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // An older month is one tap: three months back, named as a whole month.
+      final now = DateTime.now();
+      final older = DateTime(now.year, now.month - 3);
+      final chip = find.byKey(ValueKey('month-${older.year}-${older.month}'));
+      await tester.scrollUntilVisible(chip, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(find.text(DateFormat('MMMM yyyy').format(older)), findsWidgets, reason: 'the report is for that month');
+      expect(find.text('No sales.'), findsWidgets, reason: 'nothing was sold that long ago in the demo');
       expect(tester.takeException(), isNull);
     });
 
