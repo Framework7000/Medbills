@@ -1,9 +1,18 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Smart Scan: the phone is the shop's scanner. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- The app keeps a copy of the shop's bills and patients on the phone for
+         offline use: never copied to a Google backup or to another phone.
+         (Nothing is lost: it all lives in the shop's own database.) -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:replace="android:allowBackup,android:fullBackupContent"
+        tools:targetApi="s"
         android:label="MedBills"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

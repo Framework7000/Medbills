@@ -189,21 +189,59 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
 }
 
 Future<void> showReceivePaymentDialog(BuildContext context, WidgetRef ref, CustomerCredit customer) async {
-  final amount = TextEditingController();
-  final notes = TextEditingController();
-  final formKey = GlobalKey<FormState>();
-  final confirmed = await showDialog<bool>(
+  final paid = await showDialog<({int paise, String notes})>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (_) => _ReceivePaymentDialog(customer: customer),
+  );
+  if (paid == null || !context.mounted) return;
+  try {
+    await ref
+        .read(repositoryProvider)!
+        .receiveCreditPayment(customerId: customer.id, amountPaise: paid.paise, notes: paid.notes);
+    if (context.mounted) showMessage(context, 'Recorded ${formatRupees(paid.paise)} from ${customer.name}.');
+  } catch (e) {
+    if (context.mounted) showMessage(context, friendlyError(e), error: true);
+  }
+}
+
+class _ReceivePaymentDialog extends StatefulWidget {
+  const _ReceivePaymentDialog({required this.customer});
+  final CustomerCredit customer;
+
+  @override
+  State<_ReceivePaymentDialog> createState() => _ReceivePaymentDialogState();
+}
+
+class _ReceivePaymentDialogState extends State<_ReceivePaymentDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  final _notes = TextEditingController();
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.pop(context, (paise: parseRupeesToPaise(_amount.text)!, notes: _notes.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final customer = widget.customer;
+    return AlertDialog(
       title: Text('Payment from ${customer.name}'),
       content: DialogBody(
         child: Form(
-          key: formKey,
+          key: _formKey,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Outstanding ${formatRupees(customer.outstandingBalancePaise)}'),
             const SizedBox(height: Space.m),
             TextFormField(
-              controller: amount,
+              controller: _amount,
               autofocus: true,
               decoration: const InputDecoration(labelText: 'Amount received ₹'),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -215,30 +253,14 @@ Future<void> showReceivePaymentDialog(BuildContext context, WidgetRef ref, Custo
               },
             ),
             const SizedBox(height: Space.m),
-            TextFormField(controller: notes, decoration: const InputDecoration(labelText: 'Note (optional)')),
+            TextFormField(controller: _notes, decoration: const InputDecoration(labelText: 'Note (optional)')),
           ]),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(
-          onPressed: () {
-            if (formKey.currentState!.validate()) Navigator.pop(context, true);
-          },
-          child: const Text('Record payment'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _done, child: const Text('Record payment')),
       ],
-    ),
-  );
-  final paise = parseRupeesToPaise(amount.text);
-  final note = notes.text;
-  amount.dispose();
-  notes.dispose();
-  if (confirmed != true || paise == null || !context.mounted) return;
-  try {
-    await ref.read(repositoryProvider)!.receiveCreditPayment(customerId: customer.id, amountPaise: paise, notes: note);
-    if (context.mounted) showMessage(context, 'Recorded ${formatRupees(paise)} from ${customer.name}.');
-  } catch (e) {
-    if (context.mounted) showMessage(context, friendlyError(e), error: true);
+    );
   }
 }

@@ -297,8 +297,14 @@ await check('cannot register a station claiming someone else’s uid', () =>
   assertFails(setDoc(doc(counter, `stores/${STORE}/stations/station-3`), {
     id: 'station-3', storeId: STORE, name: 'Counter 3', active: true, uid: 'owner-uid', updatedAt: Timestamp.now(),
   })));
-await check('any member can send its heartbeat (even if they did not create it)', () =>
+await check('another member signed in on the same counter can take it over', () =>
+  assertSucceeds(setDoc(doc(pharm, `stores/${STORE}/stations/station-1`), {
+    id: 'station-1', storeId: STORE, name: 'Counter 1', active: true, uid: 'pharm-uid', updatedAt: Timestamp.now(),
+  })));
+await check('and send its heartbeat', () =>
   assertSucceeds(updateDoc(doc(pharm, `stores/${STORE}/stations/station-1`), { updatedAt: Timestamp.now() })));
+await check('nobody can put another member’s name on a counter', () =>
+  assertFails(updateDoc(doc(counter, `stores/${STORE}/stations/station-1`), { uid: 'owner-uid', updatedAt: Timestamp.now() })));
 await check('a phone can send a scan event to a station', () =>
   assertSucceeds(setDoc(doc(counter, `stores/${STORE}/scanEvents/evt-1`), {
     id: 'evt-1', storeId: STORE, stationId: 'station-1', rawBarcode: '8901234567890', medicineId: null,
@@ -311,6 +317,8 @@ await check('someone other than the sender cannot cancel a scan event', () =>
   assertFails(updateDoc(doc(owner, `stores/${STORE}/scanEvents/evt-1`), { status: 'cancelled' })));
 await check('the sender can cancel their own scan — the 3-second undo — even after the counter marked it done', () =>
   assertSucceeds(updateDoc(doc(counter, `stores/${STORE}/scanEvents/evt-1`), { status: 'cancelled' })));
+await check('a scan that was undone cannot be marked done afterwards', () =>
+  assertFails(updateDoc(doc(owner, `stores/${STORE}/scanEvents/evt-1`), { status: 'done' })));
 
 console.log('\n--- returns (sale stays; returned units + refund recorded) ---');
 await check('a manager records returned units and the refund on a completed sale', () =>

@@ -140,6 +140,19 @@ class BillDraft {
     );
   }
 
+  /// This draft with every line that [other] (the same bill, as saved from
+  /// another device) already has in stock marked so here too. Lines are only
+  /// ever added at the end, so the same place is the same line.
+  BillDraft withReceivedFrom(BillDraft? other) {
+    if (other == null) return this;
+    bool news(int i) => i < other.lines.length && other.lines[i].received && !(i < lines.length && lines[i].received);
+    if (![for (var i = 0; i < other.lines.length; i++) news(i)].contains(true)) return this;
+    return copyWith(lines: [
+      for (var i = 0; i < lines.length || i < other.lines.length; i++)
+        if (news(i)) other.lines[i] else if (i < lines.length) lines[i],
+    ]);
+  }
+
   /// Sum of the included lines at the purchase rate (before any GST the
   /// supplier adds on top), for comparing with the bill's printed total.
   int get linesTotalPaise =>

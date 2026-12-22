@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../domain/services/billing_calculator.dart';
 import '../theme.dart';
+import 'common.dart';
 
 /// Colours for chart slices and bars, distinct on white and for most
 /// colour-blind eyes (with the legend always showing the amounts).
@@ -42,8 +44,10 @@ class DonutChart extends StatelessWidget {
     final ring = SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _DonutPainter(shown, total),
+      child: ChartEntrance(
+        // Drawn once round when the figures arrive or change.
+        trigger: _figures([for (final s in slices) s.paise]),
+        builder: (t, child) => CustomPaint(painter: _DonutPainter(shown, total, t), child: child),
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(size * 0.2),
@@ -83,9 +87,12 @@ class DonutChart extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.slices, this.total);
+  _DonutPainter(this.slices, this.total, this.drawn);
   final List<ChartSlice> slices;
   final int total;
+
+  /// How much of the ring is drawn, 0–1.
+  final double drawn;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -99,18 +106,72 @@ class _DonutPainter extends CustomPainter {
       canvas.drawArc(arc, 0, math.pi * 2, false, paint..color = ChartColors.muted.withValues(alpha: 0.4));
       return;
     }
+    // A pale ring underneath, so it reads as a ring from the first moment.
+    canvas.drawArc(arc, 0, math.pi * 2, false, paint..color = ChartColors.muted.withValues(alpha: 0.18));
     var start = -math.pi / 2;
     const gap = 0.025;
     for (final s in slices) {
-      final sweep = math.pi * 2 * s.paise / total;
-      final drawn = slices.length > 1 ? math.max(0.0, sweep - gap) : sweep;
-      canvas.drawArc(arc, start + (sweep - drawn) / 2, drawn, false, paint..color = s.color);
+      final sweep = math.pi * 2 * s.paise / total * drawn;
+      final part = slices.length > 1 ? math.max(0.0, sweep - gap) : sweep;
+      canvas.drawArc(arc, start + (sweep - part) / 2, part, false, paint..color = s.color);
       start += sweep;
     }
   }
 
   @override
-  bool shouldRepaint(_DonutPainter old) => old.total != total || old.slices.length != slices.length;
+  bool shouldRepaint(_DonutPainter old) =>
+      old.drawn != drawn ||
+      old.total != total ||
+      _figures([for (final s in old.slices) s.paise]) != _figures([for (final s in slices) s.paise]) ||
+      !listEquals([for (final s in old.slices) s.color], [for (final s in slices) s.color]);
+}
+
+/// The figures as one value that is equal when they are.
+String _figures(Iterable<int> values) => values.join(',');
+
+/// Draws a chart in once (0 → 1, eased) when it appears and whenever
+/// [trigger] changes; at once when animations are off.
+class ChartEntrance extends StatefulWidget {
+  const ChartEntrance({super.key, required this.trigger, required this.builder, this.child});
+  final Object trigger;
+  final Widget Function(double t, Widget? child) builder;
+  final Widget? child;
+
+  @override
+  State<ChartEntrance> createState() => _ChartEntranceState();
+}
+
+class _ChartEntranceState extends State<ChartEntrance> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+  late final _eased = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+  bool _started = false;
+
+  void _play() => reduceMotion(context) ? _controller.value = 1 : _controller.forward(from: 0);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(ChartEntrance old) {
+    super.didUpdateWidget(old);
+    if (old.trigger != widget.trigger) _play();
+  }
+
+  @override
+  void dispose() {
+    _eased.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      AnimatedBuilder(animation: _eased, builder: (_, child) => widget.builder(_eased.value, child), child: widget.child);
 }
 
 class BarSeries {
@@ -162,9 +223,12 @@ class _GroupedBarChartState extends State<GroupedBarChart> {
               final i = (d.localPosition.dx / groupW).floor().clamp(0, n - 1);
               setState(() => _selected = _selected == i ? null : i);
             },
-            child: CustomPaint(
-              size: Size(c.maxWidth, widget.height),
-              painter: _BarsPainter(widget.series, n, maxV, sel),
+            child: ChartEntrance(
+              trigger: _figures([for (final s in widget.series) ...s.values]),
+              builder: (t, _) => CustomPaint(
+                size: Size(c.maxWidth, widget.height),
+                painter: _BarsPainter(widget.series, n, maxV, sel, t),
+              ),
             ),
           );
         }),
@@ -195,11 +259,14 @@ class _GroupedBarChartState extends State<GroupedBarChart> {
 }
 
 class _BarsPainter extends CustomPainter {
-  _BarsPainter(this.series, this.n, this.maxV, this.selected);
+  _BarsPainter(this.series, this.n, this.maxV, this.selected, this.t);
   final List<BarSeries> series;
   final int n;
   final int maxV;
   final int? selected;
+
+  /// How far the bars have risen, 0–1.
+  final double t;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -222,7 +289,10 @@ class _BarsPainter extends CustomPainter {
       for (var j = 0; j < series.length; j++) {
         final v = series[j].values[i];
         if (v <= 0) continue;
-        final h = size.height * v / maxV;
+        // One day after another, from the left.
+        final rise = n == 1 ? t : ((t * 1.4) - 0.4 * i / (n - 1)).clamp(0.0, 1.0);
+        final h = size.height * v / maxV * rise;
+        if (h <= 0) continue;
         final x = i * groupW + (groupW - inner) / 2 + j * barW;
         canvas.drawRRect(
           RRect.fromRectAndCorners(Rect.fromLTWH(x + 0.5, size.height - h, math.max(1, barW - 1), h),
@@ -234,7 +304,11 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarsPainter old) => true;
+  bool shouldRepaint(_BarsPainter old) =>
+      old.t != t ||
+      old.n != n ||
+      old.selected != selected ||
+      _figures([for (final s in old.series) ...s.values]) != _figures([for (final s in series) ...s.values]);
 }
 
 /// One big figure with a label, for the top of a statement.
@@ -254,7 +328,6 @@ class StatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final c = signed ? (paise >= 0 ? AppColors.accent : AppColors.danger) : color ?? AppColors.primary;
-    final value = signed ? '${paise >= 0 ? '+' : '−'}${formatRupees(paise.abs())}' : formatRupees(paise);
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
@@ -277,7 +350,8 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(value, style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
+              child: CountUpAmount(paise,
+                  signed: signed, style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
             ),
             if (caption != null)
               Text(caption!, style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 2, overflow: TextOverflow.ellipsis),

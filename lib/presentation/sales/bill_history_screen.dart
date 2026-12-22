@@ -4,20 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models/sale_invoice.dart';
+import '../../domain/services/bill_search.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'invoice_view.dart';
-
-/// Sales for one calendar day, fetched on demand (older than the live list).
-final _salesOnDayProvider = FutureProvider.autoDispose.family<List<SaleInvoice>, DateTime>((ref, day) {
-  final repo = ref.watch(repositoryProvider);
-  if (repo == null) return const <SaleInvoice>[];
-  // Re-query when a new sale arrives or one is cancelled.
-  ref.watch(recentSalesProvider);
-  return repo.salesBetween(day, DateTime(day.year, day.month, day.day + 1));
-});
 
 enum _Show { all, cancelled, credit }
 
@@ -32,6 +24,9 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   final _query = TextEditingController();
   DateTime? _day; // null = most recent bills
   _Show _show = _Show.all;
+
+  /// Searching every bill ever, not only the latest ones.
+  bool _older = false;
 
   @override
   void dispose() {
@@ -57,18 +52,22 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     if (s.isReplaced) return false;
     if (_show == _Show.cancelled && !s.isCancelled) return false;
     if (_show == _Show.credit && s.paymentMode != PaymentMode.credit) return false;
-    if (q.isEmpty) return true;
-    return s.invoiceNumber.toLowerCase().contains(q) ||
-        s.customerName.toLowerCase().contains(q) ||
-        s.customerPhone.contains(q) ||
-        (s.prescription?.patientName.toLowerCase().contains(q) ?? false) ||
-        s.lines.any((l) => l.name.toLowerCase().contains(q));
+    return billMatches(s, q);
   }
 
   @override
   Widget build(BuildContext context) {
     final day = _day;
-    final sales = day == null ? ref.watch(recentSalesProvider) : ref.watch(_salesOnDayProvider(day));
+    final recent = ref.watch(recentSalesProvider);
+    final span = day != null
+        ? (from: day, to: DateTime(day.year, day.month, day.day + 1))
+        : (_older ? ref.watch(allTimeProvider) : null);
+    final sales = span == null ? recent : ref.watch(salesInProvider(span)).whenData((p) => p.items);
+    final canSearchOlder = day == null &&
+        !_older &&
+        _query.text.trim().isNotEmpty &&
+        (recent.valueOrNull?.length ?? 0) >= liveBills;
+    final olderButton = SearchOlderButton(onPressed: () => setState(() => _older = true));
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -86,10 +85,15 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                   : IconButton(
                       tooltip: 'Clear',
                       icon: const Icon(PhosphorIconsBold.x),
-                      onPressed: () => setState(_query.clear),
+                      onPressed: () => setState(() {
+                        _query.clear();
+                        _older = false;
+                      }),
                     ),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (v) => setState(() {
+              if (v.trim().isEmpty) _older = false;
+            }),
           ),
         ),
         SizedBox(
@@ -134,6 +138,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                   icon: PhosphorIconsBold.receipt,
                   title: list.isEmpty ? (day == null ? 'No bills yet' : 'No bills on this day') : 'Nothing matches',
                   message: list.isEmpty && day == null ? 'Completed sales from every counter appear here.' : null,
+                  action: canSearchOlder ? olderButton : null,
                 );
               }
               return Column(children: [
@@ -149,9 +154,10 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 ),
                 Expanded(
                   child: ListView.separated(
-                    itemCount: shown.length,
+                    itemCount: shown.length + (canSearchOlder ? 1 : 0),
                     separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                    itemBuilder: (context, i) => FadeSlideIn(index: i, child: _SaleTile(sale: shown[i])),
+                    itemBuilder: (context, i) =>
+                        i == shown.length ? olderButton : FadeSlideIn(index: i, child: _SaleTile(sale: shown[i])),
                   ),
                 ),
               ]);

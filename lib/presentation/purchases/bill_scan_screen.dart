@@ -387,7 +387,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
               BillScanStatus.discarded => ('Discarded', AppColors.muted, AppColors.infoContainer),
             };
             return ListTile(
-              leading: Icon(s.hasImage ? PhosphorIconsBold.receipt : PhosphorIconsBold.receipt),
+              leading: const Icon(PhosphorIconsBold.receipt),
               title: Row(children: [
                 Flexible(
                   child: Text(d.supplierName.isEmpty ? 'Supplier not read' : d.supplierName,
@@ -437,9 +437,13 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
         _dirty = true;
       });
 
+  BillScan? _liveScan() =>
+      ref.read(billScansProvider).valueOrNull?.where((s) => s.id == widget.scanId).firstOrNull;
+
   Future<void> _save({bool quiet = false}) async {
-    final draft = _draft;
-    if (draft == null) return;
+    final mine = _draft;
+    if (mine == null) return;
+    final draft = mine.withReceivedFrom(_liveScan()?.draft);
     try {
       await ref.read(repositoryProvider)!.updateBillScanDraft(widget.scanId, draft);
       if (!mounted) return;
@@ -478,7 +482,8 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
   }
 
   Future<void> _receive() async {
-    var draft = _draft!;
+    // Another device may have received some of these lines meanwhile.
+    var draft = _draft!.withReceivedFrom(_liveScan()?.draft);
     final todo = [
       for (var i = 0; i < draft.lines.length; i++)
         if (draft.lines[i].include && !draft.lines[i].received) i,
@@ -544,20 +549,33 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     setState(() => _busy = true);
     final repo = ref.read(repositoryProvider)!;
     var done = 0;
+    var billRefused = false;
     for (final entry in receipts.entries) {
+      final live = _liveScan();
+      if (live != null && live.status != BillScanStatus.draft) break; // finished or discarded elsewhere
+      draft = draft.withReceivedFrom(live?.draft);
+      if (draft.lines[entry.key].received) continue;
       try {
-        await repo.receiveStock(entry.value);
+        if (!await repo.receiveStock(entry.value)) billRefused = true;
         final lines = [...draft.lines];
         lines[entry.key] = lines[entry.key].copyWith(received: true);
         draft = draft.copyWith(lines: lines);
         done++;
+        // After every line, not at the end: if the app is closed half way,
+        // what is already in stock must not be received again.
+        try {
+          await repo.updateBillScanDraft(widget.scanId, draft);
+        } catch (_) {
+          // Written again with the next line and at the end.
+        }
       } catch (e) {
         _lineErrors[entry.key] = friendlyError(e);
       }
     }
-    // Record progress even if some lines failed, so nothing is received twice.
+    var recorded = false;
     try {
       await repo.updateBillScanDraft(widget.scanId, draft);
+      recorded = true;
       final remaining = draft.lines.where((l) => l.include && !l.received).length;
       final receivedTotal = draft.lines.where((l) => l.received).length;
       if (remaining == 0) {
@@ -570,12 +588,13 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     setState(() {
       _busy = false;
       _draft = draft;
-      _dirty = false;
+      _dirty = !recorded; // not saved: keep what is known here to be received
     });
     showMessage(
       context,
-      _lineErrors.isEmpty ? 'Received $done line${done == 1 ? '' : 's'} into stock.' : 'Received $done; ${_lineErrors.length} need attention.',
-      error: _lineErrors.isNotEmpty,
+      '${_lineErrors.isEmpty ? 'Received $done line${done == 1 ? '' : 's'} into stock.' : 'Received $done; ${_lineErrors.length} need attention.'}'
+      '${billRefused ? '\nStock saved, but the supplier bill was not: the owner must publish the new database rules (see INSTALL).' : ''}',
+      error: _lineErrors.isNotEmpty || billRefused,
     );
   }
 
@@ -641,7 +660,9 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
         body: scans.hasError ? ErrorPanel(message: friendlyError(scans.error!)) : const Center(child: CircularProgressIndicator()),
       );
     }
-    _draft ??= scan.draft;
+    // What another device does to this bill shows here at once; what is being
+    // typed here is kept, but a line received there is received here too.
+    if (!_busy) _draft = _dirty ? _draft!.withReceivedFrom(scan.draft) : scan.draft;
     final draft = _draft!;
     final user = ref.watch(currentUserProvider);
     final manager = user?.role.canManageStock ?? false;
@@ -831,7 +852,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
                       ? FilledButton(
                           onPressed: _busy ? null : _receive,
                           child: _busy
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              ? const ButtonSpinner()
                               : Builder(builder: (_) {
                                   final n = draft.lines.where((l) => l.include && !l.received).length;
                                   return Text('Receive $n line${n == 1 ? '' : 's'}');
@@ -1106,7 +1127,7 @@ class _LineDialogState extends State<_LineDialog> {
                 leading: const Icon(PhosphorIconsBold.pill),
                 title: Text(_medicine?.name ?? 'Choose medicine', overflow: TextOverflow.ellipsis),
                 subtitle: _medicine == null ? null : Text('${_medicine!.packSizeLabel} · GST ${_medicine!.gstRate.toStringAsFixed(0)}%'),
-                trailing: const Icon(PhosphorIconsBold.caretRight),
+                trailing: rowArrow,
               ),
             ),
             gap,

@@ -217,7 +217,7 @@ class _StockTile extends StatelessWidget {
       leading: MedicineIcon(name: m.name, packLabel: m.packSizeLabel),
       title: Row(
         children: [
-          Flexible(child: Text(m.name, overflow: TextOverflow.ellipsis)),
+          Flexible(child: Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
           const SizedBox(width: Space.s),
           ScheduleBadge(m.scheduleType),
         ],
@@ -482,8 +482,11 @@ class _StockStoryState extends ConsumerState<_StockStory> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final m = stock.medicine;
-    final sales = ref.watch(everySaleProvider);
-    final returns = ref.watch(allReturnsProvider);
+    final allTime = ref.watch(allTimeProvider);
+    final salesPart = ref.watch(salesInProvider(allTime));
+    final returnsPart = ref.watch(returnsInProvider(allTime));
+    final sales = salesPart.whenData((p) => p.items);
+    final returns = returnsPart.whenData((p) => p.items);
     final purchases = ref.watch(purchasesOfProvider(m.id));
 
     final failure = sales.error ?? returns.error ?? purchases.error;
@@ -495,9 +498,8 @@ class _StockStoryState extends ConsumerState<_StockStory> {
           subtitle: Text(friendlyError(failure)),
           trailing: TextButton(
             onPressed: () {
-              ref.invalidate(allSalesProvider);
-              ref.invalidate(allReturnsProvider);
-              ref.invalidate(purchasesOfProvider(m.id));
+              refreshHistory(ref, allTime);
+              refreshPurchasesOf(ref, m.id);
             },
             child: const Text('Try again'),
           ),
@@ -561,6 +563,10 @@ class _StockStoryState extends ConsumerState<_StockStory> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Stock story', style: text.titleMedium),
+        if (!salesPart.value!.complete || !returnsPart.value!.complete) ...[
+          const SizedBox(height: Space.xs),
+          OfflineNote(onRetry: () => refreshHistory(ref, allTime)),
+        ],
         const SizedBox(height: Space.s),
         // Pick a month, or all time.
         SizedBox(

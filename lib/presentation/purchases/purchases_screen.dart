@@ -293,17 +293,9 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
                 ? const Text('From stock, the catalogue, or new')
                 : Text('${medicine.packSizeLabel} · ${medicine.unitsPerPack} unit${medicine.unitsPerPack == 1 ? '' : 's'}/pack · '
                     '${medicine.scheduleType.label} · GST ${medicine.gstRate.toStringAsFixed(0)}%'),
-            trailing: const Icon(PhosphorIconsBold.caretRight),
+            trailing: rowArrow,
           ),
         ),
-        if (medicine != null && medicine.unitsPerPack > 1 && PackUnits.isMeasured(medicine.packSizeLabel))
-          Padding(
-            padding: const EdgeInsets.only(top: Space.s),
-            child: Text(
-              'This bottle/tube is counted as ${medicine.unitsPerPack} units. Settings → Update medicines makes it 1 per bottle.',
-              style: text.bodySmall?.copyWith(color: AppColors.warning),
-            ),
-          ),
         const SizedBox(height: Space.l),
         const SectionHeader('Batch', icon: PhosphorIconsBold.barcode, bottom: 0),
         const SizedBox(height: Space.s),
@@ -390,7 +382,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         const SizedBox(height: Space.m),
         if (medicine != null && packs > 0)
           Text(
-            'Adds ${PackUnits.describe(((packs + free) * perPack).round(), perPack)} · '
+            'Adds ${PackUnits.describeFor(((packs + free) * perPack).round(), perPack, medicine.packSizeLabel)} · '
             'cost ${formatRupees((rate * packs).round())} · ${_payment == PurchasePayment.cash ? 'paid in cash' : 'on udhaar'}'
             '${margin == null ? '' : ' · margin ${margin.toStringAsFixed(1)}% on MRP'}',
             style: text.bodyMedium?.copyWith(color: AppColors.muted),
@@ -398,7 +390,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         const SizedBox(height: Space.l),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Receive stock'),
+          child: _busy ? const ButtonSpinner() : const Text('Receive stock'),
         ),
       ]),
     );
@@ -437,27 +429,30 @@ class _RecentMedicines extends ConsumerWidget {
   }
 }
 
-class _PurchaseHistory extends StatelessWidget {
+class _PurchaseHistory extends ConsumerWidget {
   const _PurchaseHistory({required this.purchases});
   final List<PurchaseRecord> purchases;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (purchases.isEmpty) {
       return const EmptyState(icon: PhosphorIconsBold.truck, title: 'No purchases yet');
     }
     final text = Theme.of(context).textTheme;
+    final stock = ref.watch(stockIndexProvider).valueOrNull;
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: Space.s),
       itemCount: purchases.length,
       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
       itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
         final p = purchases[i];
+        String units(int u) =>
+            PackUnits.describeFor(u, p.unitsPerPack, stock?[p.medicineId]?.medicine.packSizeLabel ?? '');
         return ListTile(
           title: Text(p.medicineName, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             'Batch ${p.batchNumber} · exp ${DateFormat('MM/yy').format(p.expiryDate)} · '
-            '${PackUnits.describe(p.quantity, p.unitsPerPack)}${p.freeQuantity > 0 ? ' (incl. ${PackUnits.describe(p.freeQuantity, p.unitsPerPack)} free)' : ''}\n'
+            '${units(p.quantity)}${p.freeQuantity > 0 ? ' (incl. ${units(p.freeQuantity)} free)' : ''}\n'
             '${p.supplierName.isEmpty ? 'No supplier' : p.supplierName}'
             '${p.supplierInvoiceNumber.isEmpty ? '' : ' · bill ${p.supplierInvoiceNumber}'} · '
             '${DateFormat('dd MMM, hh:mm a').format(p.createdAt)} · ${p.createdByName}',

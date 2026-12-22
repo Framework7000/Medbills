@@ -6,6 +6,7 @@ import '../../domain/services/billing_calculator.dart';
 import '../../platform/device_features.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import 'barcode_scanner_screen.dart';
 import 'scan_billing.dart';
 import 'smart_camera.dart';
@@ -78,24 +79,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             padding: const EdgeInsets.all(Space.l),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: onTap == null ? AppColors.infoContainer : AppColors.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: onTap == null ? AppColors.muted : AppColors.primary),
-                ),
+                Icon(icon, size: 30, color: onTap == null && extra == null ? AppColors.muted : AppColors.primary),
                 const SizedBox(width: Space.m),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: text.titleMedium?.copyWith(color: onTap == null ? AppColors.muted : null)),
+                    Text(title, style: text.titleMedium?.copyWith(color: onTap == null && extra == null ? AppColors.muted : null)),
                     const SizedBox(height: 2),
                     Text(subtitle, style: text.bodySmall?.copyWith(color: AppColors.muted)),
                   ]),
                 ),
-                if (onTap != null) const Icon(PhosphorIconsBold.caretRight),
+                if (onTap != null) rowArrow,
               ]),
               if (extra != null) ...[const SizedBox(height: Space.m), extra],
             ]),
@@ -144,12 +137,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         action(
           icon: PhosphorIconsBold.fileText,
           title: 'Read a medicine pack',
-          subtitle: 'Works in the iPhone / Android app.',
+          subtitle: 'Works on the phone.',
           onTap: null,
         ),
       if (!phone)
         Text(
-          'To use an iPhone as this counter\'s scanner: Billing → Scan (F3) → "Use a phone as the scanner".',
+          'To use the phone as this counter\'s scanner: Billing → Scan (F3) → "Use a phone as the scanner".',
           style: text.bodySmall?.copyWith(color: AppColors.muted),
         ),
     ];

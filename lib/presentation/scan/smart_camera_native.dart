@@ -48,6 +48,9 @@ class _SmartCameraViewState extends State<_SmartCameraView> with WidgetsBindingO
   bool _reading = false; // one frame at a time; frames arriving meanwhile are dropped
   bool _torch = false;
   bool _capturing = false;
+  bool _starting = false;
+  bool _away = false; // the app is not in front just now
+  bool _left = false; // ... and was really left (not just a permission question on top)
   DateTime _lastTapFocus = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
@@ -73,6 +76,8 @@ class _SmartCameraViewState extends State<_SmartCameraView> with WidgetsBindingO
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _away = true;
+      if (state == AppLifecycleState.paused) _left = true;
       final camera = _camera;
       _camera = null;
       _streaming = false;
@@ -80,12 +85,31 @@ class _SmartCameraViewState extends State<_SmartCameraView> with WidgetsBindingO
         unawaited(camera.dispose());
         if (mounted) setState(() {});
       }
-    } else if (state == AppLifecycleState.resumed && _camera == null && _error == null) {
-      unawaited(_start());
+    } else if (state == AppLifecycleState.resumed) {
+      _away = false;
+      // Back from Settings, where the camera may just have been allowed.
+      if (_left && _error != null) setState(() => _error = null);
+      _left = false;
+      if (_camera == null && _error == null) unawaited(_start());
     }
   }
 
+  /// Opens the camera, once at a time: the permission question itself sends
+  /// the app away and back while the first start is still waiting, and a
+  /// second camera opened then would never be closed.
   Future<void> _start() async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await _open();
+    } finally {
+      _starting = false;
+    }
+    // Left while it was opening, and back already: open it now.
+    if (mounted && !_away && _camera == null && _error == null) unawaited(_start());
+  }
+
+  Future<void> _open() async {
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) throw CameraException('NoCamera', 'No camera found on this device.');
@@ -97,13 +121,17 @@ class _SmartCameraViewState extends State<_SmartCameraView> with WidgetsBindingO
         imageFormatGroup: Platform.isAndroid ? ImageFormatGroup.nv21 : ImageFormatGroup.bgra8888,
       );
       await camera.initialize();
-      if (!mounted) {
+      if (!mounted || _away) {
         await camera.dispose();
         return;
       }
       try {
         await camera.setFocusMode(FocusMode.auto);
       } catch (_) {}
+      if (!mounted || _away) {
+        await camera.dispose();
+        return;
+      }
       setState(() {
         _camera = camera;
         _error = null;

@@ -451,6 +451,40 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     expect(ledger.receivedUnits, 150 + 600);
   });
 
+  test('one bill, cancelled bills, edited bills and returns can each be followed live', () async {
+    final since = DateTime.now().subtract(const Duration(hours: 1));
+    final kept = await sell(15);
+    final wrong = await sell(15);
+    final edited = await sell(15);
+    expect((await repo.watchSale(kept.id).first)!.invoiceNumber, kept.invoiceNumber);
+    expect(await repo.watchSale('no-such-bill').first, isNull);
+    expect(await repo.watchSalesCancelledSince(since).first, isEmpty);
+    expect(await repo.watchSalesEditedSince(since).first, isEmpty);
+
+    await repo.cancelSale(wrong.id, 'Wrong medicine');
+    final corrected = await repo.editSale(edited.id, CheckoutRequest(
+      lines: [CheckoutLineRequest(medicineId: 'dolo', batchId: doloBatchId, quantity: 30)],
+      paymentMode: PaymentMode.cash,
+    ));
+    expect((await repo.watchSale(wrong.id).first)!.isCancelled, isTrue);
+    expect((await repo.watchSalesCancelledSince(since).first).map((s) => s.id).toSet(), {wrong.id, edited.id});
+    final copies = await repo.watchSalesEditedSince(since).first;
+    expect(copies.single.id, corrected.id);
+    expect(copies.single.createdAt, (await repo.watchSale(edited.id).first)!.createdAt, reason: 'the bill keeps its own date');
+    final later = DateTime.now().add(const Duration(hours: 1));
+    expect(await repo.watchSalesCancelledSince(later).first, isEmpty);
+    expect(await repo.watchSalesEditedSince(later).first, isEmpty);
+
+    await repo.returnSaleItems(saleId: kept.id, units: {0: 5}, refundMode: RefundMode.cash);
+    expect((await repo.watchReturnsSince(since).first).single.saleId, kept.id);
+    expect(await repo.watchReturnsSince(later).first, isEmpty);
+
+    final page = await repo.readSales(since, later);
+    expect(page.fromServer, isTrue);
+    expect(page.items, hasLength(4));
+    expect((await repo.readReturns(since, later)).items, hasLength(1));
+  });
+
   test('a medicine returned without its bill goes back to its batch; one handed back on a new bill comes off it', () async {
     final batch = (await repo.watchBatches().first).firstWhere((b) => b.id == doloBatchId);
     final medicine = (await repo.watchMedicines().first).firstWhere((m) => m.id == 'dolo');
@@ -805,6 +839,20 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     expect(received.single.medicineId, 'dolo');
     expect(received.single.done, isFalse);
     expect(await repo.watchScansFor('other-counter').first, isEmpty);
+
+    // A scan from last week was used or lost long ago: it isn't read again.
+    await phone.sendScan(ScanEvent(
+      id: phone.newId(),
+      storeId: storeId,
+      stationId: station.id,
+      rawBarcode: '1',
+      deviceLabel: 'Phone',
+      createdBy: counter.uid,
+      createdByName: counter.name,
+      scannedAt: DateTime.now().subtract(const Duration(days: 7)),
+    ));
+    expect(await repo.watchScansFor(station.id).first, hasLength(1));
+    expect(await phone.watchSentScans(counter.uid).first, hasLength(1));
 
     await repo.markScanDone(event.id);
     received = await repo.watchScansFor(station.id).first;

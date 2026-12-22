@@ -55,7 +55,19 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   StreamSubscription<List<ScanEvent>>? _scanSub;
   Timer? _heartbeat;
   final _handledScans = <String>{};
-  final _appliedByEvent = <String, ({String batchId, int units})>{};
+  Timer? _relisten;
+  bool _linkLost = false;
+
+  /// What each phone scan put on this bill (units by batch), to undo exactly that.
+  final _appliedByEvent = <String, Map<String, int>>{};
+
+  /// Phone scans on a bill that has been saved: too late to undo.
+  final _billedScans = <String>{};
+
+  /// The scans as last heard, and those that came while they could not be
+  /// put on a bill (see [_onRemoteScans]).
+  List<ScanEvent> _latestScans = const [];
+  final _waitingScans = <String>{};
   final _incoming = <_IncomingScan>[];
   final _incomingTimers = <String, Timer>{};
 
@@ -66,6 +78,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     // under the same name as last time — nobody has to switch it on.
     if (!DeviceFeatures.isPhone && !widget.editMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _autoStartStation());
+      ref.listenManual(stockIndexProvider, (_, stock) {
+        if (stock.hasValue && _waitingScans.isNotEmpty) _onRemoteScans(_latestScans);
+      });
     }
   }
 
@@ -146,22 +161,43 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (!mounted) return;
     setState(() => _station = station);
     _stationRepo = repo;
-    _scanSub = repo.watchScansFor(station.id).listen(_onRemoteScans);
+    _listenForScans(repo, station.id);
     // Keep the counter listed on phones while it stays open.
     _heartbeat = Timer.periodic(const Duration(hours: 1), (_) {
       final s = _station;
       if (s != null) {
-        unawaited(repo.saveStation(ScanStation(
-            id: s.id, storeId: s.storeId, name: s.name, active: true, uid: s.uid, updatedAt: DateTime.now())));
+        unawaited(repo
+            .saveStation(ScanStation(
+                id: s.id, storeId: s.storeId, name: s.name, active: true, uid: s.uid, updatedAt: DateTime.now()))
+            .catchError((_) {})); // no internet just now: the next hour's will do
       }
     });
     if (!quiet) showMessage(context, 'Phones can now send scans to "$name".');
+  }
+
+  /// Follows the scans sent here; if that stops, says so and starts again.
+  void _listenForScans(PharmacyRepository repo, String stationId) {
+    _scanSub = repo.watchScansFor(stationId).listen((events) {
+      if (_linkLost && mounted) setState(() => _linkLost = false);
+      _onRemoteScans(events);
+    }, onError: (Object _) {
+      unawaited(_scanSub?.cancel());
+      _scanSub = null;
+      if (!mounted) return;
+      setState(() => _linkLost = true);
+      _relisten?.cancel();
+      _relisten = Timer(const Duration(seconds: 20), () {
+        if (mounted && _station?.id == stationId) _listenForScans(repo, stationId);
+      });
+    });
   }
 
   void _stopStation({bool notify = true}) {
     final station = _station;
     unawaited(_scanSub?.cancel());
     _heartbeat?.cancel();
+    _relisten?.cancel();
+    _linkLost = false;
     _scanSub = null;
     _heartbeat = null;
     if (station == null) return;
@@ -189,36 +225,48 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   /// Firestore pushes a new scan event the instant the phone sends one —
   /// this fires within a moment of that, for every scan, every time. Each
   /// one gets its own animated card (several in a row stack, not drop).
+  ///
+  /// While a bill is being saved, or before the stock has loaded, scans wait:
+  /// they would be wiped with the saved bill or called unknown.
   void _onRemoteScans(List<ScanEvent> events) {
     if (!mounted) return;
+    _latestScans = events;
     final now = DateTime.now();
+    bool isNew(ScanEvent e) =>
+        e.status == ScanEventStatus.pending &&
+        !_handledScans.contains(e.id) &&
+        (_waitingScans.contains(e.id) || now.difference(e.scannedAt).inMinutes.abs() < 10);
+    final index = ref.read(stockIndexProvider).valueOrNull;
+    if (_saving || index == null) {
+      _waitingScans.addAll([for (final e in events) if (isNew(e)) e.id]);
+      return;
+    }
 
     // A scan we already applied was undone on the sender within its
     // 3-second window — reverse exactly what it added, even if that
     // happens after it was already on the bill.
     for (final e in events) {
-      final applied = e.cancelled ? _appliedByEvent.remove(e.id) : null;
+      if (!e.cancelled) continue;
+      if (_billedScans.remove(e.id)) {
+        _showIncoming('${e.id}-undo', '${e.createdByName} (${e.deviceLabel})', 'Undo came too late: already on the saved bill', false);
+      }
+      final applied = _appliedByEvent.remove(e.id);
       if (applied == null) continue;
-      ref.read(cartProvider.notifier).removeUnits(applied.batchId, applied.units);
+      applied.forEach(ref.read(cartProvider.notifier).removeUnits);
       unawaited(HapticFeedback.lightImpact());
       _showIncoming('${e.id}-undo', '${e.createdByName} (${e.deviceLabel})', 'Undone', true);
     }
 
-    final pending = events
-        .where((e) => e.status == ScanEventStatus.pending && !_handledScans.contains(e.id) && now.difference(e.scannedAt).inMinutes.abs() < 10)
-        .toList()
-      ..sort((a, b) => a.scannedAt.compareTo(b.scannedAt));
+    final pending = events.where(isNew).toList()..sort((a, b) => a.scannedAt.compareTo(b.scannedAt));
+    _waitingScans.clear();
     final repo = ref.read(repositoryProvider);
     for (final e in pending) {
       _handledScans.add(e.id);
-      final index = ref.read(stockIndexProvider).valueOrNull ?? const <String, StockSummary>{};
       final stock = (e.medicineId == null ? null : index[e.medicineId]) ?? resolveBarcode(e.rawBarcode, index).stock;
       final feedback = stock == null
           ? ScanFeedback('Unknown barcode ${e.rawBarcode}', ok: false)
           : _addScanned(stock, batchNumber: e.batchNumber, units: e.units);
-      if (feedback.ok && feedback.appliedBatchId != null && feedback.appliedUnits != null) {
-        _appliedByEvent[e.id] = (batchId: feedback.appliedBatchId!, units: feedback.appliedUnits!);
-      }
+      if (feedback.applied.isNotEmpty) _appliedByEvent[e.id] = feedback.applied;
       if (repo != null) unawaited(repo.markScanDone(e.id).catchError((_) {}));
       unawaited(feedback.ok ? HapticFeedback.mediumImpact() : HapticFeedback.heavyImpact());
       _showIncoming(e.id, '${e.createdByName} (${e.deviceLabel})', feedback.message, feedback.ok);
@@ -230,9 +278,32 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     setState(() => _incoming.insert(0, toast));
     _incomingTimers[id] = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      setState(() => _incoming.removeWhere((t) => t.id == id));
-      _incomingTimers.remove(id);
+      setState(() => toast.leaving = true);
+      _incomingTimers[id] = Timer(_IncomingScanCard.duration, () {
+        if (!mounted) return;
+        setState(() => _incoming.remove(toast));
+        _incomingTimers.remove(id);
+      });
     });
+  }
+
+  /// Takes the saved bill off the counter; what was scanned meanwhile stays
+  /// as the start of the next one, and is pointed out.
+  void _finishBill(CartState saved) {
+    final kept = ref.read(cartProvider.notifier).finish(saved);
+    _billedScans.addAll(_appliedByEvent.keys);
+    _appliedByEvent.clear();
+    if (kept > 0 && mounted) {
+      showMessage(context, 'Scanned while saving, so not on that bill: $kept medicine${kept == 1 ? '' : 's'} on a new bill.');
+    }
+  }
+
+  /// A bill is being completed: phone scans wait until it is saved.
+  bool _saving = false;
+
+  void _doneSaving() {
+    _saving = false;
+    if (mounted && _waitingScans.isNotEmpty) _onRemoteScans(_latestScans);
   }
 
   String get _query => _search.text.trim();
@@ -319,7 +390,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   /// [sheetContext] is the phone checkout sheet, closed once the sale is saved.
   Future<void> _checkout({BuildContext? sheetContext}) async {
-    if (_checkingOut) return;
+    // Also while the prescription is being filled in: F9 there must not
+    // start a second one.
+    if (_checkingOut || _saving) return;
+    _saving = true;
+    try {
+      await _completeBill(sheetContext);
+    } finally {
+      _doneSaving();
+    }
+  }
+
+  Future<void> _completeBill(BuildContext? sheetContext) async {
     final cart = ref.read(cartProvider);
     if (!cart.hasAnything) {
       showMessage(context, 'Add a medicine to the bill first.');
@@ -340,7 +422,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               refundMode: refundMode,
               customerName: cart.customerName,
             );
-        ref.read(cartProvider.notifier).clear();
+        _finishBill(cart);
         if (sheetContext != null && sheetContext.mounted) Navigator.of(sheetContext).pop();
         if (mounted) {
           showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
@@ -395,7 +477,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           returnFailed = friendlyError(e);
         }
       }
-      ref.read(cartProvider.notifier).clear();
+      _finishBill(cart);
+      _doneSaving(); // the bill shown next may stay open: scans go on
       if (returnFailed != null && mounted) {
         showMessage(context, 'Bill saved, but the return was not: $returnFailed Take it from Returns.', error: true);
       }
@@ -491,7 +574,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       color: AppColors.primaryContainer,
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: Space.l),
-                      child: Text('Receiving phone scans as "${_station!.name}"',
+                      child: Text(
+                          _linkLost
+                              ? 'Phone scans are not coming in. Trying again…'
+                              : 'Receiving phone scans as "${_station!.name}"',
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ),
@@ -538,6 +624,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   onPressed: () async {
                     if (await confirmDialog(context, title: 'Clear this bill?', message: 'All lines will be removed.', confirmLabel: 'Clear')) {
                       ref.read(cartProvider.notifier).clear();
+                      _appliedByEvent.clear();
                     }
                   },
                   icon: const Icon(PhosphorIconsBold.trashSimple),
@@ -698,7 +785,7 @@ class _SearchResults extends StatelessWidget {
           onTap: () => onPick(s),
           leading: MedicineIcon(name: s.medicine.name, packLabel: s.medicine.packSizeLabel),
           title: Row(children: [
-            Flexible(child: Text(s.medicine.name, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(s.medicine.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
             const SizedBox(width: Space.s),
             ScheduleBadge(s.medicine.scheduleType),
           ]),
@@ -770,131 +857,135 @@ class _CartList extends ConsumerWidget {
             child: Row(children: [
               MedicineIcon(name: line.name, packLabel: stock?.medicine.packSizeLabel ?? '', size: 32),
               const SizedBox(width: Space.m),
+              // The name has the whole top line beside the price: on a phone its
+              // strength ("100mg") must never be cut off.
               Expanded(
-                child: DoubleClickArea(
-                  onDoubleClick: () => _editPrice(context, ref, i, line),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(child: Text(line.name, style: text.titleSmall, overflow: TextOverflow.ellipsis)),
-                    const SizedBox(width: Space.s),
-                    ScheduleBadge(line.scheduleType),
-                  ]),
-                  Text(
-                    'Batch ${line.batchNumber} · Exp ${DateFormat('MM/yy').format(line.expiryDate)} · '
-                    '${formatRupees(line.mrpPaise)}${line.unitsPerPack > 1 ? '/${line.unitsPerPack}' : ''}',
-                    style: text.bodySmall?.copyWith(color: AppColors.muted),
-                    maxLines: 2,
-                  ),
-                  if (short)
-                    Text(available == 0 ? 'This batch just ran out — remove the line.' : 'Only $available left in this batch.',
-                        style: text.bodySmall?.copyWith(color: AppColors.danger)),
-                  ]),
-                ),
-              ),
-              const SizedBox(width: Space.s),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Tooltip(
-                  message: 'Change price (sell below MRP)',
-                  child: InkWell(
-                    key: ValueKey('price-$i'),
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () => _editPrice(context, ref, i, line),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 2),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (line.isDiscounted) ...[
-                          Text(formatRupees(line.mrpLinePaise),
-                              style: text.bodySmall?.copyWith(
-                                  color: AppColors.muted, decoration: TextDecoration.lineThrough)),
-                          const SizedBox(width: Space.xs),
-                        ],
-                        Text(formatRupees(line.lineTotalPaise),
-                            style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
-                        const SizedBox(width: 2),
-                        const Icon(PhosphorIconsBold.pencilSimple, size: 14, color: AppColors.muted),
-                      ]),
-                    ),
-                  ),
-                ),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  // One quiet pill: − quantity +, Apple-style.
-                  Container(
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: AppColors.scaffold,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      _StepButton(
-                        tooltip: step > 1 ? 'One pack less' : 'One less',
-                        icon: PhosphorIconsBold.minus,
-                        onPressed: () =>
-                            ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: DoubleClickArea(
+                        onDoubleClick: () => _editPrice(context, ref, i, line),
+                        child: Row(children: [
+                          Flexible(child: Text(line.name, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                          const SizedBox(width: Space.s),
+                          ScheduleBadge(line.scheduleType),
+                        ]),
                       ),
-                      InkWell(
+                    ),
+                    const SizedBox(width: Space.s),
+                    Tooltip(
+                      message: 'Change price (sell below MRP)',
+                      child: InkWell(
+                        key: ValueKey('price-$i'),
                         borderRadius: BorderRadius.circular(6),
-                        onTap: stock == null
-                            ? null
-                            : () async {
-                                // Editing one line: cap at what this line's batch holds.
-                                final units = await showQuantityDialog(context,
-                                    stock: stock,
-                                    alreadyInBill: stock.sellableUnits - available,
-                                    initialUnits: line.quantity,
-                                    batchNumber: line.batchNumber);
-                                if (units != null) {
-                                  final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
-                                  if (!ok && context.mounted) {
-                                    showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                                  }
-                                }
-                              },
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 36),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
-                            child: RollingText(
-                              line.unitsPerPack > 1
-                                  ? PackUnits.describeFor(line.quantity, line.unitsPerPack, stock?.medicine.packSizeLabel ?? '')
-                                  : '${line.quantity}',
-                              textAlign: TextAlign.center,
-                              style: text.titleSmall,
-                            ),
-                          ),
+                        onTap: () => _editPrice(context, ref, i, line),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 2),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (line.isDiscounted) ...[
+                              Text(formatRupees(line.mrpLinePaise),
+                                  style: text.bodySmall?.copyWith(
+                                      color: AppColors.muted, decoration: TextDecoration.lineThrough)),
+                              const SizedBox(width: Space.xs),
+                            ],
+                            Text(formatRupees(line.lineTotalPaise),
+                                style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
+                            const SizedBox(width: 2),
+                            const Icon(PhosphorIconsBold.pencilSimple, size: 14, color: AppColors.muted),
+                          ]),
                         ),
                       ),
-                      _StepButton(
-                        tooltip: step > 1 ? 'One pack more' : 'One more',
-                        icon: PhosphorIconsBold.plus,
-                        onPressed: () {
-                          final ok =
-                              ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
-                          if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                        },
+                    ),
+                  ]),
+                  Row(children: [
+                    Expanded(
+                      child: DoubleClickArea(
+                        onDoubleClick: () => _editPrice(context, ref, i, line),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            'Batch ${line.batchNumber} · Exp ${DateFormat('MM/yy').format(line.expiryDate)} · '
+                            '${formatRupees(line.mrpPaise)}${line.unitsPerPack > 1 ? '/${line.unitsPerPack}' : ''}',
+                            style: text.bodySmall?.copyWith(color: AppColors.muted),
+                            maxLines: 2,
+                          ),
+                          if (short)
+                            Text(available == 0 ? 'This batch just ran out — remove the line.' : 'Only $available left in this batch.',
+                                style: text.bodySmall?.copyWith(color: AppColors.danger)),
+                        ]),
+                      ),
+                    ),
+                    const SizedBox(width: Space.s),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      // One quiet pill: − quantity +, Apple-style.
+                      Container(
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.scaffold,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          _StepButton(
+                            tooltip: step > 1 ? 'One pack less' : 'One less',
+                            icon: PhosphorIconsBold.minus,
+                            onPressed: () =>
+                                ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: stock == null
+                                ? null
+                                : () async {
+                                    // Editing one line: cap at what this line's batch holds.
+                                    final units = await showQuantityDialog(context,
+                                        stock: stock,
+                                        alreadyInBill: stock.sellableUnits - available,
+                                        initialUnits: line.quantity,
+                                        batchNumber: line.batchNumber);
+                                    if (units != null) {
+                                      final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
+                                      if (!ok && context.mounted) {
+                                        showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+                                      }
+                                    }
+                                  },
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 36),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+                                child: RollingText(
+                                  line.unitsPerPack > 1
+                                      ? PackUnits.describeFor(line.quantity, line.unitsPerPack, stock?.medicine.packSizeLabel ?? '')
+                                      : '${line.quantity}',
+                                  textAlign: TextAlign.center,
+                                  style: text.titleSmall,
+                                ),
+                              ),
+                            ),
+                          ),
+                          _StepButton(
+                            tooltip: step > 1 ? 'One pack more' : 'One more',
+                            icon: PhosphorIconsBold.plus,
+                            onPressed: () {
+                              final ok =
+                                  ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
+                              if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+                            },
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(width: Space.xs),
+                      IconButton(
+                        tooltip: 'Remove line',
+                        visualDensity: VisualDensity.compact,
+                        style: quietDelete,
+                        icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
+                        onPressed: () => ref.read(cartProvider.notifier).remove(i),
                       ),
                     ]),
-                  ),
-                  const SizedBox(width: Space.xs),
-                  IconButton(
-                    tooltip: 'Remove line',
-                    visualDensity: VisualDensity.compact,
-                    // Quiet until pointed at; red only on hover or press.
-                    style: IconButton.styleFrom(
-                      foregroundColor: AppColors.muted,
-                      hoverColor: AppColors.dangerContainer,
-                      highlightColor: AppColors.dangerContainer,
-                    ).copyWith(
-                      foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.hovered) || states.contains(WidgetState.pressed)
-                              ? AppColors.danger
-                              : AppColors.muted),
-                    ),
-                    icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
-                    onPressed: () => ref.read(cartProvider.notifier).remove(i),
-                  ),
+                  ]),
                 ]),
-              ]),
+              ),
             ]),
           ),
         );
@@ -1203,7 +1294,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
           onPressed: !cart.hasAnything || busy ? null : _complete,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           child: busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              ? const ButtonSpinner()
               : Text(cart.editing != null ? 'Save changes' : (cart.isEmpty ? 'Complete return' : 'Complete sale')),
         ),
         if (ScheduleCompliance.requiresPrescriptionRecord(cart.schedules)) ...[
@@ -1392,7 +1483,7 @@ class _ScanHubState extends State<_ScanHub> {
               leading: Icon(station == null ? PhosphorIconsBold.deviceMobile : PhosphorIconsBold.deviceMobileSlash),
               title: Text(station == null ? 'Use a phone as the scanner' : 'Stop receiving phone scans'),
               subtitle: Text(station == null
-                  ? 'Scans made on the iPhone app appear on this bill'
+                  ? 'Scans made on the phone appear on this bill'
                   : 'Receiving as "$station"'),
               onTap: () => _then(widget.onToggleStation!),
             ),
@@ -1410,19 +1501,22 @@ class _ScanHubState extends State<_ScanHub> {
 
 /// A scan that just arrived wirelessly from a phone, shown on screen briefly.
 class _IncomingScan {
-  const _IncomingScan({required this.id, required this.from, required this.message, required this.ok});
+  _IncomingScan({required this.id, required this.from, required this.message, required this.ok});
   final String id;
   final String from;
   final String message;
   final bool ok;
+  bool leaving = false;
 }
 
-/// Pops in from the side the instant a phone's scan lands here, and fades
+/// Slides in from the side the instant a phone's scan lands here, and fades
 /// away a few seconds later — so every single scan, however many come in a
 /// row, is seen arriving and being applied, not just logged silently.
 class _IncomingScanCard extends StatelessWidget {
   const _IncomingScanCard({super.key, required this.scan});
   final _IncomingScan scan;
+
+  static const duration = Duration(milliseconds: 240);
 
   @override
   Widget build(BuildContext context) {
@@ -1430,12 +1524,12 @@ class _IncomingScanCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.s),
       child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutBack,
+        tween: Tween(begin: 0, end: scan.leaving ? 0 : 1),
+        duration: reduceMotion(context) ? Duration.zero : duration,
+        curve: Curves.easeOutCubic,
         builder: (context, t, child) => Opacity(
-          opacity: t.clamp(0, 1),
-          child: Transform.translate(offset: Offset((1 - t.clamp(0.0, 1.0)) * 32, 0), child: child),
+          opacity: t,
+          child: Transform.translate(offset: Offset((1 - t) * 24, 0), child: child),
         ),
         child: Card(
           elevation: 4,

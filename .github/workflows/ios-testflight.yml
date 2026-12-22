@@ -16,6 +16,11 @@ name: iPhone → TestFlight
 on:
   workflow_dispatch:
 
+# Read-only unless a job asks for more. Actions from outside GitHub are pinned to
+# an exact commit, so a changed tag can't slip new code into the shop's app.
+permissions:
+  contents: read
+
 jobs:
   testflight:
     runs-on: macos-latest
@@ -34,7 +39,7 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: "3.47.4"
           channel: stable

@@ -31,7 +31,7 @@ class PurchasePaymentScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Purchase & Payment'),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Purchase & Payment')),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Add',

@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_return.dart';
+import '../../domain/services/bill_search.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
@@ -12,14 +13,6 @@ import '../widgets/common.dart';
 import 'invoice_view.dart';
 import 'medicine_return_dialog.dart';
 import 'return_dialog.dart';
-
-/// Returns made in the last 30 days, newest first.
-final recentReturnsProvider = FutureProvider.autoDispose<List<SaleReturn>>((ref) async {
-  final repo = ref.watch(repositoryProvider);
-  if (repo == null) return const [];
-  final now = DateTime.now();
-  return repo.returnsBetween(now.subtract(const Duration(days: 30)), now.add(const Duration(minutes: 1)));
-});
 
 /// A customer brings medicines back: find their bill (number, name, mobile
 /// or a medicine on it), choose what comes back, done. Recent returns below.
@@ -34,20 +27,19 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
   final _search = TextEditingController();
   String _query = '';
 
+  /// Searching every bill ever, not only the latest ones.
+  bool _older = false;
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
 
-  static bool _matches(SaleInvoice s, String q) {
-    if (q.isEmpty) return true;
-    final digits = q.replaceAll(RegExp(r'\D'), '');
-    return s.invoiceNumber.toLowerCase().contains(q) ||
-        s.customerName.toLowerCase().contains(q) ||
-        (digits.length >= 3 && s.customerPhone.replaceAll(RegExp(r'\D'), '').contains(digits)) ||
-        s.lines.any((l) => l.name.toLowerCase().contains(q));
-  }
+  void _setQuery(String v) => setState(() {
+        _query = v.trim().toLowerCase();
+        if (_query.isEmpty) _older = false;
+      });
 
   /// Without the bill: the customer names the medicine, it goes back to
   /// stock and the money back is on today's figures.
@@ -66,20 +58,44 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
-    ref.invalidate(recentReturnsProvider);
   }
 
   Future<void> _return(SaleInvoice sale) async {
-    await showReturnDialog(context, ref, sale);
-    ref.invalidate(recentReturnsProvider);
+    var bill = sale;
+    if (_older) {
+      // An old bill isn't followed live: see first what came back already.
+      try {
+        bill = await ref.read(repositoryProvider)!.watchSale(sale.id).first ?? sale;
+      } catch (_) {
+        // The return itself is checked against the store anyway.
+      }
+    }
+    if (mounted) await showReturnDialog(context, ref, bill);
+  }
+
+  /// The bill a return came from, however old it is.
+  Future<void> _openBill(String saleId) async {
+    try {
+      final sale = await ref.read(repositoryProvider)!.watchSale(saleId).first;
+      if (mounted && sale != null) await showInvoice(context, sale);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final sales = ref.watch(recentSalesProvider);
-    final returns = ref.watch(recentReturnsProvider).valueOrNull ?? const <SaleReturn>[];
-    final byId = {for (final s in sales.valueOrNull ?? const <SaleInvoice>[]) s.id: s};
+    final recent = ref.watch(recentSalesProvider);
+    final sales = _older
+        ? ref.watch(salesInProvider(ref.watch(allTimeProvider))).whenData((p) => p.items)
+        : recent;
+    final since = DateTime.now().subtract(const Duration(days: returnsShownDays));
+    final returnsAsync = ref.watch(recentReturnsProvider);
+    final returns = [
+      for (final r in returnsAsync.valueOrNull ?? const <SaleReturn>[])
+        if (!r.createdAt.isBefore(since)) r,
+    ];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Returns')),
@@ -88,7 +104,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
         builder: (all) {
           final bills = [
             for (final s in all)
-              if (!s.isCancelled && !s.fullyReturned && _matches(s, _query)) s,
+              if (!s.isCancelled && !s.fullyReturned && billMatches(s, _query)) s,
           ].take(50).toList();
           return Center(
             child: ConstrainedBox(
@@ -132,13 +148,13 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                           : IconButton(
                               tooltip: 'Clear',
                               icon: const Icon(PhosphorIconsBold.x),
-                              onPressed: () => setState(() {
+                              onPressed: () {
                                 _search.clear();
-                                _query = '';
-                              }),
+                                _setQuery('');
+                              },
                             ),
                     ),
-                    onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                    onChanged: _setQuery,
                   ),
                   const SizedBox(height: Space.m),
                   if (bills.isEmpty)
@@ -153,14 +169,22 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                       child: Column(children: [
                         for (var i = 0; i < bills.length; i++) ...[
                           if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                          FadeSlideIn(index: i, child: _BillRow(sale: bills[i], onReturn: () => _return(bills[i]))),
+                          FadeSlideIn(
+                              index: i,
+                              child: _BillRow(sale: bills[i], onReturn: () => _return(bills[i]))),
                         ],
                       ]),
                     ),
+                  if (_query.isNotEmpty && !_older && (recent.valueOrNull?.length ?? 0) >= liveBills)
+                    SearchOlderButton(onPressed: () => setState(() => _older = true)),
                   const SizedBox(height: Space.xl),
                   const SectionHeader('Returned in the last 30 days', icon: PhosphorIconsBold.arrowUUpLeft),
                   const SizedBox(height: Space.s),
-                  if (returns.isEmpty)
+                  if (returnsAsync.hasError && returns.isEmpty)
+                    Card(child: Padding(padding: const EdgeInsets.all(Space.l), child: Text(friendlyError(returnsAsync.error!))))
+                  else if (returnsAsync.isLoading && returns.isEmpty)
+                    const Card(child: SizedBox(height: 56, child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))))
+                  else if (returns.isEmpty)
                     const Card(child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No returns yet.')))
                   else
                     Card(
@@ -169,7 +193,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                         for (var i = 0; i < returns.length; i++) ...[
                           if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                           ListTile(
-                            onTap: byId[returns[i].saleId] == null ? null : () => showInvoice(context, byId[returns[i].saleId]!),
+                            onTap: returns[i].saleId.isEmpty ? null : () => _openBill(returns[i].saleId),
                             title: Text(
                                 '${returns[i].invoiceNumber.isEmpty ? 'Without bill' : returns[i].invoiceNumber} · ${returns[i].customerName}',
                                 overflow: TextOverflow.ellipsis),

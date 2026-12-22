@@ -97,7 +97,7 @@ Future<PackScan?> scanPackPhoto(
   OcrPage? page,
 }) async {
   if (!DeviceFeatures.textReading) {
-    showMessage(context, 'Reading packs works on the iPhone or Android app.');
+    showMessage(context, 'Reading packs works on the phone.');
     return null;
   }
   final file = photo ?? await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2200, imageQuality: 92);

@@ -32,15 +32,20 @@ class InvoiceScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const [];
-    final sale = sales.where((s) => s.id == saleId).firstOrNull ?? initial;
+    // Followed by itself, not looked up in the latest 300: an older bill
+    // must also show at once that it was cancelled or returned.
+    final sale = ref.watch(saleProvider(saleId)).valueOrNull ?? initial;
     final store = ref.watch(storeProvider).valueOrNull ??
         StoreProfile(storeId: sale.storeId, name: 'MedBills Pharmacy');
     final user = ref.watch(currentUserProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(justCompleted ? 'Sale complete' : sale.invoiceNumber),
+        // On a phone the buttons leave little room; the number is on the bill.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(justCompleted ? 'Sale complete' : (context.usesRail ? sale.invoiceNumber : 'Bill')),
+        ),
         actions: [
           if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.fullyReturned)
             TextButton.icon(
@@ -97,14 +102,8 @@ class InvoiceScreen extends ConsumerWidget {
                         ],
                       ),
                       child: Row(children: [
-                        // The tick pops in once, the moment the sale is saved.
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: const Duration(milliseconds: 520),
-                          curve: Curves.elasticOut,
-                          builder: (context, t, child) => Transform.scale(scale: t, child: child),
-                          child: const Icon(PhosphorIconsFill.checkCircle, color: Colors.white, size: 30),
-                        ),
+                        // The tick draws itself once, the moment the sale is saved.
+                        const DrawnTick(size: 32, color: Colors.white),
                         const SizedBox(width: Space.m),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -133,38 +132,10 @@ class InvoiceScreen extends ConsumerWidget {
   }
 
   Future<void> _cancel(BuildContext context, WidgetRef ref, SaleInvoice sale) async {
-    final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Cancel ${sale.invoiceNumber}?'),
-        content: DialogBody(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('The invoice stays on record marked CANCELLED, its stock goes back to the batches, '
-                'and any udhaar is reversed. This cannot be undone.'),
-            const SizedBox(height: Space.m),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Reason (required)'),
-              textCapitalization: TextCapitalization.sentences,
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () {
-              if (controller.text.trim().isEmpty) return;
-              Navigator.pop(context, controller.text.trim());
-            },
-            child: const Text('Cancel sale'),
-          ),
-        ],
-      ),
+      builder: (_) => _CancelSaleDialog(invoiceNumber: sale.invoiceNumber),
     );
-    controller.dispose();
     if (reason == null || !context.mounted) return;
     try {
       await ref.read(repositoryProvider)!.cancelSale(sale.id, reason);
@@ -172,6 +143,54 @@ class InvoiceScreen extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) showMessage(context, friendlyError(e), error: true);
     }
+  }
+}
+
+class _CancelSaleDialog extends StatefulWidget {
+  const _CancelSaleDialog({required this.invoiceNumber});
+  final String invoiceNumber;
+
+  @override
+  State<_CancelSaleDialog> createState() => _CancelSaleDialogState();
+}
+
+class _CancelSaleDialogState extends State<_CancelSaleDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = _reason.text.trim();
+    return AlertDialog(
+      title: Text('Cancel ${widget.invoiceNumber}?'),
+      content: DialogBody(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('The invoice stays on record marked CANCELLED, its stock goes back to the batches, '
+              'and any udhaar is reversed. This cannot be undone.'),
+          const SizedBox(height: Space.m),
+          TextField(
+            controller: _reason,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Reason (required)'),
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: reason.isEmpty ? null : () => Navigator.pop(context, reason),
+          child: const Text('Cancel sale'),
+        ),
+      ],
+    );
   }
 }
 

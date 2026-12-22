@@ -38,7 +38,7 @@ class SettingsScreen extends ConsumerWidget {
               Card(
                 child: Column(children: [
                   ListTile(
-                    leading: const CircleAvatar(child: Icon(PhosphorIconsBold.user)),
+                    leading: Icon(PhosphorIconsBold.user, color: AppColors.primary),
                     title: Text(user.name, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${user.role.label}${user.email.isEmpty ? '' : ' · ${user.email}'}',
                         maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -141,7 +141,7 @@ class SettingsScreen extends ConsumerWidget {
                     ListTile(
                       leading: const Icon(PhosphorIconsBold.password),
                       title: const Text('Change password'),
-                      trailing: const Icon(PhosphorIconsBold.caretRight),
+                      trailing: rowArrow,
                       onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
                     ),
                     const Divider(),
@@ -253,7 +253,8 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
               if (bytes != null)
                 IconButton(
                   tooltip: 'Remove',
-                  icon: const Icon(PhosphorIconsBold.trash, size: 18, color: AppColors.danger),
+                  icon: const Icon(PhosphorIconsBold.trashSimple, size: 18),
+                  style: quietDelete,
                   onPressed: () => _remove(kind),
                 ),
             ]),
@@ -515,8 +516,9 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
     if (medicines == null) return const SizedBox.shrink();
     final catalogue = ref.watch(catalogueProvider);
     final fixes = findMasterCorrections(medicines, (id) => catalogue.byId(id)?.medicine);
-    final packs = findPackSizeFixes(medicines);
-    final total = {...fixes.map((f) => f.current.id), ...packs.map((p) => p.medicine.id)}.length;
+    // Pack sizes are left alone: changing one rewrites the old stock count,
+    // and bottles already show as whole bottles (PackUnits.describeFor).
+    final total = fixes.length;
     if (total == 0) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: Space.s),
@@ -524,24 +526,21 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
         child: ListTile(
           leading: const Icon(PhosphorIconsBold.arrowsClockwise, color: AppColors.danger),
           title: Text('Update $total medicine${total == 1 ? '' : 's'}'),
-          subtitle: Text([
-            if (fixes.isNotEmpty) 'New GST rates (from 22 Sep 2025) and Schedule H1 corrections.',
-            if (packs.isNotEmpty) 'Syrups, drops and creams counted as 1 per bottle/tube (not "× 60").',
-          ].join('\n')),
+          subtitle: const Text('New GST rates (from 22 Sep 2025) and Schedule H1 corrections. Stock and old bills stay as they are.'),
           trailing: _busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(PhosphorIconsBold.caretRight),
-          onTap: _busy ? null : () => _review(fixes, packs),
+              : rowArrow,
+          onTap: _busy ? null : () => _review(fixes),
         ),
       ),
     );
   }
 
-  Future<void> _review(List<MasterCorrection> fixes, List<PackSizeFix> packs) async {
+  Future<void> _review(List<MasterCorrection> fixes) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Update ${fixes.length + packs.length} changes?'),
+        title: Text('Update ${fixes.length} medicine${fixes.length == 1 ? '' : 's'}?'),
         content: SizedBox(
           width: 480,
           height: 360,
@@ -551,12 +550,6 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
                 dense: true,
                 title: Text(f.current.name, overflow: TextOverflow.ellipsis),
                 subtitle: Text(f.summary),
-              ),
-            for (final p in packs)
-              ListTile(
-                dense: true,
-                title: Text(p.medicine.name, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${p.summary}. Stock stays the same number of bottles/tubes.'),
               ),
           ]),
         ),
@@ -575,14 +568,9 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
         await repo.saveMedicine(f.corrected);
         done++;
       }
-      // After the GST/schedule saves, so those can't put an old pack size back.
-      for (final p in packs) {
-        await repo.changeUnitsPerPack(p.medicine.id, p.newUnitsPerPack);
-        done++;
-      }
       if (mounted) showMessage(context, 'Updated $done. Past bills are unchanged.');
     } catch (e) {
-      if (mounted) showMessage(context, 'Updated $done of ${fixes.length + packs.length}. ${friendlyError(e)}', error: true);
+      if (mounted) showMessage(context, 'Updated $done of ${fixes.length}. ${friendlyError(e)}', error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -105,9 +105,12 @@ ScanFeedback addScannedToBill(WidgetRef ref, StockSummary stock, {String? batchN
   final now = DateTime.now();
   final cart = ref.read(cartProvider);
   final batches = batchesFor(stock, batchNumber);
+  final onBill = cart.unitsByBatch;
   final free = batches
+      // Editing a bill: what it already holds goes back to stock on saving.
+      .map((b) => cart.heldOf(b.id) > 0 ? b.copyWith(quantity: b.quantity + cart.heldOf(b.id)) : b)
       .where((b) => b.isSellableAt(now))
-      .fold<int>(0, (sum, b) => sum + b.quantity - (cart.unitsByBatch[b.id] ?? 0));
+      .fold<int>(0, (sum, b) => sum + b.quantity - (onBill[b.id] ?? 0));
   if (free <= 0) {
     return ScanFeedback(
         stock.isOutOfStock ? '${m.name} is out of stock.' : 'All ${m.name} in stock is already on this bill.',
@@ -115,22 +118,19 @@ ScanFeedback addScannedToBill(WidgetRef ref, StockSummary stock, {String? batchN
   }
   final wantedUnits = requestedUnits ?? m.unitsPerPack;
   final units = free < wantedUnits ? free : wantedUnits;
+  final Map<String, int> applied;
   try {
-    ref.read(cartProvider.notifier).addMedicine(m, batches, units, now: now);
+    applied = ref.read(cartProvider.notifier).addMedicine(m, batches, units, now: now);
   } catch (e) {
     return ScanFeedback(friendlyError(e), ok: false);
   }
   final wanted = batchNumber == null || batchNumber.isEmpty ? null : Batch.normaliseBatchNumber(batchNumber);
   final usedWanted = wanted != null && batches.length == 1 && batches.first.batchNumber == wanted;
-  // FEFO allocates nearest-expiry first — for one pack's worth this is
-  // almost always a single batch, which is what undo needs to know.
-  final usedBatch = batches.where((b) => b.isSellableAt(now)).firstOrNull;
   return ScanFeedback(
     'Added ${PackUnits.describeFor(units, m.unitsPerPack, m.packSizeLabel)} · ${m.name}'
     '${wanted != null && !usedWanted ? ' (batch $wanted not in stock — billed nearest expiry)' : ''}'
     '${units < wantedUnits ? ' (only $units of $wantedUnits available)' : ''}',
-    appliedBatchId: usedBatch?.id,
-    appliedUnits: units,
+    applied: applied,
   );
 }
 
@@ -262,7 +262,7 @@ Future<void> _sendBillFromQr(BuildContext context, WidgetRef ref, EInvoiceCode b
 
 /// Sends every line on this device's own bill to a chosen counter in one
 /// go — the phone picks the items, the counter (PC) finishes the sale.
-/// Clears this device's bill once sent; it's the counter's bill now.
+/// Each line leaves this device's bill once sent; it's the counter's now.
 Future<void> sendCartToStation(BuildContext context, WidgetRef ref) async {
   final cart = ref.read(cartProvider);
   if (cart.isEmpty) return;
@@ -286,6 +286,8 @@ Future<void> sendCartToStation(BuildContext context, WidgetRef ref) async {
         );
   if (target == null || !context.mounted) return;
   final repo = ref.read(repositoryProvider)!;
+  final notifier = ref.read(cartProvider.notifier);
+  var sent = 0;
   try {
     for (final line in cart.lines) {
       await repo.sendScan(ScanEvent(
@@ -301,13 +303,22 @@ Future<void> sendCartToStation(BuildContext context, WidgetRef ref) async {
         createdByName: repo.actor.name,
         scannedAt: DateTime.now(),
       ));
+      // Off this bill as it goes: if the internet drops half way, trying
+      // again sends only the rest, not everything twice.
+      notifier.removeUnits(line.batchId, line.quantity);
+      sent++;
     }
-    ref.read(cartProvider.notifier).clear();
+    if (!notifier.hasAnything) notifier.clear();
     if (context.mounted) {
-      showMessage(context, 'Sent ${cart.lines.length} line${cart.lines.length == 1 ? '' : 's'} to ${target.name}.');
+      showMessage(
+          context,
+          'Sent $sent line${sent == 1 ? '' : 's'} to ${target.name}.'
+          '${cart.totalDiscountPaise > 0 ? ' Give the discount again there.' : ''}');
     }
   } catch (e) {
-    if (context.mounted) showMessage(context, friendlyError(e), error: true);
+    if (context.mounted) {
+      showMessage(context, sent == 0 ? friendlyError(e) : 'Sent $sent of ${cart.lines.length}. ${friendlyError(e)}', error: true);
+    }
   }
 }
 

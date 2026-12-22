@@ -147,6 +147,21 @@ class LocalPharmacyRepository implements PharmacyRepository {
       .toList();
 
   @override
+  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) async =>
+      (items: await salesBetween(from, to), fromServer: true);
+
+  @override
+  Stream<SaleInvoice?> watchSale(String saleId) => _watch(() => _sales[saleId]);
+
+  @override
+  Stream<List<SaleInvoice>> watchSalesCancelledSince(DateTime since) =>
+      _watch(() => _sales.values.where((s) => s.cancelledAt != null && !s.cancelledAt!.isBefore(since)).toList());
+
+  @override
+  Stream<List<SaleInvoice>> watchSalesEditedSince(DateTime since) =>
+      _watch(() => _sales.values.where((s) => s.editedAt != null && !s.editedAt!.isBefore(since)).toList());
+
+  @override
   Future<List<PurchaseRecord>> purchasesOf(String medicineId) async =>
       _purchases.where((p) => p.medicineId == medicineId).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -502,6 +517,14 @@ class LocalPharmacyRepository implements PharmacyRepository {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
+  Future<HistoryPage<SaleReturn>> readReturns(DateTime from, DateTime to) async =>
+      (items: await returnsBetween(from, to), fromServer: true);
+
+  @override
+  Stream<List<SaleReturn>> watchReturnsSince(DateTime since) => _watch(() =>
+      _returns.where((r) => !r.createdAt.isBefore(since)).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+
+  @override
   Stream<List<SaleReturn>> watchReturnsFor(String saleId) =>
       _watch(() => _returns.where((r) => r.saleId == saleId).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
 
@@ -731,11 +754,16 @@ class LocalPharmacyRepository implements PharmacyRepository {
 
   @override
   Stream<List<ScanEvent>> watchScansFor(String stationId) =>
-      _watch(() => _scanEvents.values.where((e) => e.stationId == stationId).toList());
+      _watch(() => _scansLately().where((e) => e.stationId == stationId).toList());
+
+  Iterable<ScanEvent> _scansLately() {
+    final since = DateTime.now().subtract(recentScans);
+    return _scanEvents.values.where((e) => !e.scannedAt.isBefore(since));
+  }
 
   @override
   Stream<List<ScanEvent>> watchSentScans(String uid) =>
-      _watch(() => _scanEvents.values.where((e) => e.createdBy == uid).toList());
+      _watch(() => _scansLately().where((e) => e.createdBy == uid).toList());
 
   @override
   Future<void> markScanDone(String eventId) async {

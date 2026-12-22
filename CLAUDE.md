@@ -65,6 +65,10 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `keep-signing-key.yml` touches it twice a week so it never expires. The
   APK version code = `github.run_number`, so each build installs as an
   update. If the key is ever lost: one uninstall/reinstall on the phone.
+- The `latest-build` release is kept and its files are replaced one by one
+  (it used to be deleted first, so links were dead during a build). Actions
+  from outside GitHub are pinned to a commit; jobs are read-only unless they
+  ask for more.
 - `ios-testflight.yml`: needs a paid Apple account; not in use.
 - The release waits for ALL jobs, Windows and the Android emulator check
   included. 28 Nov 2026: Windows failed with `C2220 warning treated as
@@ -88,10 +92,11 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (≈250 tests, all must pass).
+  (≈295 tests, all must pass; run `test/domain test/data test/state` and
+  `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
-  (90/90).
+  (98/98).
 - Screenshots for looking at the UI: a scratch test `test/_shots/` (kept
   out of git via `.git/info/exclude`, like `test/_e2e/`) pumps screens at
   phone and desktop sizes and writes PNGs; load the Phosphor and Poppins
@@ -153,13 +158,12 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   period (came in + free, sold units/bills, business ₹ + profit for the
   owner, returned, left now), a **Month by month** table (tap a month),
   where it came from (per supplier + every receipt with batch/bill no.) and
-  every bill. It reads **every bill ever** (`allSalesProvider` via
-  `salesBetween(2000..)`, with the live latest 300 laid over it =
-  `everySaleProvider`), **every return** (`allReturnsProvider`) and **every
-  receipt of that medicine** (`purchasesOfProvider` → `purchasesOf`). Never
-  use `recentSalesProvider` (latest 300) for totals: that bug showed 5 sold
-  when 11 were. Returns come off the month they were taken (like the day
-  book). Reads = one per bill, once per app start, then cached;
+  every bill. It reads **every bill ever** and **every return**
+  (`salesInProvider(allTime)` / `returnsInProvider(allTime)`, see "Reading the
+  past") and **every receipt of that medicine** (`purchasesOfProvider`).
+  Never use `recentSalesProvider` (latest 300) for totals: that bug showed 5
+  sold when 11 were. Returns come off the month they were taken (like the
+  day book);
   **Order list** (what to reorder, grouped by distributor, Copy / Send on
   WhatsApp, packs editable).
 - **Reports**: period chips Today / Yesterday / This month / Last month /
@@ -208,6 +212,28 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 - Text reading is **on-device only** (owner's rule: no cloud AI/OCR, for
   patient privacy).
 
+## Reading the past (Firestore reads cost money)
+
+- `StoreHistory` (`state/providers.dart`) + `SpanCache` (`span_cache.dart`):
+  every stretch of time is read **once per app start**; asking for a wider
+  one reads only the gap. New, cancelled, edited bills and returns come in
+  live over it (`watchSalesCancelledSince`, `watchSalesEditedSince`,
+  `watchReturnsSince`). Reports, stock story, order list, Bills and Returns
+  all use `salesInProvider(span)` / `returnsInProvider(span)`; `complete` is
+  false when it was read offline (`OfflineNote` + Try again).
+- One bill, however old, is followed live with `saleProvider(id)`.
+- Bills / Returns search shows the latest 300; "Search older bills" reads all.
+- Phone scans older than 2 days are not read (`recentScans`).
+- Only single-field queries: `firestore.indexes.json` is empty.
+
+## Counter and phone scans (don't break these)
+
+- Scans that arrive while a bill is being saved, or before stock has loaded,
+  **wait** (`_waitingScans`) and then go on the next bill; `finish(saved)`
+  removes only what was sold. Undo takes back exactly the batches it added.
+- The scanned-bill review follows the live draft: a line received on another
+  device, or before the internet dropped, is never received twice.
+
 ## UI rules Aryan has set (follow them everywhere)
 
 - Premium, minimal, professional. Few words; buttons say only what is
@@ -219,7 +245,18 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 - Buttons: rounded corners (12), soft shadow, gentle press animation, theme
   colour. Quantity steppers are a slim pill, not solid circles. Delete is a
   quiet grey trash that turns red only on hover/press.
-- Motion (minimal, professional; all in `widgets/common.dart`, all off when
+- Look (`theme.dart`): no letter spacing (Poppins is wide already), screen
+  titles 19, inputs/buttons 12 round, cards with a whisper of shadow,
+  dialogs 20 round. A theme text style has **no size of its own** until
+  `Theme.of`: give one when using it inside `buildTheme` (titles were 14 for
+  months because of this). A medicine's name is never cut to one line on a
+  bill (its strength must show).
+- Shared pieces: `rowArrow`, `ButtonSpinner`, `LoadingRows` (pale rows while
+  loading), `quietDelete`, `OfflineNote`, `SearchOlderButton`.
+- Screenshot tests: set `debugDisableShadows = false` or shadows are drawn
+  as thick borders.
+- Motion (minimal, professional; `DrawnTick` for a saved sale, `ChartEntrance`
+  for charts; all in `widgets/common.dart`, all off when
   the phone's "remove animations" is on via `reduceMotion`): `FadeSlideIn`
   for list rows (first 10 staggered), `RollingText` for changing numbers,
   `FadeOnChange` between tabs, `CountUpAmount` for totals; cart rows slide
@@ -247,13 +284,17 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   **fixed as display only** (Aryan: "purana data ko kuch nai hona chahiye").
   `PackUnits.describeFor(units, perPack, label)` shows whole bottles
   ("19 + 25 loose") instead of "19 × 30 + 25" in Stock, Reports, Order list,
-  Billing, Purchases, Scan. Stored data is untouched. **Do not tap Settings →
-  "Update N medicines"** unless the owner asks: it rewrites pack sizes, stock
-  and min stock. Old sale lines (invoice/PDF/return dialog) still use
+  Billing, Purchases, Scan. Stored data is untouched. Settings →
+  "Update N medicines" now corrects GST / H1 only; it never touches pack
+  sizes or stock. Old sale lines (invoice/PDF/return dialog) still use
   `describe` (no label on a sale line).
 - Real-device check of the bill scan fixes (upside-down, junk lines) on the
   Motorola phone + Windows counter.
 - Aryan once showed a screenshot asking for a search bar "where it was";
   it was put on Purchases → Scanned bills. Confirm that was the place.
 - More real supplier-bill photos (as OCR text fixtures) to tune the parser.
-- Settings → "Update N medicines" (GST 5% / H1 fixes) still to be tapped once.
+- **Rules to publish by the owner** (22 Dec 2026): a counter can only carry
+  its own user's name; an undone scan can't become "done". The app works with
+  the old rules too.
+- The repo is public: never write an open security gap here; tell Aryan in
+  chat.

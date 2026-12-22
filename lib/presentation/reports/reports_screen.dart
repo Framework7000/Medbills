@@ -21,23 +21,20 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import 'sold_medicines_screen.dart';
 
-typedef _Range = ({DateTime from, DateTime to});
+typedef _Range = Span;
 
-/// Sales in [from, to), refreshed whenever a sale is made or cancelled on
-/// any device.
-final _salesInRangeProvider = FutureProvider.autoDispose.family<List<SaleInvoice>, _Range>((ref, range) {
-  final repo = ref.watch(repositoryProvider);
-  if (repo == null) return const <SaleInvoice>[];
-  ref.watch(recentSalesProvider);
-  return repo.salesBetween(range.from, range.to);
-});
-
-/// Customer returns in [from, to), refreshed with the sales.
-final _returnsInRangeProvider = FutureProvider.autoDispose.family<List<SaleReturn>, _Range>((ref, range) {
-  final repo = ref.watch(repositoryProvider);
-  if (repo == null) return const <SaleReturn>[];
-  ref.watch(recentSalesProvider);
-  return repo.returnsBetween(range.from, range.to);
+/// The bills and returns of a period together: the figures are only right
+/// with both, so neither is shown without the other.
+final _periodProvider = Provider.autoDispose
+    .family<AsyncValue<({List<SaleInvoice> sales, List<SaleReturn> returns, bool complete})>, _Range>((ref, range) {
+  final sales = ref.watch(salesInProvider(range));
+  final returns = ref.watch(returnsInProvider(range));
+  for (final v in [sales, returns]) {
+    if (v.hasError && !v.hasValue) return AsyncValue.error(v.error!, v.stackTrace ?? StackTrace.current);
+  }
+  if (!sales.hasValue || !returns.hasValue) return const AsyncValue.loading();
+  final s = sales.requireValue, r = returns.requireValue;
+  return AsyncValue.data((sales: s.items, returns: r.items, complete: s.complete && r.complete));
 });
 
 enum _Preset {
@@ -108,7 +105,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final range = month != null
         ? (from: month, to: DateTime(month.year, month.month + 1))
         : _rangeFor(_preset, now, _custom);
-    final sales = ref.watch(_salesInRangeProvider(range));
+    final period = ref.watch(_periodProvider(range));
     final lastDay = range.to.subtract(const Duration(days: 1));
     final dates = DateFormat('d MMM yyyy');
     // A whole calendar month reads as its name ("November 2026").
@@ -128,10 +125,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(PhosphorIconsBold.arrowClockwise),
-            onPressed: () {
-              ref.invalidate(_salesInRangeProvider(range));
-              ref.invalidate(_returnsInRangeProvider(range));
-            },
+            onPressed: () => refreshHistory(ref, range),
           ),
         ],
       ),
@@ -178,11 +172,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
         const Divider(),
         Expanded(
-          child: AsyncBody<List<SaleInvoice>>(
-            value: sales,
-            builder: (list) => _ReportBody(
-              sales: list,
-              returns: ref.watch(_returnsInRangeProvider(range)).valueOrNull ?? const [],
+          child: AsyncBody(
+            value: period,
+            builder: (p) => _ReportBody(
+              sales: p.sales,
+              returns: p.returns,
+              complete: p.complete,
               range: range,
               rangeLabel: rangeLabel,
             ),
@@ -194,9 +189,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 }
 
 class _ReportBody extends ConsumerWidget {
-  const _ReportBody({required this.sales, required this.returns, required this.range, required this.rangeLabel});
+  const _ReportBody(
+      {required this.sales, required this.returns, required this.complete, required this.range, required this.rangeLabel});
   final List<SaleInvoice> sales;
   final List<SaleReturn> returns;
+  final bool complete;
   final _Range range;
   final String rangeLabel;
 
@@ -249,7 +246,7 @@ class _ReportBody extends ConsumerWidget {
 
     final days = book.byDay.keys.toList()..sort();
     final perDay = [for (final d in days) book.byDay[d]!];
-    final dayFormat = days.length > 31 ? DateFormat('MMM') : DateFormat('d');
+    final dayFormat = days.length > 31 ? DateFormat('d MMM') : DateFormat('d');
 
     final cards = <Widget>[
       _Section(
@@ -287,7 +284,7 @@ class _ReportBody extends ConsumerWidget {
       if (days.length > 1)
         _Section(
           title: 'Day by day',
-        icon: PhosphorIconsBold.chartBar,
+          icon: PhosphorIconsBold.chartBar,
           children: [
             GroupedBarChart(
               labels: [for (final d in days) dayFormat.format(d)],
@@ -395,10 +392,10 @@ class _ReportBody extends ConsumerWidget {
         children: [
           if (rates.isEmpty) const Text('No taxable sales.'),
           for (final r in rates) ...[
-            Text('GST ${r.toStringAsFixed(0)}%', style: text.titleSmall),
+            Text('GST ${percentText(r)}', style: text.titleSmall),
             AmountRow('Taxable value', formatRupees(slabs[r]!.taxable)),
-            AmountRow('CGST ${(r / 2).toStringAsFixed(1)}%', formatRupees(slabs[r]!.cgst)),
-            AmountRow('SGST ${(r / 2).toStringAsFixed(1)}%', formatRupees(slabs[r]!.sgst)),
+            AmountRow('CGST ${percentText(r / 2)}', formatRupees(slabs[r]!.cgst)),
+            AmountRow('SGST ${percentText(r / 2)}', formatRupees(slabs[r]!.sgst)),
             const SizedBox(height: Space.s),
           ],
         ],
@@ -461,7 +458,6 @@ class _ReportBody extends ConsumerWidget {
 
     return LayoutBuilder(builder: (context, c) {
       final columns = c.maxWidth >= 1100 ? 3 : (c.maxWidth >= 720 ? 2 : 1);
-      final width = (c.maxWidth - Space.l * (columns + 1)) / columns;
       return SingleChildScrollView(
         padding: const EdgeInsets.all(Space.l),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -482,6 +478,10 @@ class _ReportBody extends ConsumerWidget {
               label: const Text('Share summary'),
             ),
           ]),
+          if (!complete) ...[
+            const SizedBox(height: Space.xs),
+            OfflineNote(onRetry: () => refreshHistory(ref, range)),
+          ],
           const SizedBox(height: Space.m),
           StatGrid(children: [
             StatTile(label: 'Net sales', icon: PhosphorIconsBold.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
@@ -506,11 +506,21 @@ class _ReportBody extends ConsumerWidget {
                 caption: 'Came in − paid out'),
           ]),
           const SizedBox(height: Space.l),
-          Wrap(
-            spacing: Space.l,
-            runSpacing: Space.l,
-            children: [for (final card in cards) SizedBox(width: width, child: card)],
-          ),
+          // Each column keeps its own flow, so a short card leaves no hole
+          // beside a tall one.
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var col = 0; col < columns; col++) ...[
+              if (col > 0) const SizedBox(width: Space.l),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var i = col; i < cards.length; i += columns) ...[
+                    if (i >= columns) const SizedBox(height: Space.l),
+                    cards[i],
+                  ],
+                ]),
+              ),
+            ],
+          ]),
         ]),
       );
     });

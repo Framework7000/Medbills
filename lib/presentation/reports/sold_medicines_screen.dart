@@ -119,7 +119,7 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => MedicineDetailScreen(medicineId: r.medicineId),
                         )),
-                        leading: MedicineIcon(name: r.name, packLabel: '', size: 28),
+                        leading: MedicineIcon(name: r.name, packLabel: widget.labels[r.medicineId] ?? '', size: 28),
                         title: Text(r.name, overflow: TextOverflow.ellipsis),
                         subtitle: Text(
                           [

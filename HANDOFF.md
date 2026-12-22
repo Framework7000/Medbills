@@ -3,6 +3,20 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 22 Dec 2026: full check — bugs, security, look (details in CLAUDE.md)
+
+- Counter: scans during saving or before stock loads are no longer lost; undo
+  takes back the right batches; F9 can't save twice; a broken phone link says
+  so and reconnects.
+- Scanned supplier bill open on two devices, or internet dropping half way:
+  no line is received twice.
+- Reports / stock story / order list count every bill and read each period
+  only once; returns without a bill show at once; older bills can be searched.
+- Security: no Android backup of patient data, tighter scan/counter rules,
+  read-only CI jobs, pinned actions, no known-vulnerable packages.
+- Look: proper title sizes, tighter text, soft cards, full medicine names on
+  the phone, no holes in Reports, new More page, gentle chart/tick drawing.
+
 ## 28 Nov 2026: new look, themes, order list (see CLAUDE.md for the A-to-Z)
 
 - `CLAUDE.md` at the repo root is now the project memory (auto-loaded).
@@ -143,7 +157,7 @@ counter.
 ## START HERE — state on 21 Oct 2026 (read this first)
 
 The owner now chats in **one place: the Claude session running on the Mac**
-(Remote Control, folder `/Users/aryansingh/MedbillsApp`, a fresh clone).
+(Remote Control, folder `~/MedbillsApp`, a fresh clone).
 That session is the builder and the manager: it codes, tests, pushes,
 checks CI, and installs on the iPhone XR. Keep this file current, because
 it is the project's memory.
@@ -267,7 +281,7 @@ works fine there — but:
 - **The external drive has to be plugged in** for any of this to work.
 - The first build after the move needed a real (if slow) cache rebuild —
   cached SPM/git objects in `build/ios|macos/SourcePackages` had stale
-  absolute paths baked in (`/Users/aryansingh/developer/...` instead of the
+  absolute paths baked in (`~/developer/...` instead of the
   new path). If you ever move the project again, expect the same: either
   `flutter clean` (slow, re-downloads everything) or the faster targeted fix
   — `rm -rf build/macos/SourcePackages build/macos/Build` (or the `ios`
@@ -382,7 +396,7 @@ A pharmacy (medical store, Madhya Pradesh) billing + stock app that works
   `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
   `APP_STORE_CONNECT_KEY` repo secrets (paid Apple Developer account). Not yet run.
 - Live Firestore: `stores/store_primary`, 92 medicines, owner sign-in
-  `yash@gmail.com` (password given to the owner directly in chat, never in
+  known to the owner only (never write the email or password in
   the repo).
 
 ## What the owner asked for that is NOT done yet

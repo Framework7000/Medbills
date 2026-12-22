@@ -114,14 +114,37 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       .map((q) => q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList());
 
   @override
-  Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to) async {
-    final q = await _sales
-        .where('createdAt', isGreaterThanOrEqualTo: from)
-        .where('createdAt', isLessThan: to)
-        .orderBy('createdAt', descending: true)
-        .get();
-    return q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList();
+  Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to) async => (await readSales(from, to)).items;
+
+  @override
+  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) async {
+    final q = await _between(_sales, from, to);
+    return (items: q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
   }
+
+  static Future<QuerySnapshot<Map<String, dynamic>>> _between(
+          CollectionReference<Map<String, dynamic>> collection, DateTime from, DateTime to) =>
+      collection
+          .where('createdAt', isGreaterThanOrEqualTo: from)
+          .where('createdAt', isLessThan: to)
+          .orderBy('createdAt', descending: true)
+          .get();
+
+  @override
+  Stream<SaleInvoice?> watchSale(String saleId) =>
+      _sales.doc(saleId).snapshots().map((d) => d.exists ? SaleInvoice.fromMap(_read(d)) : null);
+
+  // One field each, so neither needs an index of its own.
+  @override
+  Stream<List<SaleInvoice>> watchSalesCancelledSince(DateTime since) => _salesSince('cancelledAt', since);
+
+  @override
+  Stream<List<SaleInvoice>> watchSalesEditedSince(DateTime since) => _salesSince('editedAt', since);
+
+  Stream<List<SaleInvoice>> _salesSince(String field, DateTime since) => _sales
+      .where(field, isGreaterThanOrEqualTo: since)
+      .snapshots()
+      .map((q) => q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList());
 
   @override
   Future<List<PurchaseRecord>> purchasesOf(String medicineId) async {
@@ -704,14 +727,20 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
-  Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to) async {
-    final q = await _returns
-        .where('createdAt', isGreaterThanOrEqualTo: from)
-        .where('createdAt', isLessThan: to)
-        .orderBy('createdAt', descending: true)
-        .get();
-    return q.docs.map((d) => SaleReturn.fromMap(_read(d))).toList();
+  Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to) async => (await readReturns(from, to)).items;
+
+  @override
+  Future<HistoryPage<SaleReturn>> readReturns(DateTime from, DateTime to) async {
+    final q = await _between(_returns, from, to);
+    return (items: q.docs.map((d) => SaleReturn.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
   }
+
+  @override
+  Stream<List<SaleReturn>> watchReturnsSince(DateTime since) => _returns
+      .where('createdAt', isGreaterThanOrEqualTo: since)
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((q) => q.docs.map((d) => SaleReturn.fromMap(_read(d))).toList());
 
   @override
   Stream<List<SaleReturn>> watchReturnsFor(String saleId) => _returns
@@ -758,16 +787,25 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     if (problems.isNotEmpty) throw OperationException(problems);
     final ref = _distributors.doc(distributor.id);
     final before = await ref.get();
-    final batch = _db.batch()
+    var batch = _db.batch()
       ..set(ref, distributor.copyWith().toMap()..['storeId'] = storeId)
       ..set(_audit.doc(), _auditEntry('distributor_saved', distributor.id, distributor.name));
+    var writes = 2;
     final oldName = before.exists ? readName(before.data()) : null;
     if (oldName != null && oldName != distributor.name) {
       // Bills and payments show the name; keep them in step.
       final bills = await _supplierBills.where('distributorId', isEqualTo: distributor.id).get();
       final pays = await _supplierPayments.where('distributorId', isEqualTo: distributor.id).get();
       for (final d in [...bills.docs, ...pays.docs]) {
+        // One batch takes at most 500 writes; a distributor used for years
+        // has more bills than that.
+        if (writes == 450) {
+          await batch.commit();
+          batch = _db.batch();
+          writes = 0;
+        }
         batch.update(d.reference, {'distributorName': distributor.name});
+        writes++;
       }
     }
     await batch.commit();
@@ -1072,16 +1110,19 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   Future<void> sendScan(ScanEvent event) => _scanEvents.doc(event.id).set(event.toMap());
 
   @override
-  Stream<List<ScanEvent>> watchScansFor(String stationId) => _scanEvents
-      .where('stationId', isEqualTo: stationId)
+  Stream<List<ScanEvent>> watchScansFor(String stationId) =>
+      _scansLately().map((list) => list.where((e) => e.stationId == stationId).toList());
+
+  /// By time only and sorted out here: asking for time and counter together
+  /// would need an index set up by hand in the console.
+  Stream<List<ScanEvent>> _scansLately() => _scanEvents
+      .where('scannedAt', isGreaterThanOrEqualTo: DateTime.now().subtract(recentScans))
       .snapshots()
       .map((q) => q.docs.map((d) => ScanEvent.fromMap(_read(d))).toList());
 
   @override
-  Stream<List<ScanEvent>> watchSentScans(String uid) => _scanEvents
-      .where('createdBy', isEqualTo: uid)
-      .snapshots()
-      .map((q) => q.docs.map((d) => ScanEvent.fromMap(_read(d))).toList());
+  Stream<List<ScanEvent>> watchSentScans(String uid) =>
+      _scansLately().map((list) => list.where((e) => e.createdBy == uid).toList());
 
   @override
   Future<void> markScanDone(String eventId) => _scanEvents.doc(eventId).update({'status': 'done'});

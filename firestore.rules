@@ -221,7 +221,9 @@ service cloud.firestore {
         allow read: if isMember(storeId);
         allow create: if isMember(storeId) && storeIdMatches(storeId)
             && request.resource.data.uid == request.auth.uid;
-        allow update: if isMember(storeId) && unchanged(['storeId', 'id']);
+        // A counter always writes its own name on itself, never another's.
+        allow update: if isMember(storeId) && unchanged(['storeId', 'id'])
+            && request.resource.data.uid == request.auth.uid;
         allow delete: if false;
       }
 
@@ -234,7 +236,9 @@ service cloud.firestore {
         // it may 'cancel' it — the 3-second undo window — and may do so
         // even after the counter already marked it 'done'.
         allow update: if isMember(storeId) && onlyChanged(['status'])
-            && (request.resource.data.status == 'done'
+            // Not after a cancel: 'done' arriving a moment later would
+            // otherwise undo the undo.
+            && ((request.resource.data.status == 'done' && resource.data.status != 'cancelled')
                 || (request.resource.data.status == 'cancelled' && resource.data.createdBy == request.auth.uid));
         allow delete: if false;
       }

@@ -1,3 +1,6 @@
+import 'dart:async' show TimeoutException;
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +23,7 @@ String friendlyError(Object error) {
   if (error is OperationException) return error.problems.join('\n');
   if (error is NotPermittedException) return error.message;
   if (error is AuthFailure) return error.message;
+  if (error is TimeoutException) return 'This is taking too long. Check the internet and try again.';
   if (error is InsufficientStockException) {
     return error.available == 0 ? 'Out of stock.' : 'Only ${error.available} in stock.';
   }
@@ -29,6 +33,11 @@ String friendlyError(Object error) {
         return 'Your account isn\'t allowed to do that.';
       case 'unavailable':
         return 'Can\'t reach the server. Check the internet connection and try again.';
+      case 'deadline-exceeded':
+      case 'network-request-failed':
+        return 'The internet is too slow right now. Please try again.';
+      case 'resource-exhausted':
+        return 'The database is over its limit for today. Try again after some time.';
       case 'aborted':
       case 'failed-precondition':
         return 'Someone else changed this at the same moment. Please try again.';
@@ -62,10 +71,94 @@ class AsyncBody<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return value.when(
       data: builder,
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const LoadingRows(),
       error: (e, _) => ErrorPanel(message: friendlyError(e)),
     );
   }
+}
+
+/// Where a list is about to appear: its rows in pale grey, still. They fade
+/// in only after a moment, so a list that is ready at once never blinks.
+class LoadingRows extends StatelessWidget {
+  const LoadingRows({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = Semantics(
+      label: 'Loading',
+      // Fills the space it is given; one row high where there is no limit
+      // (inside a scrolling page).
+      child: const LimitedBox(
+        maxHeight: 72,
+        maxWidth: 320,
+        child: SizedBox.expand(child: ClipRect(child: CustomPaint(painter: _RowsPainter()))),
+      ),
+    );
+    if (reduceMotion(context)) return rows;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: const Interval(0.35, 1, curve: Curves.easeOut),
+      builder: (_, t, child) => Opacity(opacity: t, child: child),
+      child: rows,
+    );
+  }
+}
+
+class _RowsPainter extends CustomPainter {
+  const _RowsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const rowHeight = 72.0;
+    void bar(double x, double y, double w, double h, double alpha) => canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(h / 2)),
+        Paint()..color = AppColors.border.withValues(alpha: alpha));
+    final n = math.min(6, math.max(1, (size.height / rowHeight).floor()));
+    final width = math.max(0.0, size.width - Space.l * 2);
+    for (var i = 0; i < n; i++) {
+      final y = i * rowHeight;
+      final alpha = 0.9 - i * 0.13; // fades away down the page
+      bar(Space.l, y + 22, width * (i.isEven ? 0.42 : 0.34), 12, alpha);
+      bar(Space.l, y + 44, width * (i.isEven ? 0.62 : 0.7), 9, alpha * 0.7);
+      bar(Space.l + width - 64, y + 28, 64, 12, alpha);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RowsPainter old) => false;
+}
+
+/// Shown over figures read while the internet was away.
+class OfflineNote extends StatelessWidget {
+  const OfflineNote({super.key, required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        const Icon(PhosphorIconsBold.wifiSlash, size: 16, color: AppColors.warning),
+        const SizedBox(width: Space.s),
+        Expanded(
+          child: Text('No internet: some bills may be missing here.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.warning)),
+        ),
+        TextButton(onPressed: onRetry, child: const Text('Try again')),
+      ]);
+}
+
+/// Under a search of the latest bills: look through all the older ones too.
+class SearchOlderButton extends StatelessWidget {
+  const SearchOlderButton({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(Space.m),
+        child: Center(
+          child: OutlinedButton(
+              key: const ValueKey('search-older'), onPressed: onPressed, child: const Text('Search older bills')),
+        ),
+      );
 }
 
 class ErrorPanel extends StatelessWidget {
@@ -102,14 +195,7 @@ class EmptyState extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Space.xl),
         // Fades and rises in gently, so an empty screen doesn't just blink.
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-          builder: (context, t, child) => Opacity(
-            opacity: t,
-            child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
-          ),
+        child: FadeSlideIn(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 48, color: AppColors.primary.withValues(alpha: 0.75)),
           const SizedBox(height: Space.l),
@@ -126,7 +212,19 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Small rounded label, e.g. "Rx", "Low", "Expired".
+/// In place of a main button's label while it works. The button is greyed
+/// out then, so the ring is in the brand colour, not white on grey.
+class ButtonSpinner extends StatelessWidget {
+  const ButtonSpinner({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary));
+}
+
+/// The arrow at the end of a row that opens something: small and quiet.
+const rowArrow = Icon(PhosphorIconsBold.caretRight, size: 16, color: AppColors.muted);
+
 /// A section's title with a small icon in the brand colour, the same on
 /// every screen ("Customer", "Payment", "Batch"…), with an optional action
 /// at the end.
@@ -179,6 +277,16 @@ class MedicineIcon extends StatelessWidget {
   }
 }
 
+/// A small delete button: quiet grey, red only when pointed at or pressed.
+final quietDelete = IconButton.styleFrom(
+  hoverColor: AppColors.dangerContainer,
+  highlightColor: AppColors.dangerContainer,
+).copyWith(
+  foregroundColor: WidgetStateProperty.resolveWith((states) =>
+      states.contains(WidgetState.hovered) || states.contains(WidgetState.pressed) ? AppColors.danger : AppColors.muted),
+);
+
+/// Small rounded label, e.g. "Rx", "Low", "Expired".
 class Pill extends StatelessWidget {
   const Pill(this.label, {super.key, required this.foreground, required this.background, this.tooltip});
 
@@ -273,20 +381,81 @@ class AmountRow extends StatelessWidget {
 /// it — the running total on a counter where stock arrives live (scans,
 /// remote sales) should visibly count, not just change.
 class CountUpAmount extends StatelessWidget {
-  const CountUpAmount(this.paise, {super.key, this.style, this.textAlign});
+  const CountUpAmount(this.paise, {super.key, this.style, this.textAlign, this.signed = false});
   final int paise;
+
+  /// Show + or − in front (plus / minus of a period).
+  final bool signed;
   final TextStyle? style;
   final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) {
+    String show(int p) => signed ? '${p >= 0 ? '+' : '−'}${formatRupees(p.abs())}' : formatRupees(p);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: paise.toDouble()),
-      duration: const Duration(milliseconds: 450),
+      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 450),
       curve: Curves.easeOutCubic,
-      builder: (context, value, child) => Text(formatRupees(value.round()), style: style, textAlign: textAlign),
+      builder: (context, value, child) => Text(show(value.round()), style: style, textAlign: textAlign),
     );
   }
+}
+
+/// "5%", "2.5%": a rate without a needless ".0".
+String percentText(double rate) => '${rate == rate.roundToDouble() ? rate.toStringAsFixed(0) : rate.toStringAsFixed(1)}%';
+
+/// A tick that draws itself once inside a filled disc: "saved".
+class DrawnTick extends StatelessWidget {
+  const DrawnTick({super.key, required this.size, required this.color, this.tick});
+  final double size;
+
+  /// The disc; [tick] is the line on it (the theme's colour if not given).
+  final Color color;
+  final Color? tick;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Saved',
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 560),
+          builder: (_, t, _) =>
+              CustomPaint(size: Size.square(size), painter: _TickPainter(t, color, tick ?? AppColors.primary)),
+        ),
+      );
+}
+
+class _TickPainter extends CustomPainter {
+  const _TickPainter(this.t, this.disc, this.tick);
+  final double t;
+  final Color disc;
+  final Color tick;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final grow = Curves.easeOutCubic.transform((t / 0.5).clamp(0.0, 1.0));
+    canvas.drawCircle(size.center(Offset.zero), s / 2 * (0.7 + 0.3 * grow), Paint()..color = disc.withValues(alpha: disc.a * grow));
+    final drawn = Curves.easeInOutCubic.transform(((t - 0.3) / 0.7).clamp(0.0, 1.0));
+    if (drawn <= 0) return;
+    final path = Path()
+      ..moveTo(s * 0.29, s * 0.52)
+      ..lineTo(s * 0.44, s * 0.67)
+      ..lineTo(s * 0.72, s * 0.36);
+    final line = path.computeMetrics().first;
+    canvas.drawPath(
+      line.extractPath(0, line.length * drawn),
+      Paint()
+        ..color = tick
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.095
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter old) => old.t != t || old.disc != disc || old.tick != tick;
 }
 
 Future<bool> confirmDialog(BuildContext context,

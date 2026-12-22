@@ -456,10 +456,19 @@ class _DistributorDialogState extends ConsumerState<_DistributorDialog> {
   Future<void> _save() async {
     final repo = ref.read(repositoryProvider)!;
     final name = Distributor.tidyName(_name.text);
+    final known = ref.read(distributorsProvider).valueOrNull ?? const <Distributor>[];
+    if (d == null) {
+      // Saving over one already here would wipe its phone, GSTIN and credit days.
+      final same = known.where((x) => x.id == Distributor.resolveId(name, known)).firstOrNull;
+      if (same != null) {
+        setState(() => _error = '${same.name} is already in the list. Open it there to change it.');
+        return;
+      }
+    }
     // Renaming keeps the same distributor (and its bills); a new one gets
     // the id its name gives.
     final next = (d ??
-            Distributor(id: Distributor.resolveId(name, ref.read(distributorsProvider).valueOrNull ?? const []), storeId: repo.storeId, name: name, createdAt: DateTime.now()))
+            Distributor(id: Distributor.resolveId(name, known), storeId: repo.storeId, name: name, createdAt: DateTime.now()))
         .copyWith(
       name: name,
       phone: _phone.text.trim(),

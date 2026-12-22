@@ -227,7 +227,8 @@ class CartNotifier extends StateNotifier<CartState> {
 
   /// Adds [units] of [medicine], taking nearest-expiry batches first and
   /// skipping units already on this bill. Throws [InsufficientStockException].
-  void addMedicine(Medicine medicine, List<Batch> batches, int units, {DateTime? now}) {
+  /// Returns the units taken from each batch.
+  Map<String, int> addMedicine(Medicine medicine, List<Batch> batches, int units, {DateTime? now}) {
     final allocations = FefoSelector.selectBatches(
       batches: [
         for (final b in batches) state.heldOf(b.id) > 0 ? b.copyWith(quantity: b.quantity + state.heldOf(b.id)) : b,
@@ -257,6 +258,7 @@ class CartNotifier extends StateNotifier<CartState> {
       }
     }
     state = state.copyWith(lines: lines);
+    return {for (final a in allocations) a.batch.id: a.quantity};
   }
 
   /// Sets a line's quantity, capped by what that batch currently holds
@@ -374,7 +376,27 @@ class CartNotifier extends StateNotifier<CartState> {
           );
   }
 
+  bool get hasAnything => state.hasAnything;
+
   void clear() => state = const CartState();
+
+  /// [saved] is on record: takes it off the counter. Anything added while it
+  /// was being saved (a scan from the phone or the counter's own scanner)
+  /// stays, on a new bill: clearing everything would lose a medicine that
+  /// was never billed. Returns how many lines stayed.
+  int finish(CartState saved) {
+    final sold = saved.unitsByBatch;
+    final lines = [
+      for (final l in state.lines)
+        if (l.quantity > (sold[l.batchId] ?? 0)) l.withQuantity(l.quantity - (sold[l.batchId] ?? 0)),
+    ];
+    final returns = [
+      for (final r in state.returns)
+        if (!saved.returns.any((s) => identical(s, r))) r,
+    ];
+    state = CartState(lines: lines, returns: returns);
+    return lines.length + returns.length;
+  }
 
   /// A medicine the customer hands back on this bill.
   void addReturn(ReturnLine line) => state = state.copyWith(returns: [...state.returns, line]);

@@ -9,7 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../domain/services/capture_guide.dart';
 import '../theme.dart';
 import 'smart_camera.dart';
-import '../widgets/common.dart' show friendlyError;
+import '../widgets/common.dart' show friendlyError, reduceMotion;
 
 /// What happened to one scan, shown over the camera.
 class ScanFeedback {
@@ -19,8 +19,7 @@ class ScanFeedback {
     this.actionLabel,
     this.onAction,
     this.undoToken,
-    this.appliedBatchId,
-    this.appliedUnits,
+    this.applied = const {},
   });
   final String message;
   final bool ok;
@@ -28,10 +27,9 @@ class ScanFeedback {
   /// The scan-event id, when this was a send to a counter — lets [onUndo]
   /// cancel exactly this one within its 3-second window.
   final String? undoToken;
-  /// What was actually added to a bill, when this added locally — lets a
-  /// receiving counter reverse exactly this scan if the sender undoes it.
-  final String? appliedBatchId;
-  final int? appliedUnits;
+  /// What was actually added to a bill, units by batch id — lets a receiving
+  /// counter reverse exactly this scan if the sender undoes it.
+  final Map<String, int> applied;
   final VoidCallback? onAction;
 }
 
@@ -619,9 +617,9 @@ class _ShakeOnFailState extends State<_ShakeOnFail> with SingleTickerProviderSta
   late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.shake && !MediaQuery.of(context).disableAnimations) _controller.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.shake && _controller.isDismissed && !reduceMotion(context)) _controller.forward();
   }
 
   @override
@@ -645,7 +643,7 @@ class _ShakeOnFailState extends State<_ShakeOnFail> with SingleTickerProviderSta
   }
 }
 
-/// A green checkmark that pops and fades over the preview on every
+/// A tick that appears and fades over the preview on every
 /// successful scan — the "yes, got it, sent" confirmation at a glance,
 /// without having to read anything.
 class _ConfirmBurst extends StatefulWidget {
@@ -660,9 +658,9 @@ class _ConfirmBurstState extends State<_ConfirmBurst> with SingleTickerProviderS
   late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.play && !MediaQuery.of(context).disableAnimations) _controller.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.play && _controller.isDismissed && !reduceMotion(context)) _controller.forward();
   }
 
   @override
@@ -678,19 +676,18 @@ class _ConfirmBurstState extends State<_ConfirmBurst> with SingleTickerProviderS
       animation: _controller,
       builder: (context, _) {
         final t = _controller.value;
-        // Scale up fast past 1.0 then settle; fade out over the back half.
-        final scale = t < 0.4 ? Curves.easeOut.transform(t / 0.4) * 1.15 : 1.15 - Curves.easeIn.transform((t - 0.4) / 0.6) * 0.15;
-        final opacity = t < 0.6 ? 1.0 : (1 - (t - 0.6) / 0.4).clamp(0.0, 1.0);
+        if (t == 0) return const SizedBox.shrink();
+        // Grows gently into place, then fades out.
+        final scale = 0.8 + 0.2 * Curves.easeOutCubic.transform((t / 0.35).clamp(0.0, 1.0));
+        final opacity = t < 0.6 ? (t / 0.15).clamp(0.0, 1.0) : (1 - (t - 0.6) / 0.4).clamp(0.0, 1.0);
         return Opacity(
           opacity: opacity,
           child: Transform.scale(
             scale: scale,
-            child: Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(color: Color(0xCC1E8E5A), shape: BoxShape.circle),
-              child: const Icon(PhosphorIconsBold.check, color: Colors.white, size: 56),
-            ),
+            // Over the live picture: a soft shadow keeps the white tick clear.
+            child: const Icon(PhosphorIconsBold.check, color: Colors.white, size: 88, shadows: [
+              Shadow(color: Color(0x99000000), blurRadius: 18),
+            ]),
           ),
         );
       },

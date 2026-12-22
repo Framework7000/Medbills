@@ -5,9 +5,9 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/models/purchase_record.dart';
-import '../../domain/models/sale_invoice.dart';
 import '../../domain/services/order_list.dart';
 import '../../domain/services/pack_units.dart';
+import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -27,8 +27,19 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final stock = ref.watch(stockIndexProvider);
-    final sales = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
+    final today = ref.watch(todayProvider);
+    // Every bill of the last month: the latest 300 alone can be less than
+    // that, and the order would come out too small.
+    final sales = ref.watch(salesInProvider((
+      from: DateTime(today.year, today.month, today.day - OrderList.salesDays),
+      to: DateTime(today.year, today.month, today.day + 2),
+    )));
+    final stock = switch ((ref.watch(stockIndexProvider), sales)) {
+      (final s, AsyncValue(hasValue: true)) => s,
+      (_, AsyncValue(:final error?, :final stackTrace)) =>
+        AsyncValue<Map<String, StockSummary>>.error(error, stackTrace ?? StackTrace.current),
+      _ => const AsyncValue<Map<String, StockSummary>>.loading(),
+    };
     final purchases = ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[];
     final shop = ref.watch(storeProvider).valueOrNull?.name ?? 'our shop';
     final text = Theme.of(context).textTheme;
@@ -38,7 +49,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
       body: AsyncBody(
         value: stock,
         builder: (index) {
-          final lines = OrderList.build(stock: index.values, sales: sales, purchases: purchases, now: DateTime.now());
+          final lines = OrderList.build(stock: index.values, sales: sales.requireValue.items, purchases: purchases, now: DateTime.now());
           if (lines.isEmpty) {
             return const EmptyState(
               icon: PhosphorIconsBold.checkCircle,

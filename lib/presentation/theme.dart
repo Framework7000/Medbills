@@ -72,25 +72,43 @@ ThemeData buildTheme() {
     // Mac/Windows, where a mouse doesn't need 44pt of slack.
     visualDensity: VisualDensity.adaptivePlatformDensity,
   );
-  TextStyle? outfit(TextStyle? s) => s?.copyWith(fontFamily: 'Poppins', fontFamilyFallback: fallback);
-  final text = base.textTheme;
+  // Poppins is a wide font: Material's extra letter spacing (made for Roboto)
+  // pulls its words apart, so it is taken out; big text sits a little closer.
+  TextStyle? near(TextStyle? s, {FontWeight? weight, double spacing = 0}) =>
+      s?.copyWith(fontWeight: weight, letterSpacing: spacing);
+  final plain = base.textTheme;
+  final text = plain.copyWith(
+    headlineMedium: near(plain.headlineMedium, spacing: -0.4),
+    headlineSmall: near(plain.headlineSmall, weight: FontWeight.w700, spacing: -0.3),
+    titleLarge: near(plain.titleLarge, weight: FontWeight.w600, spacing: -0.2),
+    titleMedium: near(plain.titleMedium, weight: FontWeight.w600),
+    titleSmall: near(plain.titleSmall),
+    bodyLarge: near(plain.bodyLarge),
+    bodyMedium: near(plain.bodyMedium),
+    bodySmall: near(plain.bodySmall),
+    labelLarge: near(plain.labelLarge),
+    labelMedium: near(plain.labelMedium),
+    labelSmall: near(plain.labelSmall),
+  );
+  const rounded = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)));
   return base.copyWith(
-    textTheme: text.copyWith(
-      headlineSmall: outfit(text.headlineSmall)?.copyWith(fontWeight: FontWeight.w700),
-      titleLarge: outfit(text.titleLarge)?.copyWith(fontWeight: FontWeight.w600),
-      titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-    ),
+    textTheme: text,
     appBarTheme: AppBarTheme(
       backgroundColor: AppColors.surface,
       foregroundColor: AppColors.primary,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 1,
-      titleTextStyle: outfit(text.titleLarge)?.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary),
+      // The size is given here: a theme's own text styles carry none, and
+      // without one the title was drawn at 14, smaller than the page's text.
+      titleTextStyle: text.titleLarge?.copyWith(fontSize: 19, color: AppColors.primary),
     ),
+    // Cards lift off the page by a whisper.
     cardTheme: const CardThemeData(
       color: AppColors.surface,
-      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Color(0x24000000),
+      elevation: 1.5,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -101,9 +119,9 @@ ThemeData buildTheme() {
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surface,
-      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(8)),
+        borderRadius: BorderRadius.all(Radius.circular(12)),
         borderSide: BorderSide(color: AppColors.border),
       ),
       contentPadding: EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.m),
@@ -149,19 +167,41 @@ ThemeData buildTheme() {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        side: const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
       ),
     ),
     chipTheme: const ChipThemeData(
       // No tick inside a chosen chip: the fill shows it is chosen.
       showCheckmark: false,
       side: BorderSide(color: AppColors.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: rounded,
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      clipBehavior: Clip.antiAlias,
+    ),
+    popupMenuTheme: const PopupMenuThemeData(
+      color: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shadowColor: Color(0x33000000),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
     ),
     listTileTheme: const ListTileThemeData(
       contentPadding: EdgeInsets.symmetric(horizontal: Space.l),
       minVerticalPadding: Space.s,
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+    ),
     // One smooth, gentle transition between screens on every device.
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),

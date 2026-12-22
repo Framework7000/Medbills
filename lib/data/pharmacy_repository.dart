@@ -62,6 +62,23 @@ abstract class PharmacyRepository {
   Stream<List<Batch>> watchBatches();
   Stream<List<SaleInvoice>> watchRecentSales({int limit = 300});
   Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to);
+
+  /// [salesBetween], saying also whether the answer came from the server.
+  /// Offline it comes from what this device happens to have kept, which may
+  /// not be every bill.
+  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to);
+
+  /// One bill, live, however old it is. Null if there is no such bill.
+  Stream<SaleInvoice?> watchSale(String saleId);
+
+  /// Bills cancelled (or replaced by an edit) from [since] on, live. A bill
+  /// made long ago can change today, so this isn't the bill's own date.
+  Stream<List<SaleInvoice>> watchSalesCancelledSince(DateTime since);
+
+  /// The corrected copies of bills edited from [since] on, live (they keep
+  /// the old bill's date).
+  Stream<List<SaleInvoice>> watchSalesEditedSince(DateTime since);
+
   /// Every stock receipt of one medicine, however old, newest first.
   Future<List<PurchaseRecord>> purchasesOf(String medicineId);
 
@@ -117,6 +134,12 @@ abstract class PharmacyRepository {
   });
 
   Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to);
+
+  /// [returnsBetween], saying also whether the answer came from the server.
+  Future<HistoryPage<SaleReturn>> readReturns(DateTime from, DateTime to);
+
+  /// Returns taken from [since] on, live, newest first.
+  Stream<List<SaleReturn>> watchReturnsSince(DateTime since);
   Stream<List<SaleReturn>> watchReturnsFor(String saleId);
 
   /// Sets a batch's stock to a counted figure (empty it, more, less), with
@@ -192,8 +215,9 @@ abstract class PharmacyRepository {
   Stream<List<ScanStation>> watchStations();
   Future<void> saveStation(ScanStation station);
   Future<void> sendScan(ScanEvent event);
+  /// Scans sent to a counter lately ([recentScans]); older ones are done with.
   Stream<List<ScanEvent>> watchScansFor(String stationId);
-  /// Every scan this device/user has sent, whatever its status — powers the
+  /// Scans this user has sent lately, whatever their status — powers the
   /// "not delivered" list (scans no counter picked up in time).
   Stream<List<ScanEvent>> watchSentScans(String uid);
   Future<void> markScanDone(String eventId);
@@ -203,6 +227,14 @@ abstract class PharmacyRepository {
 
   void dispose() {}
 }
+
+/// How far back the phone ↔ counter scans are followed. A scan is used within
+/// seconds; without a limit every scan ever sent would be read again each
+/// time the app opens.
+const recentScans = Duration(days: 2);
+
+/// Part of a list read from the store, and whether it is surely all of it.
+typedef HistoryPage<T> = ({List<T> items, bool fromServer});
 
 void requireManager(Actor actor, String action) {
   if (!actor.role.canManageStock) {

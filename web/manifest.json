@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#14493D",
     "theme_color": "#14493D",
-    "description": "A new Flutter project.",
+    "description": "MedBills: pharmacy billing and stock (demo).",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -21,6 +21,7 @@ import '../domain/models/sale_return.dart';
 import '../domain/models/scan_link.dart';
 import '../domain/models/store_profile.dart';
 import '../domain/models/supplier_account.dart';
+import '../domain/services/span_cache.dart';
 import '../domain/services/stock_summary.dart';
 import '../domain/services/supplier_ledger.dart';
 import 'cart.dart';
@@ -84,48 +85,128 @@ final medicinesProvider = StreamProvider<List<Medicine>>((ref) => _repo(ref).wat
 
 final batchesProvider = StreamProvider<List<Batch>>((ref) => _repo(ref).watchBatches());
 
-final recentSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchRecentSales());
+/// How many of the latest bills every device follows live.
+const liveBills = 300;
+
+final recentSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchRecentSales(limit: liveBills));
 
 final purchasesProvider = StreamProvider<List<PurchaseRecord>>((ref) => _repo(ref).watchRecentPurchases(limit: 1000));
 
-/// Every bill ever made, not only the latest 300 — for a medicine's whole
-/// story. Read once when first needed, then kept; the latest bills (which
-/// are live) are laid over it, so a sale just made shows at once.
-final allSalesProvider = FutureProvider<List<SaleInvoice>>((ref) async {
-  final repo = _repo(ref);
-  final now = DateTime.now();
-  final old = await repo.salesBetween(DateTime(2000), now.add(const Duration(days: 1)));
-  // Re-read after any sale, return or edit (the live list changes then).
-  ref.watch(recentSalesProvider);
-  return old;
+/// The calendar day, moving on at midnight on a counter left open.
+final todayProvider = Provider<DateTime>((ref) {
+  final now = ref.watch(clockProvider).valueOrNull ?? DateTime.now();
+  return DateTime(now.year, now.month, now.day);
 });
 
-/// All bills: the full history with the live latest bills laid over it.
-final everySaleProvider = Provider<AsyncValue<List<SaleInvoice>>>((ref) {
-  final all = ref.watch(allSalesProvider);
-  final recent = ref.watch(recentSalesProvider).valueOrNull ?? const <SaleInvoice>[];
-  return all.whenData((history) {
-    final byId = {for (final s in history) s.id: s};
-    for (final s in recent) {
-      byId[s.id] = s;
-    }
+/// Bills cancelled or edited since the app opened, whatever their own date:
+/// the live list above only has the latest 300.
+final _cancelledSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchSalesCancelledSince(_liveFrom()));
+final _editedSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchSalesEditedSince(_liveFrom()));
+
+/// Returns of the last 30 days, live, newest first.
+final recentReturnsProvider = StreamProvider<List<SaleReturn>>(
+    (ref) => _repo(ref).watchReturnsSince(DateTime.now().subtract(const Duration(days: returnsShownDays))));
+
+const returnsShownDays = 30;
+
+/// A day before the app opened, in case another device's clock is behind.
+DateTime _liveFrom() => DateTime.now().subtract(const Duration(days: 1));
+
+/// Bills and returns read so far, each stretch of time read once and kept
+/// while this user is signed in. Whatever changes live is put in as well.
+class StoreHistory {
+  StoreHistory(PharmacyRepository repo)
+      : sales = SpanCache(read: repo.readSales, idOf: (s) => s.id, dateOf: (s) => s.createdAt),
+        returns = SpanCache(read: repo.readReturns, idOf: (r) => r.id, dateOf: (r) => r.createdAt);
+
+  final SpanCache<SaleInvoice> sales;
+  final SpanCache<SaleReturn> returns;
+}
+
+final storeHistoryProvider = Provider<StoreHistory>((ref) {
+  final history = StoreHistory(_repo(ref));
+  void keepSales(AsyncValue<List<SaleInvoice>>? _, AsyncValue<List<SaleInvoice>> next) =>
+      history.sales.put(next.valueOrNull ?? const []);
+  ref.listen(recentSalesProvider, keepSales, fireImmediately: true);
+  ref.listen(_cancelledSalesProvider, keepSales, fireImmediately: true);
+  ref.listen(_editedSalesProvider, keepSales, fireImmediately: true);
+  ref.listen(recentReturnsProvider, (_, next) => history.returns.put(next.valueOrNull ?? const []), fireImmediately: true);
+  return history;
+});
+
+/// A stretch of time, [from] included, [to] not.
+typedef Span = ({DateTime from, DateTime to});
+
+/// [items] of a stretch of time; [complete] false when the internet was away
+/// and some may be missing.
+typedef HistoryPart<T> = ({List<T> items, bool complete});
+
+final _salesReadProvider = FutureProvider.autoDispose
+    .family<bool, Span>((ref, span) => ref.watch(storeHistoryProvider).sales.ensure(span.from, span.to));
+
+final _returnsReadProvider = FutureProvider.autoDispose
+    .family<bool, Span>((ref, span) => ref.watch(storeHistoryProvider).returns.ensure(span.from, span.to));
+
+/// Every bill of a stretch of time, however long ago, kept up to date as
+/// bills are made, cancelled, edited or returned on any device.
+final salesInProvider = Provider.autoDispose.family<AsyncValue<HistoryPart<SaleInvoice>>, Span>((ref, span) {
+  final sales = ref.watch(storeHistoryProvider).sales;
+  for (final live in [recentSalesProvider, _cancelledSalesProvider, _editedSalesProvider]) {
+    sales.put(ref.watch(live).valueOrNull ?? const []);
+  }
+  return ref
+      .watch(_salesReadProvider(span))
+      .whenData((complete) => (items: sales.between(span.from, span.to), complete: complete));
+});
+
+/// Every return of a stretch of time, with or without its bill, live.
+final returnsInProvider = Provider.autoDispose.family<AsyncValue<HistoryPart<SaleReturn>>, Span>((ref, span) {
+  final returns = ref.watch(storeHistoryProvider).returns;
+  returns.put(ref.watch(recentReturnsProvider).valueOrNull ?? const []);
+  return ref
+      .watch(_returnsReadProvider(span))
+      .whenData((complete) => (items: returns.between(span.from, span.to), complete: complete));
+});
+
+/// From the first bill ever to the end of tomorrow (a clock a little ahead).
+final allTimeProvider = Provider<Span>((ref) {
+  final today = ref.watch(todayProvider);
+  return (from: DateTime(2000), to: DateTime(today.year, today.month, today.day + 2));
+});
+
+/// Reads [span] again from the store (a Refresh or Try again button).
+void refreshHistory(WidgetRef ref, Span span) {
+  ref.read(storeHistoryProvider)
+    ..sales.forget(span.from, span.to)
+    ..returns.forget(span.from, span.to);
+  ref
+    ..invalidate(_salesReadProvider(span))
+    ..invalidate(_returnsReadProvider(span));
+}
+
+/// One bill, live, however old.
+final saleProvider =
+    StreamProvider.autoDispose.family<SaleInvoice?, String>((ref, id) => _repo(ref).watchSale(id));
+
+/// Every stock receipt of one medicine, however old: read once, with stock
+/// received since laid over it.
+final _oldPurchasesOfProvider =
+    FutureProvider.family<List<PurchaseRecord>, String>((ref, medicineId) => _repo(ref).purchasesOf(medicineId));
+
+final purchasesOfProvider = Provider.family<AsyncValue<List<PurchaseRecord>>, String>((ref, medicineId) {
+  final live = ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[];
+  return ref.watch(_oldPurchasesOfProvider(medicineId)).whenData((old) {
+    final byId = {
+      for (final p in old) p.id: p,
+      for (final p in live)
+        if (p.medicineId == medicineId) p.id: p,
+    };
     return byId.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   });
 });
 
-/// Every return ever taken (with or without its bill).
-final allReturnsProvider = FutureProvider<List<SaleReturn>>((ref) async {
-  final repo = _repo(ref);
-  ref.watch(recentSalesProvider); // a return changes its bill
-  return repo.returnsBetween(DateTime(2000), DateTime.now().add(const Duration(days: 1)));
-});
-
-/// Every stock receipt of one medicine, however old.
-final purchasesOfProvider = FutureProvider.family<List<PurchaseRecord>, String>((ref, medicineId) async {
-  final repo = _repo(ref);
-  ref.watch(purchasesProvider); // new stock received
-  return repo.purchasesOf(medicineId);
-});
+/// Reads one medicine's receipts again (a Try again button).
+void refreshPurchasesOf(WidgetRef ref, String medicineId) => ref.invalidate(_oldPurchasesOfProvider(medicineId));
 
 final customersProvider = StreamProvider<List<CustomerCredit>>((ref) => _repo(ref).watchCustomers());
 

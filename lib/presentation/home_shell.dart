@@ -193,7 +193,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           index: selected,
           children: [
             for (final d in primary) d.builder(),
-            _MorePage(destinations: more),
+            _MorePage(user: user, destinations: more, icon: icon),
           ],
         ),
       ),
@@ -203,7 +203,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         destinations: [
           for (final d in primary)
             NavigationDestination(icon: icon(d, d.icon), selectedIcon: icon(d, d.selectedIcon), label: d.label),
-          const NavigationDestination(icon: Icon(PhosphorIconsBold.list), selectedIcon: Icon(PhosphorIconsBold.listDashes), label: 'More'),
+          // Payments that are due live under More: its icon says so too.
+          NavigationDestination(
+            icon: Badge(isLabelVisible: toPay > 0, smallSize: 8, backgroundColor: AppColors.warning, child: const Icon(PhosphorIconsBold.list)),
+            selectedIcon: const Icon(PhosphorIconsBold.listDashes),
+            label: 'More',
+          ),
         ],
       ),
     );
@@ -241,23 +246,56 @@ class _RailHeader extends ConsumerWidget {
   }
 }
 
-class _MorePage extends StatelessWidget {
-  const _MorePage({required this.destinations});
+class _MorePage extends ConsumerWidget {
+  const _MorePage({required this.user, required this.destinations, required this.icon});
+  final AppUser user;
   final List<_Destination> destinations;
 
+  /// The icon of a section, with its count when something needs attention.
+  final Widget Function(_Destination d, IconData icon) icon;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final cloud = ref.watch(cloudModeProvider);
+    final shop = ref.watch(storeProvider).valueOrNull?.name ?? 'MedBills';
     return Scaffold(
       appBar: AppBar(title: const Text('More')),
       body: ListView(
+        padding: const EdgeInsets.all(Space.l),
         children: [
-          for (final d in destinations)
-            ListTile(
-              leading: Icon(d.icon),
-              title: Text(d.label),
-              trailing: const Icon(PhosphorIconsBold.caretRight),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => d.builder())),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, Space.l),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(shop, style: text.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  Text('${user.name} · ${user.role.label}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodyMedium?.copyWith(color: AppColors.muted)),
+                ]),
+              ),
+              Icon(cloud ? PhosphorIconsBold.cloudCheck : PhosphorIconsBold.cloudSlash,
+                  size: 20, color: cloud ? AppColors.accent : AppColors.muted),
+            ]),
+          ),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (i, d) in destinations.indexed) ...[
+                if (i > 0) const Divider(indent: 56),
+                FadeSlideIn(
+                  index: i,
+                  child: ListTile(
+                    minTileHeight: 60,
+                    leading: IconTheme.merge(data: IconThemeData(color: AppColors.primary), child: icon(d, d.icon)),
+                    title: Text(d.label),
+                    trailing: rowArrow,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => d.builder())),
+                  ),
+                ),
+              ],
+            ]),
+          ),
         ],
       ),
     );
