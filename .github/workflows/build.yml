@@ -261,6 +261,15 @@ jobs:
 
   release:
     needs: [checks, windows, android, android-install-check, macos, ios]
+    # The shop runs on Windows and Android: those (and the tests) must pass.
+    # GitHub sometimes has no Mac free, and that must not hold the shop's
+    # update back; the Mac and iPhone files then stay the earlier ones.
+    if: >-
+      !cancelled()
+      && needs.checks.result == 'success'
+      && needs.windows.result == 'success'
+      && needs.android.result == 'success'
+      && needs['android-install-check'].result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -286,6 +295,9 @@ jobs:
           - **MedBills-iOS-unsigned.ipa** — iPhone: install with Sideloadly using your Apple ID, or use TestFlight (see README).
           - **MedBills-Windows-portable.zip** — the same Windows app without installing (unzip, run MedBills.exe).
           NOTES
+          for f in MedBills-Mac.dmg MedBills-iOS-unsigned.ipa; do
+            [ -f "dist/$f" ] || echo "- $f was not built this time: the file here is from an earlier build." >> notes.md
+          done
           title="MedBills — latest build"
           if gh release view latest-build >/dev/null 2>&1; then
             gh release upload latest-build dist/* --clobber
