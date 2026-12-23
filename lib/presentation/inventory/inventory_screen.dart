@@ -12,6 +12,7 @@ import '../../domain/services/pack_units.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
 import '../sales/invoice_view.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'batch_edit_dialog.dart';
@@ -61,7 +62,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget build(BuildContext context) {
     final index = ref.watch(stockIndexProvider);
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const Text('Stock'),
         actions: [
           Padding(
@@ -101,12 +102,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               if (manager) _StockValueBar(value: InventoryValue.of(all)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 0),
-                child: TextField(
+                child: SearchBox(
                   controller: _query,
-                  decoration: const InputDecoration(
-                    hintText: 'Search name, generic, manufacturer or shelf',
-                    prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass),
-                  ),
+                  hint: 'Name, generic, maker or shelf',
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -130,17 +128,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
               const Divider(),
               Expanded(
-                child: shown.isEmpty
-                    ? EmptyState(
-                        icon: PhosphorIconsBold.package,
-                        title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
-                        message: all.isEmpty ? 'Owners and pharmacists receive stock from Purchases.' : null,
-                      )
-                    : ListView.separated(
-                        itemCount: shown.length,
-                        separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                        itemBuilder: (context, i) => FadeSlideIn(index: i, child: _StockTile(stock: shown[i])),
-                      ),
+                child: FadeOnChange(
+                  trigger: _filter,
+                  child: shown.isEmpty
+                      ? EmptyState(
+                          icon: PhosphorIconsBold.package,
+                          title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
+                          message: all.isEmpty ? 'Owners and pharmacists receive stock from Purchases.' : null,
+                        )
+                      : ListView.separated(
+                          // Each filter starts at its top.
+                          key: ValueKey(_filter),
+                          itemCount: shown.length,
+                          separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
+                          itemBuilder: (context, i) => FadeSlideIn(index: i, child: _StockTile(stock: shown[i])),
+                        ),
+                ),
               ),
             ],
           );
@@ -214,10 +217,11 @@ class _StockTile extends StatelessWidget {
     return ListTile(
       onTap: () =>
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MedicineDetailScreen(medicineId: m.id))),
-      leading: MedicineIcon(name: m.name, packLabel: m.packSizeLabel),
+      // The icon travels to the medicine's own page.
+      leading: Hero(tag: 'medicine-${m.id}', child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel)),
       title: Row(
         children: [
-          Flexible(child: Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          Flexible(child: Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine)),
           const SizedBox(width: Space.s),
           ScheduleBadge(m.scheduleType),
         ],
@@ -226,7 +230,7 @@ class _StockTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${m.manufacturer} · ${m.packSizeLabel}${m.shelfLocation.isEmpty ? '' : ' · ${m.shelfLocation}'}',
+            [m.manufacturer, m.packSizeLabel, m.shelfLocation].where((t) => t.isNotEmpty).join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -273,16 +277,16 @@ class MedicineDetailScreen extends ConsumerWidget {
     final manager = user?.role.canManageStock ?? false;
     final text = Theme.of(context).textTheme;
     if (stock == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
+      return const Scaffold(
+        appBar: TopBar(),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
     final m = stock.medicine;
     String rate(double r) => r.toStringAsFixed(0);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: Text(m.name, overflow: TextOverflow.ellipsis),
         actions: [
           if (manager)
@@ -294,53 +298,90 @@ class MedicineDetailScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(Space.l),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(Space.l),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: Space.s,
-                      runSpacing: Space.xs,
-                      children: [ScheduleBadge(m.scheduleType), StockFlags(stock)],
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: ListView(
+              padding: const EdgeInsets.all(Space.l),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.l),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Hero(
+                            tag: 'medicine-${m.id}',
+                            child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel, size: 36),
+                          ),
+                          const SizedBox(width: Space.m),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(m.genericName, style: text.bodyLarge),
+                              Text('${m.manufacturer} · ${m.type}',
+                                  style: text.bodyMedium?.copyWith(color: AppColors.muted)),
+                              const SizedBox(height: Space.xs),
+                              Wrap(
+                                spacing: Space.s,
+                                runSpacing: Space.xs,
+                                children: [ScheduleBadge(m.scheduleType), StockFlags(stock)],
+                              ),
+                            ]),
+                          ),
+                        ]),
+                        const Divider(height: Space.xl),
+                        _InColumns([
+                          AmountRow('Pack', '${m.packSizeLabel} (${m.unitsPerPack} unit${m.unitsPerPack == 1 ? '' : 's'})'),
+                          AmountRow('Schedule', m.scheduleType.label),
+                          AmountRow('GST / HSN', '${rate(m.gstRate)}% / ${m.hsnCode}'),
+                          AmountRow('Sellable stock', PackUnits.describeFor(stock.sellableUnits, m.unitsPerPack, m.packSizeLabel)),
+                          AmountRow('Reorder below', PackUnits.describeFor(m.minStock, m.unitsPerPack, m.packSizeLabel)),
+                          if (m.shelfLocation.isNotEmpty) AmountRow('Shelf', m.shelfLocation),
+                          if ((m.barcode ?? '').isNotEmpty) AmountRow('Barcode', m.barcode!),
+                        ]),
+                      ],
                     ),
-                    const SizedBox(height: Space.s),
-                    Text(m.genericName, style: text.bodyLarge),
-                    Text('${m.manufacturer} · ${m.type}', style: text.bodyMedium?.copyWith(color: AppColors.muted)),
-                    const Divider(height: Space.xl),
-                    AmountRow('Pack', '${m.packSizeLabel} (${m.unitsPerPack} unit${m.unitsPerPack == 1 ? '' : 's'})'),
-                    AmountRow('Schedule', m.scheduleType.label),
-                    AmountRow('GST / HSN', '${rate(m.gstRate)}% / ${m.hsnCode}'),
-                    AmountRow('Sellable stock', PackUnits.describeFor(stock.sellableUnits, m.unitsPerPack, m.packSizeLabel)),
-                    AmountRow('Reorder below', PackUnits.describeFor(m.minStock, m.unitsPerPack, m.packSizeLabel)),
-                    if (m.shelfLocation.isNotEmpty) AmountRow('Shelf', m.shelfLocation),
-                    if ((m.barcode ?? '').isNotEmpty) AmountRow('Barcode', m.barcode!),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: Space.l),
+                Text('Batches (nearest expiry first)', style: text.titleMedium),
+                const SizedBox(height: Space.s),
+                if (stock.batches.isEmpty)
+                  const Card(
+                    child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No batches received yet.')),
+                  ),
+                for (final b in stock.batches) ...[
+                  _BatchCard(batch: b, unitsPerPack: m.unitsPerPack, packLabel: m.packSizeLabel, asOf: stock.asOf, manager: manager),
+                  const SizedBox(height: Space.s),
+                ],
+                const SizedBox(height: Space.l),
+                _StockStory(stock: stock, manager: manager),
+              ],
             ),
-            const SizedBox(height: Space.l),
-            Text('Batches (nearest expiry first)', style: text.titleMedium),
-            const SizedBox(height: Space.s),
-            if (stock.batches.isEmpty)
-              const Card(
-                child: Padding(padding: EdgeInsets.all(Space.l), child: Text('No batches received yet.')),
-              ),
-            for (final b in stock.batches) ...[
-              _BatchCard(batch: b, unitsPerPack: m.unitsPerPack, packLabel: m.packSizeLabel, asOf: stock.asOf, manager: manager),
-              const SizedBox(height: Space.s),
-            ],
-            const SizedBox(height: Space.l),
-            _StockStory(stock: stock, manager: manager),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Label-and-value rows: two columns where there is room, so a value is
+/// never a long way from its label.
+class _InColumns extends StatelessWidget {
+  const _InColumns(this.rows);
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth < 640) return Column(children: rows);
+        final half = (rows.length / 2).ceil();
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(children: rows.sublist(0, half))),
+          const SizedBox(width: Space.xl * 2),
+          Expanded(child: Column(children: rows.sublist(half))),
+        ]);
+      });
 }
 
 class _BatchCard extends ConsumerWidget {
@@ -556,7 +597,9 @@ class _StockStoryState extends ConsumerState<_StockStory> {
             caption: 'profit ${formatRupees(ledger.profitPaise)}'),
       _Figure(key: const ValueKey('ledger-returned'), icon: PhosphorIconsBold.arrowUUpLeft, label: 'Returned', value: units(ledger.returnedUnits)),
       _Figure(key: const ValueKey('ledger-left'), icon: PhosphorIconsBold.package, label: 'Left now', value: units(stock.sellableUnits),
-          caption: '${stock.batches.where((b) => b.quantity > 0).length} of ${stock.batches.length} batches'),
+          caption: stock.batches.length == 1
+              ? '1 batch'
+              : '${stock.batches.where((b) => b.quantity > 0).length} of ${stock.batches.length} batches'),
     ];
 
     return Column(
@@ -599,15 +642,22 @@ class _StockStoryState extends ConsumerState<_StockStory> {
         const SizedBox(height: Space.s),
         Text(period, key: const ValueKey('ledger-period'), style: text.labelLarge?.copyWith(color: AppColors.muted)),
         const SizedBox(height: Space.xs),
-        LayoutBuilder(builder: (context, box) {
-          final perRow = box.maxWidth > 700 ? figures.length : 2;
-          final w = (box.maxWidth - Space.s * (perRow - 1)) / perRow;
-          return Wrap(
-            spacing: Space.s,
-            runSpacing: Space.s,
-            children: [for (final f in figures) SizedBox(width: w, child: f)],
-          );
-        }),
+        FadeOnChange(
+          trigger: period,
+          child: LayoutBuilder(builder: (context, box) {
+            final perRow = box.maxWidth > 700 ? figures.length : 2;
+            final w = (box.maxWidth - Space.s * (perRow - 1)) / perRow;
+            return Wrap(
+              spacing: Space.s,
+              runSpacing: Space.s,
+              children: [
+                for (final (i, f) in figures.indexed)
+                  // One left over on a phone fills its row.
+                  SizedBox(width: perRow == 2 && i.isEven && i == figures.length - 1 ? box.maxWidth : w, child: f),
+              ],
+            );
+          }),
+        ),
         const SizedBox(height: Space.l),
 
         // Month by month: tap one to see only that month.

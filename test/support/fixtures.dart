@@ -57,6 +57,7 @@ Batch batch(
 
 StockReceipt receipt(
   Medicine medicine, {
+  String? id,
   String batchNumber = 'DL2401',
   num packs = 10,
   num freePacks = 0,
@@ -72,6 +73,7 @@ StockReceipt receipt(
   String? knownDistributorId,
 }) {
   return StockReceipt(
+    id: id,
     medicine: medicine,
     batchNumber: batchNumber,
     expiryMonth: expiryMonth,

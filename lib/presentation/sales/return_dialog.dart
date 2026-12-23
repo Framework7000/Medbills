@@ -38,6 +38,10 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
   bool _busy = false;
   String? _error;
 
+  /// One record for this dialog: pressing Return again after the internet
+  /// dropped never returns the medicines twice.
+  late final String _id = ref.read(repositoryProvider)!.newId();
+
   SaleInvoice get sale => widget.sale;
 
   ReturnPlan? get _plan {
@@ -63,6 +67,7 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
             units: {for (var i = 0; i < _units.length; i++) if (_units[i] > 0) i: _units[i]},
             refundMode: _mode,
             reason: _reason.text,
+            id: _id,
           );
       if (mounted) Navigator.pop(context, r);
     } catch (e) {
@@ -114,10 +119,9 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton.icon(
+        FilledButton(
           onPressed: _busy || plan == null ? null : _save,
-          icon: const Icon(PhosphorIconsBold.arrowUUpLeft),
-          label: const Text('Return'),
+          child: _busy ? const ButtonSpinner() : const Text('Return'),
         ),
       ],
     );

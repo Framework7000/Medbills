@@ -19,12 +19,8 @@ DateTime _today() {
   return DateTime(n.year, n.month, n.day);
 }
 
-Future<DateTime?> _pickDate(BuildContext context, DateTime initial, {DateTime? last}) => showDatePicker(
-      context: context,
-      firstDate: DateTime(2015),
-      lastDate: last ?? DateTime.now().add(const Duration(days: 365)),
-      initialDate: initial,
-    );
+Future<DateTime?> _pickDate(BuildContext context, DateTime initial, {DateTime? last}) => pickDay(context,
+    current: initial, first: DateTime(2015), last: last ?? DateTime.now().add(const Duration(days: 365)));
 
 class _DateField extends StatelessWidget {
   const _DateField({required this.label, required this.date, required this.onTap, this.onClear});
@@ -77,6 +73,9 @@ class _SupplierBillDialogState extends ConsumerState<_SupplierBillDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Names a bill without a number: the same one when Save is pressed again.
+  late final String _newId = ref.read(repositoryProvider)!.newId();
+
   Future<void> _save({bool remove = false}) async {
     final repo = ref.read(repositoryProvider)!;
     final name = Distributor.tidyName(_name.text);
@@ -96,7 +95,7 @@ class _SupplierBillDialogState extends ConsumerState<_SupplierBillDialog> {
     final SupplierBill next;
     if (b == null) {
       next = SupplierBill(
-        id: SupplierBill.idFor(distributorId, _number.text.trim().isEmpty ? repo.newId() : _number.text, _date),
+        id: SupplierBill.idFor(distributorId, _number.text.trim().isEmpty ? _newId : _number.text, _date),
         storeId: repo.storeId,
         distributorId: distributorId,
         distributorName: name,
@@ -281,6 +280,10 @@ class _SupplierPaymentDialogState extends ConsumerState<_SupplierPaymentDialog> 
   bool _busy = false;
   String? _error;
 
+  /// One record for this dialog: pressing Save again after the internet
+  /// dropped never records the payment twice.
+  late final String _newId = ref.read(repositoryProvider)!.newId();
+
   Future<void> _save({bool remove = false}) async {
     final repo = ref.read(repositoryProvider)!;
     final name = Distributor.tidyName(_name.text);
@@ -297,7 +300,7 @@ class _SupplierPaymentDialogState extends ConsumerState<_SupplierPaymentDialog> 
     final now = DateTime.now();
     final next = p == null
         ? SupplierPayment(
-            id: repo.newId(),
+            id: _newId,
             storeId: repo.storeId,
             distributorId: id,
             distributorName: name,

@@ -10,6 +10,7 @@ import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
 import '../inventory/medicine_edit_dialog.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 
 /// Choose a medicine from the store, the master catalogue (it is added to
 /// the store when stock is received), or create a new one.
@@ -98,12 +99,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
         width: 480,
         height: 460,
         child: Column(children: [
-          TextField(
-            controller: _query,
-            autofocus: true,
-            decoration: const InputDecoration(hintText: 'Search brand or generic', prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass)),
-            onChanged: (_) => setState(() {}),
-          ),
+          SearchBox(controller: _query, autofocus: true, hint: 'Search brand or generic', onChanged: (_) => setState(() {})),
           const SizedBox(height: Space.s),
           Expanded(
             child: ListView(children: [

@@ -40,7 +40,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/logo.png
     - assets/catalogue/india.tsv.gz
     - assets/catalogue/aliases.tsv
     - assets/fonts/WorkSans-Regular.ttf
@@ -48,21 +47,6 @@ flutter:
     - assets/fonts/NotoSansDevanagari-Regular.ttf
     - assets/fonts/NotoSansDevanagari-Bold.ttf
   fonts:
-    - family: WorkSans
-      fonts:
-        - asset: assets/fonts/WorkSans-Regular.ttf
-        - asset: assets/fonts/WorkSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/WorkSans-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/WorkSans-Bold.ttf
-          weight: 700
-    - family: Outfit
-      fonts:
-        - asset: assets/fonts/Outfit-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Outfit-Bold.ttf
-          weight: 700
     - family: Poppins
       fonts:
         - asset: assets/fonts/Poppins-Regular.ttf
@@ -81,8 +65,10 @@ flutter:
 flutter_launcher_icons:
   image_path: "assets/icon_square.png"
   android: true
-  adaptive_icon_background: "#14493D"
-  adaptive_icon_foreground: "assets/icon.png"
+  # Android puts these two together and cuts its own shape out of them.
+  adaptive_icon_background: "assets/icon_background.png"
+  adaptive_icon_foreground: "assets/icon_foreground.png"
+  adaptive_icon_monochrome: "assets/icon_foreground.png"
   ios: true
   remove_alpha_ios: true
   macos:

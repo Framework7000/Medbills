@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/sale_invoice.dart';
+import '../../domain/services/known_doctors.dart';
+import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -26,7 +29,7 @@ Future<PrescriptionRecord?> showPrescriptionDialog(
   );
 }
 
-class _PrescriptionDialog extends StatefulWidget {
+class _PrescriptionDialog extends ConsumerStatefulWidget {
   const _PrescriptionDialog({
     required this.patientName,
     required this.patientPhone,
@@ -39,21 +42,41 @@ class _PrescriptionDialog extends StatefulWidget {
   final String doctorRegistrationNumber;
 
   @override
-  State<_PrescriptionDialog> createState() => _PrescriptionDialogState();
+  ConsumerState<_PrescriptionDialog> createState() => _PrescriptionDialogState();
 }
 
-class _PrescriptionDialogState extends State<_PrescriptionDialog> {
+class _PrescriptionDialogState extends ConsumerState<_PrescriptionDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _patient = TextEditingController(text: widget.patientName);
   late final _phone = TextEditingController(text: widget.patientPhone);
   late final _doctor = TextEditingController(text: widget.doctorName);
   late final _registration = TextEditingController(text: widget.doctorRegistrationNumber);
+  final _doctorFocus = FocusNode();
+
+  /// The doctor picked from the list, whose number was filled in.
+  Doctor? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    _doctor.addListener(_doctorTyped);
+  }
+
+  /// Another name than the one picked: that doctor's number goes too, so it
+  /// can never end up beside someone else's name in the register.
+  void _doctorTyped() {
+    final picked = _picked;
+    if (picked == null || _doctor.text.trim() == picked.name) return;
+    if (_registration.text == picked.registration) _registration.clear();
+    _picked = null;
+  }
 
   @override
   void dispose() {
     for (final c in [_patient, _phone, _doctor, _registration]) {
       c.dispose();
     }
+    _doctorFocus.dispose();
     super.dispose();
   }
 
@@ -61,6 +84,8 @@ class _PrescriptionDialogState extends State<_PrescriptionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Doctors on earlier prescriptions, offered while the name is typed.
+    final doctors = ref.watch(knownDoctorsProvider);
     return AlertDialog(
       title: const Text('Schedule H1 register entry'),
       content: DialogBody(
@@ -91,11 +116,25 @@ class _PrescriptionDialogState extends State<_PrescriptionDialog> {
               },
             ),
             const SizedBox(height: Space.m),
-            TextFormField(
-              controller: _doctor,
-              decoration: const InputDecoration(labelText: 'Doctor name'),
-              textCapitalization: TextCapitalization.words,
-              validator: _required,
+            RawAutocomplete<Doctor>(
+              textEditingController: _doctor,
+              focusNode: _doctorFocus,
+              displayStringForOption: (d) => d.name,
+              optionsBuilder: (typed) =>
+                  _picked != null ? const [] : KnownDoctors.matching(doctors, typed.text).take(4),
+              onSelected: (d) {
+                _picked = d;
+                _registration.text = d.registration;
+              },
+              fieldViewBuilder: (context, controller, focus, submit) => TextFormField(
+                controller: controller,
+                focusNode: focus,
+                decoration: const InputDecoration(labelText: 'Doctor name'),
+                textCapitalization: TextCapitalization.words,
+                validator: _required,
+                onFieldSubmitted: (_) => submit(),
+              ),
+              optionsViewBuilder: (context, pick, options) => _DoctorOptions(options: options.toList(), onPick: pick),
             ),
             const SizedBox(height: Space.m),
             TextFormField(
@@ -125,6 +164,43 @@ class _PrescriptionDialogState extends State<_PrescriptionDialog> {
           child: const Text('Save & continue'),
         ),
       ],
+    );
+  }
+}
+
+/// Under the doctor's name: who wrote before, with the registration number.
+class _DoctorOptions extends StatelessWidget {
+  const _DoctorOptions({required this.options, required this.onPick});
+  final List<Doctor> options;
+  final ValueChanged<Doctor> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final marked = AutocompleteHighlightedOption.of(context);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Space.xs),
+        child: Material(
+          color: AppColors.surface,
+          elevation: 6,
+          shadowColor: const Color(0x33000000),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, d) in options.indexed)
+              ListTile(
+                dense: true,
+                selected: i == marked,
+                selectedColor: Theme.of(context).colorScheme.onSurface,
+                selectedTileColor: AppColors.primaryContainer.withValues(alpha: 0.45),
+                title: Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(d.registration, maxLines: 1, overflow: TextOverflow.ellipsis),
+                onTap: () => onPick(d),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }

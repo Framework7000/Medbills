@@ -137,6 +137,12 @@ String formatRupees(int paise, {bool symbol = true}) {
   return '${negative ? '-' : ''}${symbol ? '₹' : ''}$grouped.$fraction';
 }
 
+/// A whole amount without its ".00" ("₹300", "₹12.50"), for a short line.
+String shortRupees(int paise) {
+  final full = formatRupees(paise);
+  return paise % 100 == 0 ? full.substring(0, full.length - 3) : full;
+}
+
 /// Parses a user-typed rupee amount ("12", "12.5", "1,234.50") into paise.
 /// Returns null for anything that isn't a non-negative amount with at most
 /// two decimals.

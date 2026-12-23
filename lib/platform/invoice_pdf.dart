@@ -54,7 +54,14 @@ class InvoicePdf {
     SaleInvoice invoice,
     StoreProfile store, {
     InvoicePaper paper = InvoicePaper.a4,
-  }) async {
+  }) async =>
+      (await _make(invoice, store, paper)).bytes;
+
+  /// The finished file and the paper it was laid out for. A receipt is as
+  /// long as its bill, so its length is only known once it is made; the
+  /// printer has to be told that length.
+  static Future<({Uint8List bytes, PdfPageFormat format})> _make(
+      SaleInvoice invoice, StoreProfile store, InvoicePaper paper) async {
     final theme = await _loadTheme();
     final doc = pw.Document(theme: theme, title: invoice.invoiceNumber, author: store.name);
     if (paper == InvoicePaper.thermal80) {
@@ -62,8 +69,17 @@ class InvoicePdf {
     } else {
       doc.addPage(_a4Page(invoice, store));
     }
-    return doc.save();
+    final bytes = await doc.save();
+    return (
+      bytes: bytes,
+      format: paper == InvoicePaper.thermal80 ? doc.document.page(0)!.pageFormat : PdfPageFormat.a4,
+    );
   }
+
+  /// How the receipt comes out, for the printer: 80 mm wide and exactly as
+  /// long as the bill.
+  static Future<PdfPageFormat> receiptFormat(SaleInvoice invoice, StoreProfile store) async =>
+      (await _make(invoice, store, InvoicePaper.thermal80)).format;
 
   static pw.Widget _storeHeader(StoreProfile store, {required bool compact}) {
     final small = pw.TextStyle(fontSize: compact ? 7 : 8.5);
@@ -194,14 +210,10 @@ class InvoicePdf {
             (discounted ? 7 : 6): const pw.FixedColumnWidth(58),
             (discounted ? 8 : 7): const pw.FixedColumnWidth(58),
           },
-          cellAlignments: {
-            0: pw.Alignment.centerRight,
-            3: pw.Alignment.center,
-            5: pw.Alignment.centerRight,
-            6: pw.Alignment.centerRight,
-            7: pw.Alignment.centerRight,
-            8: pw.Alignment.centerRight,
-          },
+          cellAlignment: pw.Alignment.centerLeft,
+          headerAlignment: pw.Alignment.centerLeft,
+          cellAlignments: _columns,
+          headerAlignments: _columns,
           headers: [
             '#',
             'Item name',
@@ -223,7 +235,7 @@ class InvoicePdf {
                 _qty(inv.lines[i]),
                 inv.lines[i].unitsPerPack > 1 ? 'Pack of ${inv.lines[i].unitsPerPack}' : 'Nos',
                 formatRupees(inv.lines[i].ratePaise),
-                if (discounted) formatRupees(inv.lines[i].discountPaise),
+                if (discounted) inv.lines[i].discountPaise > 0 ? formatRupees(inv.lines[i].discountPaise) : '-',
                 '${formatRupees(lineGst(inv.lines[i]))}\n(${_rate(inv.lines[i].gstRate)}%)',
                 formatRupees(inv.lines[i].lineTotalPaise),
               ],
@@ -331,6 +343,16 @@ class InvoicePdf {
     );
   }
 
+  /// Where each column of the A4 table sits (the rest are on the left).
+  static const _columns = <int, pw.Alignment>{
+    0: pw.Alignment.centerRight,
+    3: pw.Alignment.center,
+    5: pw.Alignment.centerRight,
+    6: pw.Alignment.centerRight,
+    7: pw.Alignment.centerRight,
+    8: pw.Alignment.centerRight,
+  };
+
   static String _qtyUnits(int units, int perPack) => perPack > 1 ? PackUnits.describe(units, perPack) : '$units';
 
   static pw.Widget _totalRow(String label, int paise, {bool bold = false, double size = 9}) {
@@ -344,50 +366,76 @@ class InvoicePdf {
     );
   }
 
+  /// One page as long as the bill. (A MultiPage needs a page height; on a
+  /// roll there is none, and the file came out unreadable.)
   static pw.Page _thermalPage(SaleInvoice inv, StoreProfile store) {
-    final small = const pw.TextStyle(fontSize: 7);
-    return pw.MultiPage(
+    const small = pw.TextStyle(fontSize: 7);
+    String plain(int paise) => formatRupees(paise, symbol: false);
+    return pw.Page(
       pageFormat: PdfPageFormat.roll80,
       margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      build: (context) => [
-        _storeHeader(store, compact: true),
-        pw.SizedBox(height: 4),
-        pw.Center(
-          child: pw.Text(inv.isCancelled ? 'TAX INVOICE (CANCELLED)' : 'TAX INVOICE',
-              style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-        ),
-        pw.Text('${inv.invoiceNumber}   ${_date.format(inv.createdAt)}', style: small),
-        pw.Text('Customer: ${inv.customerName}', style: small),
-        pw.Divider(height: 6),
-        for (final l in inv.lines)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(bottom: 3),
-            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text(l.name, style: const pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
-              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                pw.Text('B:${l.batchNumber} E:${_expiry.format(l.expiryDate)} ${_qty(l)} '
-                    '@${formatRupees(l.ratePaise, symbol: false)} ${_rate(l.gstRate)}%', style: small),
-                pw.Text(formatRupees(l.lineTotalPaise, symbol: false), style: small),
-              ]),
-            ]),
+      build: (context) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Center(child: _storeHeader(store, compact: true)),
+          pw.SizedBox(height: 4),
+          pw.Center(
+            child: pw.Text(inv.isCancelled ? 'TAX INVOICE (CANCELLED)' : 'TAX INVOICE',
+                style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
           ),
-        pw.Divider(height: 6),
-        for (final s in inv.slabs)
-          pw.Text('GST ${_rate(s.rate)}%: taxable ${formatRupees(s.taxablePaise, symbol: false)}, '
-              'CGST ${formatRupees(s.cgstPaise, symbol: false)}, SGST ${formatRupees(s.sgstPaise, symbol: false)}',
+          pw.SizedBox(height: 2),
+          pw.Text('${inv.invoiceNumber}   ${_date.format(inv.createdAt)}', style: small),
+          pw.Text('Customer: ${inv.customerName}${inv.customerPhone.isEmpty ? '' : ' · ${inv.customerPhone}'}',
               style: small),
-        if (inv.discountPaise > 0) _totalRow('MRP total', inv.mrpTotalPaise, size: 8),
-        if (inv.discountPaise > 0) _totalRow('Discount', -inv.discountPaise, size: 8),
-        _totalRow('Total', inv.grossPaise, size: 8),
-        _totalRow('Round off', inv.roundOffPaise, size: 8),
-        _totalRow('PAYABLE', inv.payablePaise, bold: true, size: 10),
-        pw.Text('Paid by ${inv.paymentLabel}', style: small),
-        if (inv.prescription != null)
-          pw.Text('Rx: ${inv.prescription!.patientName} / Dr. ${inv.prescription!.doctorName} '
-              '(${inv.prescription!.doctorRegistrationNumber})', style: small),
-        pw.SizedBox(height: 6),
-        pw.Center(child: pw.Text('Thank you! Get well soon.', style: small)),
-      ],
+          pw.Divider(height: 6),
+          for (var i = 0; i < inv.lines.length; i++)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 3),
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+                pw.Text(inv.lines[i].name,
+                    style: const pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  pw.Expanded(
+                    child: pw.Text(
+                      'B:${inv.lines[i].batchNumber} E:${_expiry.format(inv.lines[i].expiryDate)} '
+                      '${_qty(inv.lines[i])} @${plain(inv.lines[i].ratePaise)} ${_rate(inv.lines[i].gstRate)}%'
+                      '${inv.returnedOf(i) > 0 ? ' · returned ${_qtyUnits(inv.returnedOf(i), inv.lines[i].unitsPerPack)}' : ''}',
+                      style: small,
+                    ),
+                  ),
+                  pw.SizedBox(width: 6),
+                  pw.Text(plain(inv.lines[i].lineTotalPaise), style: small),
+                ]),
+              ]),
+            ),
+          pw.Divider(height: 6),
+          for (final s in inv.slabs)
+            pw.Text(
+                'GST ${_rate(s.rate)}%: taxable ${plain(s.taxablePaise)}, '
+                'CGST ${plain(s.cgstPaise)}, SGST ${plain(s.sgstPaise)}',
+                style: small),
+          if (inv.discountPaise > 0) ...[
+            _totalRow('MRP total', inv.mrpTotalPaise, size: 8),
+            _totalRow('Discount', -inv.discountPaise, size: 8),
+          ],
+          _totalRow('Total', inv.grossPaise, size: 8),
+          _totalRow('Round off', inv.roundOffPaise, size: 8),
+          _totalRow('PAYABLE', inv.payablePaise, bold: true, size: 10),
+          if (inv.refundedPaise > 0) ...[
+            _totalRow('Returned', -inv.refundedPaise, size: 8),
+            _totalRow('Net after returns', inv.payablePaise - inv.refundedPaise, bold: true, size: 8),
+          ],
+          pw.Text('Paid by ${inv.paymentLabel}', style: small),
+          if (inv.prescription != null)
+            pw.Text(
+                'Rx: ${inv.prescription!.patientName} / Dr. ${inv.prescription!.doctorName} '
+                '(${inv.prescription!.doctorRegistrationNumber})',
+                style: small),
+          pw.SizedBox(height: 6),
+          pw.Center(child: pw.Text('Thank you! Get well soon.', style: small)),
+        ],
+      ),
     );
   }
 
@@ -410,11 +458,11 @@ class InvoicePdf {
 
   static Future<bool> printInvoice(SaleInvoice invoice, StoreProfile store,
       {InvoicePaper paper = InvoicePaper.a4}) async {
-    final bytes = await build(invoice, store, paper: paper);
+    final made = await _make(invoice, store, paper);
     return Printing.layoutPdf(
-      onLayout: (_) async => bytes,
+      onLayout: (_) async => made.bytes,
       name: fileName(invoice),
-      format: paper == InvoicePaper.thermal80 ? PdfPageFormat.roll80 : PdfPageFormat.a4,
+      format: made.format,
     );
   }
 }

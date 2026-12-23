@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -27,7 +28,7 @@ class ChartSlice {
 
 /// A ring chart with the total in the middle and a legend with amounts and
 /// shares, so nothing has to be read off the picture.
-class DonutChart extends StatelessWidget {
+class DonutChart extends StatefulWidget {
   const DonutChart({super.key, required this.slices, required this.centerLabel, this.centerValue, this.centerColor, this.size = 150});
   final List<ChartSlice> slices;
   final String centerLabel;
@@ -37,17 +38,41 @@ class DonutChart extends StatelessWidget {
   final double size;
 
   @override
+  State<DonutChart> createState() => _DonutChartState();
+}
+
+class _DonutChartState extends State<DonutChart> {
+  /// Each part's share of the ring, by its label: as it was when the figures
+  /// last changed, and as drawn now. The parts of another period glide on
+  /// from where they are; the first ones grow from nothing.
+  Map<String, double> _from = const {};
+  Map<String, double> _drawn = const {};
+
+  @override
+  void didUpdateWidget(DonutChart old) {
+    super.didUpdateWidget(old);
+    if (_key(old) != _key(widget)) _from = _drawn;
+  }
+
+  static String _key(DonutChart w) => _figures([for (final s in w.slices) s.paise]);
+
+  @override
   Widget build(BuildContext context) {
+    final DonutChart(:slices, :centerLabel, :centerValue, :centerColor, :size) = widget;
     final text = Theme.of(context).textTheme;
-    final shown = slices.where((s) => s.paise > 0).toList();
-    final total = shown.fold<int>(0, (s, x) => s + x.paise);
+    final total = slices.fold<int>(0, (s, x) => s + math.max(0, x.paise));
     final ring = SizedBox(
       width: size,
       height: size,
       child: ChartEntrance(
-        // Drawn once round when the figures arrive or change.
-        trigger: _figures([for (final s in slices) s.paise]),
-        builder: (t, child) => CustomPaint(painter: _DonutPainter(shown, total, t), child: child),
+        trigger: _key(widget),
+        builder: (t, child) {
+          _drawn = {
+            for (final s in slices)
+              s.label: lerpDouble(_from[s.label] ?? 0, total == 0 ? 0 : math.max(0, s.paise) / total, t)!,
+          };
+          return CustomPaint(painter: _DonutPainter([for (final s in slices) (_drawn[s.label]!, s.color)]), child: child);
+        },
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(size * 0.2),
@@ -87,43 +112,33 @@ class DonutChart extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.slices, this.total, this.drawn);
-  final List<ChartSlice> slices;
-  final int total;
+  _DonutPainter(this.parts);
 
-  /// How much of the ring is drawn, 0–1.
-  final double drawn;
+  /// Each part's share of the ring (0–1) and its colour.
+  final List<(double, Color)> parts;
 
   @override
   void paint(Canvas canvas, Size size) {
     final stroke = size.width * 0.16;
-    final rect = Offset.zero & size;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
-    final arc = rect.deflate(stroke / 2);
-    if (total <= 0) {
-      canvas.drawArc(arc, 0, math.pi * 2, false, paint..color = ChartColors.muted.withValues(alpha: 0.4));
-      return;
-    }
+    final arc = (Offset.zero & size).deflate(stroke / 2);
     // A pale ring underneath, so it reads as a ring from the first moment.
-    canvas.drawArc(arc, 0, math.pi * 2, false, paint..color = ChartColors.muted.withValues(alpha: 0.18));
+    canvas.drawArc(arc, 0, math.pi * 2, false, paint..color = ChartColors.muted.withValues(alpha: 0.28));
+    final shown = parts.where((p) => p.$1 > 0).toList();
     var start = -math.pi / 2;
     const gap = 0.025;
-    for (final s in slices) {
-      final sweep = math.pi * 2 * s.paise / total * drawn;
-      final part = slices.length > 1 ? math.max(0.0, sweep - gap) : sweep;
-      canvas.drawArc(arc, start + (sweep - part) / 2, part, false, paint..color = s.color);
+    for (final (share, color) in shown) {
+      final sweep = math.pi * 2 * share;
+      final part = shown.length > 1 ? math.max(0.0, sweep - gap) : sweep;
+      canvas.drawArc(arc, start + (sweep - part) / 2, part, false, paint..color = color);
       start += sweep;
     }
   }
 
   @override
-  bool shouldRepaint(_DonutPainter old) =>
-      old.drawn != drawn ||
-      old.total != total ||
-      _figures([for (final s in old.slices) s.paise]) != _figures([for (final s in slices) s.paise]) ||
-      !listEquals([for (final s in old.slices) s.color], [for (final s in slices) s.color]);
+  bool shouldRepaint(_DonutPainter old) => !listEquals(old.parts, parts);
 }
 
 /// The figures as one value that is equal when they are.
@@ -371,9 +386,19 @@ class StatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       final cols = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
-      final w = (c.maxWidth - Space.m * (cols - 1)) / cols;
-      return Wrap(spacing: Space.m, runSpacing: Space.m, children: [
-        for (final child in children) SizedBox(width: w, child: child),
+      // Tiles side by side are equally high.
+      return Column(children: [
+        for (var i = 0; i < children.length; i += cols) ...[
+          if (i > 0) const SizedBox(height: Space.m),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = i; j < i + cols; j++) ...[
+                if (j > i) const SizedBox(width: Space.m),
+                Expanded(child: j < children.length ? children[j] : const SizedBox()),
+              ],
+            ]),
+          ),
+        ],
       ]);
     });
   }

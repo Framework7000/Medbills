@@ -42,12 +42,7 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
         width: 420,
         height: 420,
         child: Column(children: [
-          TextField(
-            controller: _query,
-            autofocus: true,
-            decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass)),
-            onChanged: (_) => setState(() {}),
-          ),
+          SearchBox(controller: _query, autofocus: true, hint: 'Search name or mobile', onChanged: (_) => setState(() {})),
           const SizedBox(height: Space.s),
           Expanded(
             child: AsyncBody<List<CustomerCredit>>(
@@ -79,9 +74,8 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton.icon(
-          icon: const Icon(PhosphorIconsBold.userPlus),
-          label: const Text('New customer'),
+        FilledButton(
+          child: const Text('New customer'),
           onPressed: () async {
             final created = await showNewCustomerDialog(context, initialName: _query.text.trim());
             if (created != null && context.mounted) Navigator.pop(context, created);

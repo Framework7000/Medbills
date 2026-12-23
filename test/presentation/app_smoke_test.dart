@@ -25,8 +25,6 @@ Future<void> _loadFonts() async {
     'assets/fonts/Poppins-SemiBold.ttf',
     'assets/fonts/Poppins-Bold.ttf',
   ]);
-  final outfit = Directory('assets/fonts').listSync().map((e) => e.path).where((p) => p.contains('Outfit')).toList();
-  if (outfit.isNotEmpty) await load('Outfit', outfit);
   await load('NotoSansDevanagari', ['assets/fonts/NotoSansDevanagari-Regular.ttf']);
 }
 

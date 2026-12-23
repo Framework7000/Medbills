@@ -14,6 +14,7 @@ import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
 import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
 import 'package:nuskha_pms/presentation/theme.dart';
+import 'package:nuskha_pms/presentation/widgets/common.dart' show facts;
 import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,8 +38,6 @@ Future<void> _loadFonts() async {
     'assets/fonts/Poppins-SemiBold.ttf',
     'assets/fonts/Poppins-Bold.ttf',
   ]);
-  final outfit = Directory('assets/fonts').listSync().map((e) => e.path).where((p) => p.contains('Outfit')).toList();
-  if (outfit.isNotEmpty) await load('Outfit', outfit);
   await load('NotoSansDevanagari', ['assets/fonts/NotoSansDevanagari-Regular.ttf']);
 }
 
@@ -244,7 +243,7 @@ void main() {
       await tester.pumpAndSettle();
       await chooseInDialog();
       expect(await unitsLeft(), before + item.medicine.unitsPerPack);
-      expect(find.text('Without bill · Walk-in Customer'), findsOneWidget, reason: 'listed under recent returns');
+      expect(find.text(facts(['Without bill', 'Walk-in'])), findsOneWidget, reason: 'listed under recent returns');
       expect(tester.takeException(), isNull);
 
       // Billing: buy 2 packs and hand 1 back on the same bill.

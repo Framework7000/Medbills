@@ -1,0 +1,357 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart' show protected;
+
+import 'light.dart';
+
+/// Where a scene is drawn.
+class SceneSpec {
+  const SceneSpec({
+    required this.size,
+    required this.horizon,
+    required this.sunLeft,
+    required this.sunRight,
+    required this.sunTop,
+    this.clear = 0,
+    this.unit,
+    this.calm = false,
+  });
+
+  final Size size;
+
+  /// Where land or water begins.
+  final double horizon;
+
+  /// The sun's way: it rises at [sunLeft] on the horizon, stands at [sunTop]
+  /// at noon and sets at [sunRight].
+  final double sunLeft;
+  final double sunRight;
+  final double sunTop;
+
+  /// Down to here words may stand in the sky: it stays dark enough for them,
+  /// and what flies keeps below.
+  final double clear;
+
+  /// How big things are drawn; by itself it follows from the size.
+  final double? unit;
+
+  /// Words stand all over this picture: nothing bright in it, and of the sun
+  /// only its glow.
+  final bool calm;
+
+  /// A picture to look at: in a window, or over a page with room for it.
+  factory SceneSpec.picture(Size size) => SceneSpec(
+        size: size,
+        horizon: size.height * 0.68,
+        sunLeft: size.width * 0.1,
+        sunRight: size.width * 0.9,
+        sunTop: size.height * 0.2,
+      );
+
+  /// Behind a whole page: its title and words stand in the sky, down to
+  /// [words], and the land lies along the bottom. Only [left] to [right] of
+  /// it stays open. The sun keeps below whatever lies over the sky.
+  factory SceneSpec.page(Size size, {double left = 0, double? right, double words = 0}) {
+    final open = math.max(1.0, (right ?? size.width) - left);
+    final u = math.min(size.height / 300, open / 206).clamp(0.9, 3.0);
+    final horizon = math.max(size.height - 50 * u, size.height * 0.5);
+    return SceneSpec(
+      size: size,
+      horizon: horizon,
+      sunLeft: left + open * 0.09,
+      sunRight: left + open * 0.91,
+      sunTop: 0,
+      clear: words,
+      unit: u,
+    );
+  }
+
+  /// The slim bar over a page on a computer. The title stands at its left
+  /// and the buttons at its right; the sun goes between them.
+  factory SceneSpec.bar(Size size) => SceneSpec(
+        size: size,
+        horizon: size.height * 0.74,
+        sunLeft: math.min(330, size.width * 0.34),
+        sunRight: math.max(size.width - 620, size.width * 0.54),
+        sunTop: size.height * 0.3,
+      );
+
+  /// The bar over a page on a phone, where words and buttons take it all:
+  /// the land keeps below them.
+  factory SceneSpec.phoneBar(Size size) => SceneSpec(
+        size: size,
+        horizon: size.height - 19,
+        sunLeft: size.width * 0.12,
+        sunRight: size.width * 0.88,
+        sunTop: size.height * 0.28,
+        unit: 0.43,
+        calm: true,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SceneSpec &&
+      other.size == size &&
+      other.horizon == horizon &&
+      other.sunLeft == sunLeft &&
+      other.sunRight == sunRight &&
+      other.sunTop == sunTop &&
+      other.clear == clear &&
+      other.unit == unit &&
+      other.calm == calm;
+
+  @override
+  int get hashCode => Object.hash(size, horizon, sunLeft, sunRight, sunTop, clear, unit, calm);
+}
+
+/// One place, drawn for one size. Shapes that never change are made once in
+/// the constructor.
+abstract class SceneArt {
+  SceneArt(this.spec)
+      : w = spec.size.width,
+        h = spec.size.height,
+        u = spec.unit ?? math.min(spec.size.height / 130, spec.size.width / 250).clamp(0.5, 3.2);
+
+  final SceneSpec spec;
+  final double w;
+  final double h;
+
+  /// The size things are drawn at: about 0.5 in a slim bar, 1.5 in a picture.
+  final double u;
+
+  double get horizon => spec.horizon;
+  bool get calm => spec.calm;
+
+  /// Down to here something lies over the sky just now: words, or a list
+  /// that grows. The sun and all that flies move below it.
+  double _covered = 0;
+
+  /// A height in the open sky: 0 under what lies over it (or at the top), 1
+  /// on the horizon.
+  double up(double p) => lerpDouble(math.min(_covered, horizon * 0.72), horizon, p)!;
+
+  /// Puts the picture down in the light of the moment, as it is at [t]
+  /// seconds, with something over its sky down to [covered].
+  void paint(Canvas canvas, SceneLight light, double t, {double covered = 0}) {
+    _covered = spec.clear == 0 ? 0 : math.max(covered, spec.clear);
+    draw(canvas, light, t);
+  }
+
+  @protected
+  void draw(Canvas canvas, SceneLight light, double t);
+
+  // ── Sky ─────────────────────────────────────────────────────────────────
+
+  void sky(Canvas canvas, SceneLight light, Tints top, Tints words, Tints low, {double? bottom}) {
+    final end = bottom ?? horizon;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()
+        ..shader = Gradient.linear(
+          Offset.zero,
+          Offset(0, end),
+          [light.tint(top), light.tint(words), light.tint(low)],
+          // The pale part stays low, under the words.
+          [0, calm ? 0.9 : math.max(0.56, math.min(0.8, spec.clear / end)), 1],
+        ),
+    );
+  }
+
+  /// Where the sun (or, by night, the moon) stands.
+  Offset at(double along) {
+    final top = _covered > 0 ? math.min(_covered + 23 * u, horizon - 14 * u) : spec.sunTop;
+    return Offset(
+      lerpDouble(spec.sunLeft, spec.sunRight, along)!,
+      horizon + 6 * u - math.sin(math.pi * along) * (horizon + 6 * u - top),
+    );
+  }
+
+  Offset? sunNow(SceneLight light) => light.sky.sunAt == null ? null : at(light.sky.sunAt!);
+  Offset? moonNow(SceneLight light) => light.sky.moonAt == null ? null : at(light.sky.moonAt!);
+
+  void glow(Canvas canvas, Offset at, double radius, Color color, double strength) {
+    if (strength <= 0.005) return;
+    canvas.drawCircle(
+      at,
+      radius,
+      Paint()
+        ..shader = Gradient.radial(at, radius, [
+          color.withValues(alpha: strength),
+          color.withValues(alpha: strength * 0.36),
+          color.withValues(alpha: 0),
+        ], [0, 0.42, 1]),
+    );
+  }
+
+  void sunAndMoon(Canvas canvas, SceneLight light, {Color? halo}) {
+    final r = 10.5 * u;
+    final sun = sunNow(light);
+    if (sun != null) {
+      final low = light.warm;
+      final around = halo ?? blend(const Color(0xFFFFF1BE), const Color(0xFFFFB07C), low);
+      glow(canvas, sun, r * (calm ? 5 : 4.2), around, calm ? 0.26 : 0.6);
+      if (!calm) {
+        canvas.drawCircle(sun, r, Paint()..color = blend(const Color(0xFFFFE88F), const Color(0xFFFFBE6E), low));
+        canvas.drawCircle(sun, r * 0.82, Paint()..color = blend(const Color(0xFFFFF0AE), const Color(0xFFFFCD86), low));
+      }
+      return;
+    }
+    final moon = moonNow(light);
+    if (moon == null || light.night <= 0) return;
+    glow(canvas, moon, r * 3.6, const Color(0xFFBFD3FF), (calm ? 0.12 : 0.3) * light.night);
+    if (!calm) _moon(canvas, moon, r * 0.86, light.sky.moonPhase, light.night);
+  }
+
+  void _moon(Canvas canvas, Offset at, double r, double phase, double shown) {
+    // Never quite gone, so the night has its moon.
+    final p = phase.clamp(0.08, 0.92);
+    canvas.drawCircle(at, r, Paint()..color = const Color(0xFFDCE6FF).withValues(alpha: 0.13 * shown));
+    final waxing = p < 0.5;
+    final k = math.cos(2 * math.pi * p); // 1 new … −1 full
+    final path = Path()..moveTo(at.dx, at.dy - r);
+    path.arcToPoint(Offset(at.dx, at.dy + r), radius: Radius.circular(r), clockwise: waxing);
+    path.arcToPoint(
+      Offset(at.dx, at.dy - r),
+      radius: Radius.elliptical(math.max(k.abs() * r, 0.01), r),
+      clockwise: waxing ? k < 0 : k > 0,
+    );
+    canvas.drawPath(path..close(), Paint()..color = const Color(0xFFFFF6DC).withValues(alpha: shown));
+  }
+
+  late final List<(Offset, double, double)> _stars = () {
+    final r = math.Random(7);
+    final count = math.max(w / 13, w * horizon / 5200).round().clamp(18, spec.clear > 0 ? 170 : 90);
+    return [
+      for (var i = 0; i < count; i++)
+        (
+          Offset(r.nextDouble() * w, math.pow(r.nextDouble(), 1.25) * horizon * 0.86),
+          (0.45 + r.nextDouble() * r.nextDouble() * 1.15) * math.max(u, 0.7),
+          r.nextDouble() * math.pi * 2,
+        ),
+    ];
+  }();
+
+  /// Stars, some of them twinkling slowly.
+  void stars(Canvas canvas, double shown, double t) {
+    if (shown <= 0.02) return;
+    final paint = Paint();
+    for (final (i, (at, r, phase)) in _stars.indexed) {
+      final twinkle = i % 3 == 0 ? 0.55 + 0.45 * math.sin(t * 0.9 + phase) : 0.8;
+      final k = among(at);
+      paint.color = const Color(0xFFFFF6E2).withValues(alpha: (calm ? 0.45 : 0.85) * shown * twinkle * k);
+      canvas.drawCircle(at, r * (0.4 + 0.6 * k), paint);
+    }
+  }
+
+  /// How clearly a star at [at] shows: among the words only as fine dust.
+  double among(Offset at) => at.dy < spec.clear ? 0.34 : 1;
+
+  /// A cloud about 60 wide, its flat foot on y = 0.
+  static final Path _cloud = Path()
+    ..addOval(Rect.fromCircle(center: const Offset(-13, -8), radius: 9))
+    ..addOval(Rect.fromCircle(center: const Offset(1, -13), radius: 12.5))
+    ..addOval(Rect.fromCircle(center: const Offset(15, -7.5), radius: 8.5))
+    ..addRRect(RRect.fromLTRBR(-27, -10, 28, 1, const Radius.circular(5.5)));
+
+  /// A few clouds on their slow way across. They thin out over the ends,
+  /// where the words stand.
+  void clouds(Canvas canvas, SceneLight light, double t, Color color, {double strength = 0.34}) {
+    final span = w + 160 * u;
+    final n = spec.clear > 0 ? math.max(3, (w / (250 * u)).round() + 1) : math.max(2, (w / (calm ? 300 * u : 430 * u)).round());
+    for (var i = 0; i < n; i++) {
+      final speed = (1.5 + (i % 3) * 0.55) * u;
+      final x = ((i + 0.35) * span / n + t * speed) % span - 80 * u;
+      final y = up(0.34 + 0.17 * ((i * 5) % 3)) + 4 * u;
+      final edge = math.min(x, w - x) / (w * 0.22);
+      final a = strength * (calm ? 0.42 : 0.45 + 0.55 * edge.clamp(0.0, 1.0));
+      canvas
+        ..save()
+        ..translate(x, y)
+        ..scale(u * (0.62 + 0.2 * ((i * 7) % 3)));
+      canvas.drawPath(_cloud, Paint()..color = color.withValues(alpha: a));
+      canvas.restore();
+    }
+  }
+
+  /// A small flock that crosses now and then, by daylight.
+  void birds(Canvas canvas, SceneLight light, double t) {
+    final shown = ((light.day - 0.2) * 2.4).clamp(0.0, 1.0);
+    if (shown <= 0 || calm) return;
+    const every = 74.0, crossing = 52.0;
+    final now = (t + 22) % every;
+    if (now > crossing) return;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.5 * math.max(u, 0.65)
+      ..color = blend(const Color(0xFF2E2A4E), const Color(0xFFFFFFFF), (light.day * 2 - 0.9).clamp(0.0, 1.0))
+          .withValues(alpha: 0.8 * shown);
+    final x = lerpDouble(-60 * u, w + 60 * u, now / crossing)!;
+    for (final (i, (dx, dy, k)) in const [(0.0, 0.0, 1.0), (-17.0, 7.0, 0.85), (-30.0, -4.0, 0.72), (-41.0, 10.0, 0.66)].indexed) {
+      final beat = math.sin(t * 2.6 + i * 0.9) * 2.1;
+      final s = u * k;
+      final c = Offset(x + dx * u, up(0.42) + dy * u + math.sin(t * 0.4 + i) * 2 * u);
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx - 7.5 * s, c.dy - (2.4 + beat) * s)
+          ..quadraticBezierTo(c.dx - 3.4 * s, c.dy - (4.4 + beat * 0.5) * s, c.dx, c.dy)
+          ..quadraticBezierTo(c.dx + 3.4 * s, c.dy - (4.4 + beat * 0.5) * s, c.dx + 7.5 * s, c.dy - (2.4 + beat) * s),
+        paint,
+      );
+    }
+  }
+
+  // ── Land and water ──────────────────────────────────────────────────────
+
+  /// Ground, waves, sand: everything under a gentle line.
+  void under(Canvas canvas, Ridge ridge, Color top, [Color? bottom, double shift = 0]) {
+    final paint = Paint();
+    if (bottom == null) {
+      paint.color = top;
+    } else {
+      paint.shader = Gradient.linear(Offset(0, ridge.y - ridge.height), Offset(0, h), [top, bottom]);
+    }
+    canvas.drawPath(ridge.path(w, h, shift), paint);
+  }
+
+  double wave(double t, double seconds, [double phase = 0]) => math.sin(t * 2 * math.pi / seconds + phase);
+}
+
+/// A soft line of hills or waves: three sines, so it never looks repeated.
+class Ridge {
+  Ridge(this.y, this.height, this.length, [this.seed = 0]);
+  final double y;
+
+  /// How far it swings, up and down.
+  final double height;
+  final double length;
+  final double seed;
+
+  double at(double x, [double shift = 0]) {
+    final p = (x + shift) / length * 2 * math.pi;
+    return y -
+        height *
+            (0.55 * math.sin(p + seed) + 0.3 * math.sin(p * 1.73 + seed * 2.3) + 0.15 * math.sin(p * 2.9 + seed * 4.1));
+  }
+
+  Path? _still;
+
+  Path path(double w, double bottom, [double shift = 0]) =>
+      shift == 0 ? _still ??= _draw(w, bottom, 0) : _draw(w, bottom, shift);
+
+  Path _draw(double w, double bottom, double shift) {
+    final step = math.max(4.0, length / 26);
+    final path = Path()
+      ..moveTo(-2, bottom + 1)
+      ..lineTo(-2, at(-2, shift));
+    var x = -2.0;
+    while (x < w + 2) {
+      x += step;
+      path.lineTo(x, at(x, shift));
+    }
+    return path
+      ..lineTo(x, bottom + 1)
+      ..close();
+  }
+}

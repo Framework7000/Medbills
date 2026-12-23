@@ -208,6 +208,15 @@ class SaleInvoice {
 
   bool get isEdited => revisionOf != null;
 
+  /// Units sold from each batch.
+  Map<String, int> get unitsByBatch {
+    final map = <String, int>{};
+    for (final l in lines) {
+      map.update(l.batchId, (v) => v + l.quantity, ifAbsent: () => l.quantity);
+    }
+    return map;
+  }
+
   /// The reason recorded on a bill that was edited (replaced by a corrected
   /// copy under the same number).
   static const editedReason = 'Edited — replaced by the corrected bill';
@@ -224,6 +233,13 @@ class SaleInvoice {
     }
     return paymentMode == mode ? payablePaise : 0;
   }
+
+  /// The customer in a list: "Walk-in" for one who gave no name.
+  String get shortCustomerName =>
+      customerName.isEmpty || customerName == walkIn ? 'Walk-in' : customerName;
+
+  /// What a bill without a customer's name says.
+  static const walkIn = 'Walk-in Customer';
 
   /// "Cash", "Udhaar", or "Cash ₹100 + UPI ₹120.50".
   String get paymentLabel => switch (paymentMode) {

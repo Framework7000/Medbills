@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#14493D</color>
+    <!-- The app's own page colour (AppColors.scaffold): opening it never
+         flashes white or, on a phone in dark mode, black. -->
+    <color name="launch_background">#EEF4F4</color>
 </resources>

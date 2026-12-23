@@ -12,6 +12,7 @@ import '../../domain/models/scan_link.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/pack_units.dart';
 import '../../domain/services/scanned_code.dart';
+import '../../domain/services/sent_items.dart';
 import '../../domain/services/smart_scan_classifier.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../platform/bill_photo.dart';
@@ -695,8 +696,9 @@ class NotDeliveredScans extends ConsumerWidget {
     if (!DeviceFeatures.isPhone) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
     final now = DateTime.now();
+    final medicines = ref.watch(medicinesProvider).valueOrNull ?? const [];
     final stale = (ref.watch(sentScansProvider).valueOrNull ?? const <ScanEvent>[])
-        .where((e) => e.status == ScanEventStatus.pending && now.difference(e.scannedAt) > const Duration(minutes: 10))
+        .where((e) => e.status == ScanEventStatus.pending && now.difference(e.scannedAt) > SentItem.missedAfter)
         .toList()
       ..sort((a, b) => b.scannedAt.compareTo(a.scannedAt));
     if (stale.isEmpty) return const SizedBox.shrink();
@@ -719,7 +721,7 @@ class NotDeliveredScans extends ConsumerWidget {
           for (final e in stale)
             Padding(
               padding: const EdgeInsets.only(top: Space.xs),
-              child: Text('• ${e.rawBarcode} — ${DateFormat('hh:mm a').format(e.scannedAt)}',
+              child: Text(facts([SentItem.nameOf(e, medicines), DateFormat('hh:mm a').format(e.scannedAt)]),
                   style: text.bodySmall),
             ),
         ]),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,14 +7,18 @@ import 'package:intl/intl.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/store_profile.dart';
 import '../../domain/services/billing_calculator.dart';
+import '../../domain/services/cash_change.dart';
 import '../../domain/services/pack_units.dart';
 import '../../platform/bill_share.dart';
 import '../../platform/invoice_pdf.dart';
 import '../../platform/whatsapp_bill.dart';
 import '../../state/providers.dart';
+import '../billing/bill_again.dart';
 import '../billing/billing_screen.dart' show openBillEditor;
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'return_dialog.dart';
 
 Future<void> showInvoice(BuildContext context, SaleInvoice sale, {bool justCompleted = false}) {
@@ -38,24 +43,30 @@ class InvoiceScreen extends ConsumerWidget {
     final store = ref.watch(storeProvider).valueOrNull ??
         StoreProfile(storeId: sale.storeId, name: 'MedBills Pharmacy');
     final user = ref.watch(currentUserProvider);
+    final canChange = user != null && user.role.canCancelSales && !sale.isCancelled;
 
-    return Scaffold(
-      appBar: AppBar(
-        // On a phone the buttons leave little room; the number is on the bill.
+    // On a phone the buttons are icons only, so the title keeps its size.
+    Widget action({required Key key, required String label, required IconData icon, required VoidCallback onPressed}) =>
+        context.usesRail
+            ? TextButton.icon(key: key, onPressed: onPressed, icon: Icon(icon), label: Text(label))
+            : IconButton(key: key, tooltip: label, onPressed: onPressed, icon: Icon(icon));
+
+    final page = Scaffold(
+      appBar: TopBar(
         title: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(justCompleted ? 'Sale complete' : (context.usesRail ? sale.invoiceNumber : 'Bill')),
         ),
         actions: [
-          if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.fullyReturned)
-            TextButton.icon(
+          if (canChange && !sale.fullyReturned)
+            action(
               key: const ValueKey('return-items'),
               onPressed: () => showReturnDialog(context, ref, sale),
-              icon: const Icon(PhosphorIconsBold.arrowUUpLeft),
-              label: const Text('Return'),
+              icon: PhosphorIconsBold.arrowUUpLeft,
+              label: 'Return',
             ),
-          if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.hasReturns)
-            TextButton.icon(
+          if (canChange && !sale.hasReturns)
+            action(
               key: const ValueKey('edit-bill'),
               onPressed: () async {
                 final edited = await openBillEditor(context, ref, sale);
@@ -67,10 +78,10 @@ class InvoiceScreen extends ConsumerWidget {
                   ));
                 }
               },
-              icon: const Icon(PhosphorIconsBold.pencilSimple),
-              label: const Text('Edit'),
+              icon: PhosphorIconsBold.pencilSimple,
+              label: 'Edit',
             ),
-          if (user != null && user.role.canCancelSales && !sale.isCancelled && !sale.hasReturns)
+          if (canChange && !sale.hasReturns)
             IconButton(
               tooltip: 'Cancel this sale',
               icon: const Icon(PhosphorIconsBold.prohibit),
@@ -85,49 +96,29 @@ class InvoiceScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(Space.l),
               children: [
-                if (justCompleted)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.l),
-                    child: Container(
-                      padding: const EdgeInsets.all(Space.l),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
-                        ),
-                        boxShadow: [
-                          BoxShadow(color: AppColors.primary.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 4)),
-                        ],
-                      ),
-                      child: Row(children: [
-                        // The tick draws itself once, the moment the sale is saved.
-                        const DrawnTick(size: 32, color: Colors.white),
-                        const SizedBox(width: Space.m),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            // Medicines handed back on this bill come off what is collected.
-                            Text(
-                                sale.payablePaise - sale.refundedPaise >= 0
-                                    ? 'Collect ${formatRupees(sale.payablePaise - sale.refundedPaise)}'
-                                    : 'Give back ${formatRupees(sale.refundedPaise - sale.payablePaise)}',
-                                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white)),
-                            Text('${sale.invoiceNumber} saved · ${sale.paymentLabel}',
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
-                          ]),
-                        ),
-                      ]),
-                    ),
-                  ),
-                _InvoiceActions(sale: sale, store: store),
+                if (justCompleted) _SavedBanner(sale: sale),
+                _InvoiceActions(
+                  sale: sale,
+                  store: store,
+                  // The customer wants the same medicines as last time.
+                  onBillAgain: justCompleted || sale.isReplaced || sale.fullyReturned ? null : () => billAgain(context, ref, sale),
+                ),
                 const SizedBox(height: Space.l),
-                InvoicePaperView(sale: sale, store: store),
+                PrintedOut(play: justCompleted, child: InvoicePaperView(sale: sale, store: store)),
               ],
             ),
           ),
         ),
       ),
+    );
+    void close() => Navigator.of(context).maybePop();
+    // From the keyboard, straight on to the next customer.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): close,
+        if (justCompleted) const SingleActivator(LogicalKeyboardKey.f2): close,
+      },
+      child: Focus(autofocus: true, skipTraversal: true, child: page),
     );
   }
 
@@ -143,6 +134,74 @@ class InvoiceScreen extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) showMessage(context, friendlyError(e), error: true);
     }
+  }
+}
+
+/// The moment a sale is saved: what to collect, and the change for a bigger
+/// note.
+class _SavedBanner extends StatelessWidget {
+  const _SavedBanner({required this.sale});
+  final SaleInvoice sale;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final pale = Colors.white.withValues(alpha: 0.85);
+    // Medicines handed back on this bill come off what is collected.
+    final toCollect = sale.payablePaise - sale.refundedPaise;
+    final change = sale.paymentMode == PaymentMode.cash
+        ? CashChange.forAmount(toCollect)
+        : const <({int givenPaise, int backPaise})>[];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.l),
+      child: Container(
+        padding: const EdgeInsets.all(Space.l),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
+          ),
+          boxShadow: [
+            BoxShadow(color: AppColors.primary.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 4)),
+          ],
+        ),
+        child: Row(children: [
+          // The tick draws itself once, the moment the sale is saved.
+          const DrawnTick(size: 32, color: Colors.white),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(toCollect >= 0 ? 'Collect ${formatRupees(toCollect)}' : 'Give back ${formatRupees(-toCollect)}',
+                  style: text.titleLarge?.copyWith(color: Colors.white)),
+              Text('${sale.invoiceNumber} saved · ${sale.paymentLabel}', style: text.bodyMedium?.copyWith(color: pale)),
+              if (change.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.xs),
+                  child: FactsText(
+                    [for (final c in change) '${shortRupees(c.givenPaise)}: ${shortRupees(c.backPaise)} back'],
+                    key: const ValueKey('cash-change'),
+                    style: text.bodySmall?.copyWith(color: pale),
+                  ),
+                ),
+            ]),
+          ),
+          if (context.isWide) ...[
+            const SizedBox(width: Space.m),
+            Tooltip(
+              message: 'Esc',
+              child: FilledButton(
+                key: const ValueKey('next-bill'),
+                onPressed: () => Navigator.of(context).maybePop(),
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.primary),
+                child: const Text('Next bill'),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
   }
 }
 
@@ -195,9 +254,10 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
 }
 
 class _InvoiceActions extends StatefulWidget {
-  const _InvoiceActions({required this.sale, required this.store});
+  const _InvoiceActions({required this.sale, required this.store, this.onBillAgain});
   final SaleInvoice sale;
   final StoreProfile store;
+  final VoidCallback? onBillAgain;
 
   @override
   State<_InvoiceActions> createState() => _InvoiceActionsState();
@@ -285,6 +345,13 @@ class _InvoiceActionsState extends State<_InvoiceActions> {
             ),
           ),
         ),
+        if (widget.onBillAgain != null)
+          OutlinedButton.icon(
+            key: const ValueKey('bill-again'),
+            onPressed: _busy ? null : widget.onBillAgain,
+            icon: const Icon(PhosphorIconsBold.repeat),
+            label: const Text('Bill again'),
+          ),
         if (_busy) const Padding(padding: EdgeInsets.all(Space.s), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
       ],
     );
@@ -351,16 +418,20 @@ class InvoicePaperView extends StatelessWidget {
               ),
             ),
           const SizedBox(height: Space.m),
-          for (final line in sale.lines) ...[
+          for (final (i, line) in sale.lines.indexed) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.s),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(line.name, style: text.bodyLarge),
-                    Text(
-                      'Batch ${line.batchNumber} · Exp ${DateFormat('MM/yy').format(line.expiryDate)} · '
-                      'HSN ${line.hsnCode} · GST ${rate(line.gstRate)}%',
+                    FactsText(
+                      [
+                        'Batch ${line.batchNumber}',
+                        'Exp ${DateFormat('MM/yy').format(line.expiryDate)}',
+                        'HSN ${line.hsnCode}',
+                        'GST ${rate(line.gstRate)}%',
+                      ],
                       style: muted,
                     ),
                     Text(
@@ -369,9 +440,9 @@ class InvoicePaperView extends StatelessWidget {
                       '${line.ratePaise < line.mrpPaise ? ' (MRP ${formatRupees(line.mrpPaise)})' : ''}',
                       style: muted,
                     ),
-                    if (sale.returnedOf(sale.lines.indexOf(line)) > 0)
+                    if (sale.returnedOf(i) > 0)
                       Text(
-                        'Returned ${PackUnits.describe(sale.returnedOf(sale.lines.indexOf(line)), line.unitsPerPack)}',
+                        'Returned ${PackUnits.describe(sale.returnedOf(i), line.unitsPerPack)}',
                         style: text.bodySmall?.copyWith(color: AppColors.warning),
                       ),
                   ]),
@@ -389,8 +460,9 @@ class InvoicePaperView extends StatelessWidget {
           ],
           const SizedBox(height: Space.s),
           for (final slab in sale.slabs)
+            // Breaks before the bracket, never inside it.
             AmountRow('GST ${rate(slab.rate)}% on ${formatRupees(slab.taxablePaise)} '
-                '(CGST ${formatRupees(slab.cgstPaise)} + SGST ${formatRupees(slab.sgstPaise)})',
+                '${'(CGST ${formatRupees(slab.cgstPaise)} + SGST ${formatRupees(slab.sgstPaise)})'.replaceAll(' ', '\u00A0')}',
                 formatRupees(slab.gstPaise)),
           AmountRow('Taxable value', formatRupees(sale.taxablePaise)),
           if (sale.discountPaise > 0) ...[
@@ -398,7 +470,7 @@ class InvoicePaperView extends StatelessWidget {
             AmountRow('Discount', '−${formatRupees(sale.discountPaise)}'),
           ],
           AmountRow('Total (incl. GST)', formatRupees(sale.grossPaise)),
-          AmountRow('Round off', formatRupees(sale.roundOffPaise)),
+          if (sale.roundOffPaise != 0) AmountRow('Round off', formatRupees(sale.roundOffPaise)),
           const Divider(height: Space.l),
           AmountRow('Amount payable', formatRupees(sale.payablePaise), emphasis: true),
           if (sale.refundedPaise > 0) ...[

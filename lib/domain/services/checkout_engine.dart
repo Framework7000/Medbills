@@ -26,8 +26,14 @@ class CheckoutRequest {
   final int billDiscountPaise;
   /// For a Cash + UPI bill: the cash received (the rest is paid by UPI).
   final int cashPaise;
+  /// The record the sale is saved under. A second try with the same id finds
+  /// what the first one saved: when the internet drops after the sale is on
+  /// record but before the answer is back, completing the bill again must not
+  /// sell the medicines twice. Null: a new record.
+  final String? saleId;
 
   const CheckoutRequest({
+    this.saleId,
     required this.lines,
     this.billDiscountPaise = 0,
     this.cashPaise = 0,

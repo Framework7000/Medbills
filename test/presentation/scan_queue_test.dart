@@ -37,7 +37,7 @@ void main() {
 
       // Open a quantity dialog by picking a medicine from search, and leave it open.
       final searchField = find.byWidgetPredicate(
-        (w) => w is TextField && w.decoration?.hintText == 'Search medicine, generic or scan barcode',
+        (w) => w is TextField && w.decoration?.hintText == 'Medicine, generic or barcode',
       );
       await tester.enterText(searchField, 'Dolo');
       await tester.pumpAndSettle();

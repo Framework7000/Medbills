@@ -43,13 +43,7 @@ class _BatchEditDialogState extends ConsumerState<BatchEditDialog> {
   }
 
   Future<void> _pickReceived() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _received.isAfter(now) ? now : _received,
-      firstDate: DateTime(now.year - 5),
-      lastDate: now,
-    );
+    final picked = await pickDay(context, current: _received, first: DateTime(DateTime.now().year - 5));
     if (picked != null) setState(() => _received = picked);
   }
 

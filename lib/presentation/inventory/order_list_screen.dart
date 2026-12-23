@@ -9,6 +9,7 @@ import '../../domain/services/order_list.dart';
 import '../../domain/services/pack_units.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -45,7 +46,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Order list')),
+      appBar: const TopBar(title: Text('Order list')),
       body: AsyncBody(
         value: stock,
         builder: (index) {
@@ -67,7 +68,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                 padding: const EdgeInsets.all(Space.l),
                 children: [
                   Text(
-                    '${lines.length} medicines out or low · quantities from the last ${OrderList.salesDays} days of sales',
+                    '${lines.length} medicine${lines.length == 1 ? '' : 's'} out or low · quantities from the last ${OrderList.salesDays} days of sales',
                     style: text.bodySmall?.copyWith(color: AppColors.muted),
                   ),
                   const SizedBox(height: Space.m),

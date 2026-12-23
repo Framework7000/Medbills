@@ -160,14 +160,11 @@ class _MedicineReturnDialogState extends ConsumerState<_MedicineReturnDialog> {
               .take(8)
               .toList();
       body = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(
+        SearchBox(
           key: const ValueKey('return-medicine-search'),
           controller: _search,
           autofocus: true,
-          decoration: const InputDecoration(
-            prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass),
-            hintText: 'Medicine name',
-          ),
+          hint: 'Medicine name',
           onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
         ),
         const SizedBox(height: Space.s),

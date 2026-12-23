@@ -13,7 +13,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final searchField = find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == 'Search medicine, generic or scan barcode',
+      (w) => w is TextField && w.decoration?.hintText == 'Medicine, generic or barcode',
     );
     await tester.enterText(searchField, 'Dolo 650');
     await tester.pumpAndSettle();

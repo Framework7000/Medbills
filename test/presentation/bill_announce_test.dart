@@ -34,6 +34,11 @@ void main() {
       expect(find.textContaining('New supplier bill'), findsOneWidget);
       expect(find.textContaining('SSP/0456'), findsOneWidget);
       expect(find.widgetWithText(SnackBarAction, 'Review'), findsOneWidget);
+
+      // Nobody at the counter: it doesn't lie over the billing for ever.
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('New supplier bill'), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

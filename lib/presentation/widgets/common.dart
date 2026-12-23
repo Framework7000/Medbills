@@ -48,7 +48,37 @@ String friendlyError(Object error) {
   return error.toString().replaceFirst('Exception: ', '');
 }
 
-void showMessage(BuildContext context, String message, {bool error = false}) {
+/// The store said no, so trying the same again will not help. After any other
+/// error (no internet, no answer in time) it may even have been saved.
+bool wasRefused(Object error) =>
+    error is OperationException ||
+    error is CheckoutException ||
+    error is NotPermittedException ||
+    (error is FirebaseException && error.code == 'permission-denied');
+
+/// Runs [save]; when the store can't be reached, offers to try again, so
+/// nothing has to be typed a second time. [save] must save under one record
+/// id, however often it runs. Null when it wasn't saved.
+Future<T?> untilSaved<T>(BuildContext context, Future<T> Function() save) async {
+  while (true) {
+    try {
+      return await save();
+    } catch (e) {
+      if (!context.mounted) return null;
+      if (wasRefused(e)) {
+        showMessage(context, friendlyError(e), error: true);
+        return null;
+      }
+      final again =
+          await confirmDialog(context, title: 'Not saved yet', message: friendlyError(e), confirmLabel: 'Try again');
+      if (!again || !context.mounted) return null;
+    }
+  }
+}
+
+/// [action] ("Open bill") is a button on the message; it goes away by itself
+/// all the same.
+void showMessage(BuildContext context, String message, {bool error = false, String? action, VoidCallback? onAction}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   messenger
@@ -56,8 +86,50 @@ void showMessage(BuildContext context, String message, {bool error = false}) {
     ..showSnackBar(SnackBar(
       content: Text(message),
       backgroundColor: error ? AppColors.danger : null,
-      duration: Duration(seconds: error ? 6 : 3),
+      behavior: SnackBarBehavior.floating,
+      margin: messageMargin(context),
+      duration: Duration(seconds: error || action != null ? 6 : 3),
+      persist: false,
+      action: action == null ? null : SnackBarAction(label: action, onPressed: onAction ?? () {}),
     ));
+}
+
+/// Where a message comes up. On a wide screen it is a compact card at the
+/// lower left: clear of the menu, and of the buttons that stand at the right
+/// ("Complete sale"). On a phone it takes the width.
+EdgeInsets? messageMargin(BuildContext context) {
+  if (!context.isWide) return null;
+  const left = 96.0, buttons = 376.0;
+  final room = context.screenWidth - left;
+  final width = room - buttons < 480 ? room - buttons : 480.0;
+  return EdgeInsets.fromLTRB(left, 0, room - width, Space.l);
+}
+
+/// A part of a screen with its own place for messages: [showMessage] from
+/// inside [child] comes up there, never over the button below it.
+class MessageArea extends StatelessWidget {
+  const MessageArea({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ScaffoldMessenger(
+        child: Scaffold(backgroundColor: Colors.transparent, resizeToAvoidBottomInset: false, body: child),
+      );
+}
+
+/// Asks for a day, up to today unless [last] says otherwise. It opens on
+/// [current], or on the nearest day there is: a date misread from a bill can
+/// lie outside the calendar.
+Future<DateTime?> pickDay(BuildContext context, {DateTime? current, required DateTime first, DateTime? last, String? helpText}) {
+  final end = last ?? DateTime.now();
+  final day = current ?? end;
+  return showDatePicker(
+    context: context,
+    firstDate: first,
+    lastDate: end,
+    initialDate: day.isBefore(first) ? first : (day.isAfter(end) ? end : day),
+    helpText: helpText,
+  );
 }
 
 /// Standard loading / error handling around an [AsyncValue].
@@ -398,6 +470,102 @@ class CountUpAmount extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, value, child) => Text(show(value.round()), style: style, textAlign: textAlign),
     );
+  }
+}
+
+/// A search box: what is typed filters at once, the small x empties it.
+class SearchBox extends StatelessWidget {
+  const SearchBox({super.key, required this.controller, required this.hint, required this.onChanged, this.autofocus = false});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => TextField(
+          controller: controller,
+          autofocus: autofocus,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
+            suffixIcon: controller.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(PhosphorIconsBold.x),
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                  ),
+          ),
+          onChanged: onChanged,
+        ),
+      );
+}
+
+/// Small facts on one line ("Batch A1 · Exp 10/28 · ₹35.00"). When the line
+/// is full it breaks between two facts, never inside one ("Exp" / "10/28").
+String facts(Iterable<String?> parts) =>
+    [for (final p in parts) if (p != null && p.isNotEmpty) p.replaceAll(' ', '\u00A0')].join('\u00A0· ');
+
+/// [facts] with room to spare or not: when they need more lines, no line ends
+/// in a dot, no fact is cut in two, and the lines come out about equally long.
+/// (Not inside an IntrinsicHeight/IntrinsicWidth: it has to know its width.)
+class FactsText extends StatelessWidget {
+  const FactsText(this.parts, {super.key, this.style});
+  final Iterable<String?> parts;
+  final TextStyle? style;
+
+  static const _dot = '\u00A0·\u00A0';
+
+  @override
+  Widget build(BuildContext context) {
+    final words = [for (final p in parts) if (p != null && p.isNotEmpty) p.replaceAll(' ', '\u00A0')];
+    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context));
+    final own = DefaultTextStyle.of(context).style.merge(style);
+    double width(String s) => (painter
+          ..text = TextSpan(text: s, style: own)
+          ..layout())
+        .width;
+    final widths = [for (final w in words) width(w)];
+    final dot = width(_dot);
+    painter.dispose();
+    return LayoutBuilder(
+      builder: (context, box) => Text(
+        [for (final line in breakFacts(widths, dot, box.maxWidth)) words.sublist(line.$1, line.$2).join(_dot)].join('\n'),
+        style: style,
+      ),
+    );
+  }
+
+  /// Which facts go on which line, as (first, after the last): as few lines as
+  /// fit in [room], and among those the ones whose longest line is shortest.
+  static List<(int, int)> breakFacts(List<double> widths, double dot, double room) {
+    final n = widths.length;
+    if (n == 0) return const [];
+    double line(int from, int to) =>
+        widths.sublist(from, to).fold(0.0, (a, b) => a + b) + dot * (to - from - 1);
+    // best[i]: lines and longest line for the facts from i on, and where the
+    // first of those lines ends. A single fact always may stand alone.
+    final best = List<(int, double, int)>.filled(n + 1, (0, 0, n));
+    for (var i = n - 1; i >= 0; i--) {
+      (int, double, int)? pick;
+      for (var end = i + 1; end <= n; end++) {
+        final w = line(i, end);
+        if (w > room && end > i + 1) break;
+        final rest = best[end];
+        final longest = w > rest.$2 ? w : rest.$2;
+        if (pick == null || rest.$1 + 1 < pick.$1 || (rest.$1 + 1 == pick.$1 && longest < pick.$2)) {
+          pick = (rest.$1 + 1, longest, end);
+        }
+      }
+      best[i] = pick!;
+    }
+    return [for (var i = 0; i < n; i = best[i].$3) (i, best[i].$3)];
   }
 }
 

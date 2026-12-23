@@ -11,8 +11,11 @@ import '../../domain/services/master_corrections.dart';
 import '../../platform/photo_compress.dart';
 import '../../state/providers.dart';
 import '../../state/appearance.dart';
+import '../scenery/scenery.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -27,7 +30,7 @@ class SettingsScreen extends ConsumerWidget {
     if (user == null) return const SizedBox.shrink();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: const TopBar(title: Text('Settings')),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -55,6 +58,9 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ]),
               ),
+              const SizedBox(height: Space.l),
+              const SectionHeader('Appearance', icon: PhosphorIconsBold.palette),
+              const Card(child: _AppearancePanel()),
               const SizedBox(height: Space.l),
               const SectionHeader('Store', icon: PhosphorIconsBold.storefront),
               Card(
@@ -91,9 +97,6 @@ class SettingsScreen extends ConsumerWidget {
                   child: AsyncBody<StoreProfile>(value: store, builder: (p) => _BrandingImages(profile: p)),
                 ),
               ],
-              const SizedBox(height: Space.l),
-              const SectionHeader('Appearance', icon: PhosphorIconsBold.palette),
-              const Card(child: _AppearancePanel()),
               const SizedBox(height: Space.l),
               const SectionHeader('Billing', icon: PhosphorIconsBold.cashRegister),
               Card(
@@ -228,12 +231,11 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final p = widget.profile;
-    Widget slot(String kind, String label, Uint8List? bytes) => SizedBox(
-          width: 150,
+    Widget slot(String kind, String label, Uint8List? bytes) => Expanded(
           child: Column(children: [
             Container(
               height: 90,
-              width: 140,
+              constraints: const BoxConstraints(maxWidth: 180),
               decoration: BoxDecoration(
                 border: Border.all(color: AppColors.border),
                 borderRadius: BorderRadius.circular(8),
@@ -247,8 +249,9 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
                       : Padding(padding: const EdgeInsets.all(6), child: Image.memory(bytes, fit: BoxFit.contain)),
             ),
             const SizedBox(height: Space.xs),
-            Text(label, style: text.labelLarge),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(label, style: text.labelLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+            // The bin goes under "Change" where the two don't fit side by side.
+            Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
               TextButton(onPressed: _busy != null ? null : () => _pick(kind), child: Text(bytes == null ? 'Add' : 'Change')),
               if (bytes != null)
                 IconButton(
@@ -263,10 +266,12 @@ class _BrandingImagesState extends ConsumerState<_BrandingImages> {
     return Padding(
       padding: const EdgeInsets.all(Space.m),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: Space.m, runSpacing: Space.m, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           slot('logo', 'Logo', p.logoImage),
+          const SizedBox(width: Space.m),
           slot('signature', 'Signature', p.signatureImage),
-          slot('seal', 'Seal (mohar)', p.sealImage),
+          const SizedBox(width: Space.m),
+          slot('seal', 'Seal', p.sealImage),
         ]),
         const SizedBox(height: Space.s),
         Text('Printed on every A4 bill. Use a clear photo on white paper.',
@@ -577,7 +582,8 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
   }
 }
 
-/// Colour theme and text size, kept on this device.
+/// Where the app stands, or its plain colour, and the text size: kept on
+/// this device.
 class _AppearancePanel extends ConsumerWidget {
   const _AppearancePanel();
 
@@ -586,14 +592,44 @@ class _AppearancePanel extends ConsumerWidget {
     final look = ref.watch(appearanceProvider);
     final notifier = ref.read(appearanceProvider.notifier);
     final text = Theme.of(context).textTheme;
+    final places = [for (final p in AppPalette.values) if (p.place != null) p];
     return Padding(
       padding: const EdgeInsets.all(Space.l),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Colour', style: text.labelLarge),
+        Text('Theme', style: text.labelLarge),
+        const SizedBox(height: Space.s),
+        LayoutBuilder(builder: (context, box) {
+          final inRow = box.maxWidth >= 520 ? 4 : 2;
+          final width = (box.maxWidth - Space.m * (inRow - 1)) / inRow;
+          return Wrap(spacing: Space.m, runSpacing: Space.m, children: [
+            for (final p in places)
+              SizedBox(
+                width: width.floorToDouble(),
+                child: _PlaceCard(
+                  key: ValueKey('palette-${p.name}'),
+                  palette: p,
+                  chosen: look.palette == p,
+                  onTap: () => notifier.setPalette(p),
+                ),
+              ),
+          ]);
+        }),
+        Reveal(
+          show: look.palette.place != null,
+          child: SwitchListTile(
+            key: const ValueKey('moving-picture'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Moving picture'),
+            value: look.motion,
+            onChanged: notifier.setMotion,
+          ),
+        ),
+        const SizedBox(height: Space.l),
+        Text('Plain colour', style: text.labelLarge),
         const SizedBox(height: Space.s),
         Wrap(spacing: Space.m, runSpacing: Space.m, children: [
           for (final p in AppPalette.values)
-            Tooltip(
+            if (p.place == null) Tooltip(
               message: p.label,
               child: InkWell(
                 key: ValueKey('palette-${p.name}'),
@@ -620,8 +656,6 @@ class _AppearancePanel extends ConsumerWidget {
               ),
             ),
         ]),
-        const SizedBox(height: Space.xs),
-        Text(look.palette.label, style: text.bodySmall?.copyWith(color: AppColors.muted)),
         const SizedBox(height: Space.l),
         Text('Text size', style: text.labelLarge),
         const SizedBox(height: Space.s),
@@ -636,6 +670,44 @@ class _AppearancePanel extends ConsumerWidget {
           onSelectionChanged: (v) => notifier.setTextSize(v.first),
         ),
       ]),
+    );
+  }
+}
+
+/// One place to choose, shown as it looks just now.
+class _PlaceCard extends StatelessWidget {
+  const _PlaceCard({super.key, required this.palette, required this.chosen, required this.onTap});
+  final AppPalette palette;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: chosen,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Column(children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 104,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: chosen ? palette.primary : Colors.transparent, width: 2.5),
+            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(11), child: Scenery(place: palette.place!)),
+          ),
+          const SizedBox(height: Space.xs),
+          Text(palette.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontWeight: chosen ? FontWeight.w600 : FontWeight.w500, color: chosen ? AppColors.primary : AppColors.muted)),
+        ]),
+      ),
     );
   }
 }

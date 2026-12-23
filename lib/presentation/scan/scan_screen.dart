@@ -4,11 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/services/billing_calculator.dart';
 import '../../platform/device_features.dart';
+import '../../state/appearance.dart';
 import '../../state/providers.dart';
+import '../scenery/scene_page.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'barcode_scanner_screen.dart';
 import 'scan_billing.dart';
+import 'sent_today.dart';
 import 'smart_camera.dart';
 
 /// Everything that starts with a scan, in one place. On the phone this is a
@@ -62,6 +66,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final cart = ref.watch(cartProvider);
     final target = ref.watch(scanTargetProvider);
     final phone = DeviceFeatures.isPhone;
+    final inPlace = ref.watch(placeProvider) != null;
+    // Over the picture of a place nothing dark is written straight on it.
+    Widget line(Widget words) =>
+        inPlace ? Card(child: Padding(padding: const EdgeInsets.all(Space.m), child: words)) : words;
     final mode = phone ? ref.watch(scanModeProvider) : ScanMode.selling;
 
     Widget action({
@@ -141,33 +149,48 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           onTap: null,
         ),
       if (!phone)
-        Text(
+        line(Text(
           'To use the phone as this counter\'s scanner: Billing → Scan (F3) → "Use a phone as the scanner".',
           style: text.bodySmall?.copyWith(color: AppColors.muted),
-        ),
+        )),
     ];
+    final bar = inPlace ? MediaQuery.paddingOf(context).top + kToolbarHeight : 0.0;
+    final sent = phone && inPlace ? ref.watch(sentTodayProvider.select((s) => s.length)) : 0;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(Space.l),
-            children: [
-              if (!cart.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.m),
-                  child: Text(
-                    'Bill on this device: ${cart.lines.length} line${cart.lines.length == 1 ? '' : 's'} · '
-                    '${formatRupees(cart.summary.payablePaise)} — open Billing to complete it.',
-                    style: text.bodyMedium,
-                  ),
-                ),
-              const Padding(padding: EdgeInsets.only(bottom: Space.m), child: NotDeliveredScans()),
-              for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: Space.m), child: c),
-            ],
+      extendBodyBehindAppBar: inPlace,
+      appBar: TopBar(
+        onPage: true,
+        title: const Text('Scan'),
+        actions: inPlace ? const [SunNote(), SizedBox(width: Space.l)] : null,
+      ),
+      body: ScenePage(
+        words: bar + (phone ? 190 : 330),
+        covered: phone && sent > 0 ? bar + 250 + sent * 65 : null,
+        child: Padding(
+          padding: EdgeInsets.only(top: bar),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(Space.l, inPlace ? Space.s : Space.l, Space.l, Space.l),
+                children: [
+                  if (!cart.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.m),
+                      child: line(Text(
+                        'Bill on this device: ${cart.lines.length} line${cart.lines.length == 1 ? '' : 's'} · '
+                        '${formatRupees(cart.summary.payablePaise)} — open Billing to complete it.',
+                        style: text.bodyMedium,
+                      )),
+                    ),
+                  const Padding(padding: EdgeInsets.only(bottom: Space.m), child: NotDeliveredScans()),
+                  for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: Space.m), child: c),
+                  if (phone) SentToday(onOnePiece: inPlace),
+                ],
+              ),
+            ),
           ),
         ),
       ),

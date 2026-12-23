@@ -18,7 +18,9 @@ import '../domain/services/billing_calculator.dart';
 import '../domain/services/checkout_engine.dart';
 import '../domain/services/sale_edit.dart';
 import '../domain/services/invoice_number.dart';
+import '../domain/services/known_customer.dart';
 import '../domain/services/master_corrections.dart';
+import '../domain/services/saved_once.dart';
 import '../domain/services/stock_receipt.dart';
 import 'pharmacy_repository.dart';
 import 'repositories/global_catalogue_repository.dart';
@@ -151,6 +153,10 @@ class LocalPharmacyRepository implements PharmacyRepository {
       (items: await salesBetween(from, to), fromServer: true);
 
   @override
+  Future<List<SaleInvoice>> salesOfMobile(String mobile) async =>
+      KnownCustomer.billsOf(_salesNewestFirst(), mobile).toList();
+
+  @override
   Stream<SaleInvoice?> watchSale(String saleId) => _watch(() => _sales[saleId]);
 
   @override
@@ -164,6 +170,13 @@ class LocalPharmacyRepository implements PharmacyRepository {
   @override
   Future<List<PurchaseRecord>> purchasesOf(String medicineId) async =>
       _purchases.where((p) => p.medicineId == medicineId).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Future<HistoryPage<PurchaseRecord>> readPurchases(DateTime from, DateTime to) async => (
+        items: _purchases.where((p) => !p.createdAt.isBefore(from) && p.createdAt.isBefore(to)).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+        fromServer: true
+      );
 
   @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
@@ -183,6 +196,8 @@ class LocalPharmacyRepository implements PharmacyRepository {
   @override
   Future<SaleInvoice> checkout(CheckoutRequest request) async {
     final now = DateTime.now();
+    final saved = SavedOnce.sale(_sales[request.saleId]);
+    if (saved != null) return saved;
     CustomerCredit? customer;
     if (request.paymentMode == PaymentMode.credit && request.customerId != null) {
       customer = _customers[request.customerId];
@@ -200,14 +215,14 @@ class LocalPharmacyRepository implements PharmacyRepository {
     final fy = InvoiceNumber.financialYear(now);
     final serial = _counters[fy] ?? 1;
     final sale = SaleInvoice(
-      id: _nextId('sale'),
+      id: _sales.containsKey(request.saleId) ? _nextId('sale') : request.saleId ?? _nextId('sale'),
       storeId: storeId,
       invoiceNumber: InvoiceNumber.format(now, serial),
       createdAt: now,
       createdBy: actor.uid,
       createdByName: actor.name,
       customerName: customer?.name ??
-          (request.customerName.trim().isEmpty ? 'Walk-in Customer' : request.customerName.trim()),
+          (request.customerName.trim().isEmpty ? SaleInvoice.walkIn : request.customerName.trim()),
       customerPhone: customer?.phoneNumber ?? request.customerPhone.trim(),
       customerId: customer?.id,
       paymentMode: request.paymentMode,
@@ -284,6 +299,8 @@ class LocalPharmacyRepository implements PharmacyRepository {
   @override
   Future<SaleInvoice> editSale(String saleId, CheckoutRequest request) async {
     requireManager(actor, 'edit a bill');
+    final saved = _sales[request.saleId];
+    if (saved != null) return saved;
     final old = _sales[saleId];
     if (old == null) throw const OperationException(['Bill not found.']);
     final refusal = SaleEdit.refusal(old);
@@ -315,7 +332,7 @@ class LocalPharmacyRepository implements PharmacyRepository {
     }
 
     final sale = SaleEdit.corrected(
-      id: _nextId('sale'),
+      id: request.saleId ?? _nextId('sale'),
       old: old,
       request: request,
       plan: plan,
@@ -323,7 +340,7 @@ class LocalPharmacyRepository implements PharmacyRepository {
       actorName: actor.name,
       now: now,
       customerName: newCustomer?.name ??
-          (request.customerName.trim().isEmpty ? 'Walk-in Customer' : request.customerName.trim()),
+          (request.customerName.trim().isEmpty ? SaleInvoice.walkIn : request.customerName.trim()),
       customerPhone: newCustomer?.phoneNumber ?? request.customerPhone.trim(),
       customerId: newCustomer?.id,
     );
@@ -355,6 +372,12 @@ class LocalPharmacyRepository implements PharmacyRepository {
   Future<bool> receiveStock(StockReceipt receipt) async {
     requireManager(actor, 'receive stock');
     final now = DateTime.now();
+    final saved = receipt.id == null ? null : _purchases.where((p) => p.id == receipt.id).firstOrNull;
+    if (saved != null) {
+      final problem = SavedOnce.receiptProblem(saved, receipt);
+      if (problem != null) throw AlreadySavedException(problem);
+      return true;
+    }
     final existing = _batches[receipt.batchId];
     final problems = receipt.validate(now: now, existing: existing);
     if (problems.isNotEmpty) throw OperationException(problems);
@@ -376,7 +399,7 @@ class LocalPharmacyRepository implements PharmacyRepository {
             createdAt: now,
           );
     _purchases.add(PurchaseRecord(
-      id: _nextId('pur'),
+      id: receipt.id ?? _nextId('pur'),
       storeId: storeId,
       medicineId: medicine.id,
       medicineName: medicine.name,
@@ -388,7 +411,7 @@ class LocalPharmacyRepository implements PharmacyRepository {
       freeQuantity: receipt.freeUnits,
       purchasePricePaise: receipt.purchasePricePaise,
       mrpPaise: receipt.mrpPaise,
-      supplierName: receipt.supplierName.trim(),
+      supplierName: receipt.distributorName,
       supplierInvoiceNumber: receipt.supplierInvoiceNumber.trim(),
       billScanId: receipt.billScanId,
       createdAt: now,
@@ -408,14 +431,24 @@ class LocalPharmacyRepository implements PharmacyRepository {
     return true;
   }
 
+  SaleReturn? _savedReturn(String? id, String? Function(SaleReturn before) problemOf) {
+    final before = id == null ? null : _returns.where((r) => r.id == id).firstOrNull;
+    final problem = before == null ? null : problemOf(before);
+    if (problem != null) throw AlreadySavedException(problem);
+    return before;
+  }
+
   @override
   Future<SaleReturn> returnSaleItems({
     required String saleId,
     required Map<int, int> units,
     required RefundMode refundMode,
     String reason = '',
+    String? id,
   }) async {
     requireManager(actor, 'take back a return');
+    final saved = _savedReturn(id, (before) => SavedOnce.returnProblem(before, units, refundMode));
+    if (saved != null) return saved;
     final sale = _sales[saleId];
     if (sale == null) throw const OperationException(['Bill not found.']);
     final ReturnPlan plan;
@@ -434,7 +467,7 @@ class LocalPharmacyRepository implements PharmacyRepository {
     }
     final now = DateTime.now();
     final ret = SaleReturn(
-      id: _nextId('ret'),
+      id: id ?? _nextId('ret'),
       storeId: storeId,
       saleId: sale.id,
       invoiceNumber: sale.invoiceNumber,
@@ -475,8 +508,11 @@ class LocalPharmacyRepository implements PharmacyRepository {
     String invoiceNumber = '',
     String customerName = '',
     String reason = '',
+    String? id,
   }) async {
     requireManager(actor, 'take back a return');
+    final saved = _savedReturn(id, (before) => SavedOnce.looseReturnProblem(before, lines, refundMode));
+    if (saved != null) return saved;
     final problems = LooseReturn.problems(lines, refundMode);
     for (final l in lines) {
       final b = _batches[l.batchId];
@@ -487,11 +523,11 @@ class LocalPharmacyRepository implements PharmacyRepository {
     if (problems.isNotEmpty) throw OperationException(problems);
     final now = DateTime.now();
     final ret = SaleReturn(
-      id: _nextId('ret'),
+      id: id ?? _nextId('ret'),
       storeId: storeId,
       saleId: saleId,
       invoiceNumber: invoiceNumber,
-      customerName: customerName.trim().isEmpty ? 'Walk-in Customer' : customerName.trim(),
+      customerName: customerName.trim().isEmpty ? SaleInvoice.walkIn : customerName.trim(),
       lines: lines,
       refundMode: refundMode,
       reason: reason.trim(),

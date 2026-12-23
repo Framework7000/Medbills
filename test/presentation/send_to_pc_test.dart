@@ -28,7 +28,7 @@ void main() {
 
     // Build a bill on the phone the normal way: search, pick, confirm 2 packs.
     final searchField = find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == 'Search medicine, generic or scan barcode',
+      (w) => w is TextField && w.decoration?.hintText == 'Medicine, generic or barcode',
     );
     await tester.enterText(searchField, 'Dolo 650');
     await tester.pumpAndSettle();

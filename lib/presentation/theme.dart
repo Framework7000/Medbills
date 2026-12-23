@@ -53,6 +53,18 @@ ThemeData buildThemeFor(AppPalette palette) {
   return buildTheme();
 }
 
+/// A button's label gives a little while the button is pressed.
+Widget _settle(BuildContext context, Set<WidgetState> states, Widget? child) {
+  final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  final down = states.contains(WidgetState.pressed) && !still;
+  return AnimatedScale(
+    scale: down ? 0.96 : 1,
+    duration: Duration(milliseconds: down ? 80 : 160),
+    curve: Curves.easeOutCubic,
+    child: child,
+  );
+}
+
 ThemeData buildTheme() {
   const fallback = ['NotoSansDevanagari'];
   final scheme = ColorScheme.fromSeed(
@@ -143,6 +155,7 @@ ThemeData buildTheme() {
         }),
         shadowColor: WidgetStatePropertyAll(AppColors.primary.withValues(alpha: 0.28)),
         overlayColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.10)),
+        foregroundBuilder: _settle,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -154,6 +167,7 @@ ThemeData buildTheme() {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
         animationDuration: const Duration(milliseconds: 180),
+        foregroundBuilder: _settle,
       ),
     ),
     textButtonTheme: TextButtonThemeData(

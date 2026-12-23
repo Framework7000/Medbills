@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -21,10 +23,15 @@ import '../domain/models/sale_return.dart';
 import '../domain/models/scan_link.dart';
 import '../domain/models/store_profile.dart';
 import '../domain/models/supplier_account.dart';
+import '../domain/services/known_customer.dart';
+import '../domain/services/known_doctors.dart';
 import '../domain/services/span_cache.dart';
+import '../domain/services/sent_items.dart';
 import '../domain/services/stock_summary.dart';
 import '../domain/services/supplier_ledger.dart';
+import '../platform/device_notes.dart';
 import 'cart.dart';
+import 'counter_bills.dart';
 
 /// True when Firebase initialised and the app runs against the shared cloud
 /// database; false for the demo build (web preview). Overridden in main().
@@ -90,7 +97,11 @@ const liveBills = 300;
 
 final recentSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(ref).watchRecentSales(limit: liveBills));
 
-final purchasesProvider = StreamProvider<List<PurchaseRecord>>((ref) => _repo(ref).watchRecentPurchases(limit: 1000));
+/// How many of the latest stock receipts every device follows live.
+const livePurchases = 1000;
+
+final purchasesProvider =
+    StreamProvider<List<PurchaseRecord>>((ref) => _repo(ref).watchRecentPurchases(limit: livePurchases));
 
 /// The calendar day, moving on at midnight on a counter left open.
 final todayProvider = Provider<DateTime>((ref) {
@@ -117,10 +128,12 @@ DateTime _liveFrom() => DateTime.now().subtract(const Duration(days: 1));
 class StoreHistory {
   StoreHistory(PharmacyRepository repo)
       : sales = SpanCache(read: repo.readSales, idOf: (s) => s.id, dateOf: (s) => s.createdAt),
-        returns = SpanCache(read: repo.readReturns, idOf: (r) => r.id, dateOf: (r) => r.createdAt);
+        returns = SpanCache(read: repo.readReturns, idOf: (r) => r.id, dateOf: (r) => r.createdAt),
+        purchases = SpanCache(read: repo.readPurchases, idOf: (p) => p.id, dateOf: (p) => p.createdAt);
 
   final SpanCache<SaleInvoice> sales;
   final SpanCache<SaleReturn> returns;
+  final SpanCache<PurchaseRecord> purchases;
 }
 
 final storeHistoryProvider = Provider<StoreHistory>((ref) {
@@ -168,6 +181,26 @@ final returnsInProvider = Provider.autoDispose.family<AsyncValue<HistoryPart<Sal
       .whenData((complete) => (items: returns.between(span.from, span.to), complete: complete));
 });
 
+final _purchasesReadProvider = FutureProvider.autoDispose
+    .family<bool, Span>((ref, span) => ref.watch(storeHistoryProvider).purchases.ensure(span.from, span.to));
+
+/// Every stock receipt of a stretch of time. The latest [livePurchases] are
+/// followed live already; only a period that reaches further back is read.
+final purchasesInProvider = Provider.autoDispose.family<AsyncValue<HistoryPart<PurchaseRecord>>, Span>((ref, span) {
+  final latest = ref.watch(purchasesProvider);
+  if (!latest.hasValue) {
+    return latest.hasError ? AsyncValue.error(latest.error!, latest.stackTrace!) : const AsyncValue.loading();
+  }
+  final live = latest.requireValue;
+  final purchases = ref.watch(storeHistoryProvider).purchases..put(live);
+  if (live.length < livePurchases || live.last.createdAt.isBefore(span.from)) {
+    return AsyncValue.data((items: purchases.between(span.from, span.to), complete: true));
+  }
+  return ref
+      .watch(_purchasesReadProvider(span))
+      .whenData((complete) => (items: purchases.between(span.from, span.to), complete: complete));
+});
+
 /// From the first bill ever to the end of tomorrow (a clock a little ahead).
 final allTimeProvider = Provider<Span>((ref) {
   final today = ref.watch(todayProvider);
@@ -178,15 +211,36 @@ final allTimeProvider = Provider<Span>((ref) {
 void refreshHistory(WidgetRef ref, Span span) {
   ref.read(storeHistoryProvider)
     ..sales.forget(span.from, span.to)
-    ..returns.forget(span.from, span.to);
+    ..returns.forget(span.from, span.to)
+    ..purchases.forget(span.from, span.to);
   ref
     ..invalidate(_salesReadProvider(span))
-    ..invalidate(_returnsReadProvider(span));
+    ..invalidate(_returnsReadProvider(span))
+    ..invalidate(_purchasesReadProvider(span));
 }
 
 /// One bill, live, however old.
 final saleProvider =
     StreamProvider.autoDispose.family<SaleInvoice?, String>((ref, id) => _repo(ref).watchSale(id));
+
+/// The bills of a mobile number from before the latest [liveBills], read
+/// once while the app is open.
+final _olderBillsOfProvider =
+    FutureProvider.family<List<SaleInvoice>, String>((ref, mobile) => _repo(ref).salesOfMobile(mobile));
+
+/// Who a mobile number (ten digits) belongs to, from the bills made for it;
+/// null while looking and for someone new. The bills already on this device
+/// answer first: only a customer not among them is looked up in the store.
+final knownCustomerProvider = Provider.autoDispose.family<KnownCustomer?, String>((ref, mobile) {
+  final recent = ref.watch(recentSalesProvider).valueOrNull;
+  if (recent == null) return null;
+  return KnownCustomer.from(KnownCustomer.billsOf(recent, mobile)) ??
+      KnownCustomer.from(ref.watch(_olderBillsOfProvider(mobile)).valueOrNull ?? const []);
+});
+
+/// The doctors on the latest prescriptions, offered while one is typed.
+final knownDoctorsProvider = Provider.autoDispose<List<Doctor>>(
+    (ref) => KnownDoctors.from(ref.watch(recentSalesProvider).valueOrNull ?? const []));
 
 /// Every stock receipt of one medicine, however old: read once, with stock
 /// received since laid over it.
@@ -243,6 +297,21 @@ final sentScansProvider = StreamProvider<List<ScanEvent>>((ref) {
   return repo.watchSentScans(repo.actor.uid);
 });
 
+/// The supplier bills photographed last, for the phone that sent them (the
+/// counter follows more of them: [billScansProvider]).
+final _latestBillScansProvider = StreamProvider.autoDispose<List<BillScan>>((ref) => _repo(ref).watchBillScans(limit: 6));
+
+/// What this user sent to the counter today, the latest first.
+final sentTodayProvider = Provider.autoDispose<List<SentItem>>((ref) {
+  final uid = ref.watch(currentUserProvider)?.uid;
+  return SentItem.today(
+    scans: ref.watch(sentScansProvider).valueOrNull ?? const [],
+    bills: (ref.watch(_latestBillScansProvider).valueOrNull ?? const []).where((b) => b.createdBy == uid),
+    medicines: ref.watch(medicinesProvider).valueOrNull ?? const [],
+    now: ref.watch(clockProvider).valueOrNull ?? DateTime.now(),
+  );
+});
+
 /// Ticks once a minute so expiry status stays current on a counter that
 /// is left open all day.
 final clockProvider = StreamProvider<DateTime>((ref) async* {
@@ -276,9 +345,23 @@ final indiaCatalogueProvider = FutureProvider<IndiaCatalogue?>((ref) async {
   }
 });
 
+/// Where this device keeps its unfinished bills; null keeps none (the demo,
+/// whose stock is new every time it opens).
+final deviceNotesProvider = Provider<DeviceNotes?>((ref) => ref.watch(cloudModeProvider) ? DeviceNotes() : null);
+
 /// This device's bill in progress. Not shared: each counter has its own.
-/// Cleared when the signed-in user changes.
+/// Each signed-in user has their own too, and finds it again after a restart.
 final cartProvider = StateNotifierProvider<CartNotifier, CartState>((ref) {
-  ref.watch(currentUserProvider.select((u) => u?.uid));
-  return CartNotifier();
+  final who = ref.watch(currentUserProvider.select((u) => u == null ? null : (u.storeId, u.uid)));
+  final notes = ref.watch(deviceNotesProvider);
+  final cart = CartNotifier();
+  if (who != null && notes != null) unawaited(keepBill(cart, KeptNote(notes, 'bill-${who.$1}-${who.$2}')));
+  return cart;
+});
+
+/// Bills put on hold on this counter, whoever is signed in.
+final heldBillsProvider = StateNotifierProvider<HeldBills, List<HeldBill>>((ref) {
+  final store = ref.watch(currentUserProvider.select((u) => u?.storeId));
+  final notes = ref.watch(deviceNotesProvider);
+  return HeldBills(store == null || notes == null ? null : KeptNote(notes, 'held-$store'));
 });

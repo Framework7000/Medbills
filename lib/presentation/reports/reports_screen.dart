@@ -16,6 +16,7 @@ import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
 import '../accounts/supplier_dialogs.dart';
 import '../sales/invoice_view.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -119,7 +120,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             : '${dates.format(range.from)} – ${dates.format(lastDay)}';
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const Text('Reports · Profit & Loss'),
         actions: [
           IconButton(
@@ -131,10 +132,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
       body: Column(children: [
         SizedBox(
-          height: 56,
+          height: 62,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
+            padding: const EdgeInsets.fromLTRB(Space.l, 14, Space.l, Space.s),
             children: [
               for (final p in _Preset.values.where((p) => p != _Preset.custom))
                 Padding(
@@ -207,9 +208,7 @@ class _ReportBody extends ConsumerWidget {
     final live = sales.where((s) => !s.isCancelled).toList();
     final roundOff = live.fold<int>(0, (s, i) => s + i.roundOffPaise);
     final owed = ref.watch(supplierLedgerProvider).valueOrNull?.totalOutstandingPaise;
-    final items = (ref.watch(purchasesProvider).valueOrNull ?? const <PurchaseRecord>[])
-        .where((p) => !p.createdAt.isBefore(range.from) && p.createdAt.isBefore(range.to))
-        .toList();
+    final items = ref.watch(purchasesInProvider(range)).valueOrNull?.items ?? const <PurchaseRecord>[];
 
     // GST return figures per slab (taxable value, CGST, SGST).
     final slabs = <double, ({int taxable, int cgst, int sgst})>{};
@@ -258,8 +257,8 @@ class _ReportBody extends ConsumerWidget {
             slices: [
               ChartSlice('Cash', t.cashSalesPaise, ChartColors.cash),
               ChartSlice('UPI', t.upiSalesPaise, ChartColors.upi),
-              ChartSlice('Card', t.cardSalesPaise, ChartColors.card),
-              ChartSlice('Udhaar', t.udhaarSalesPaise, ChartColors.udhaar),
+              if (t.cardSalesPaise != 0) ChartSlice('Card', t.cardSalesPaise, ChartColors.card),
+              if (t.udhaarSalesPaise != 0) ChartSlice('Udhaar', t.udhaarSalesPaise, ChartColors.udhaar),
             ],
           ),
         ],

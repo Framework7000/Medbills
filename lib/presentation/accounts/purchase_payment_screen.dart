@@ -8,6 +8,7 @@ import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/day_book.dart';
 import '../../domain/services/supplier_ledger.dart';
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -30,7 +31,7 @@ class PurchasePaymentScreen extends ConsumerWidget {
     final now = ref.watch(clockProvider).valueOrNull ?? DateTime.now();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Purchase & Payment')),
         actions: [
           PopupMenuButton<String>(
@@ -66,6 +67,8 @@ class PurchasePaymentScreen extends ConsumerWidget {
                   from: DateTime(now.year, now.month), to: DateTime(now.year, now.month + 1), sales: const [], bills: bills, payments: payments)
               .total;
           final reminders = ledger.remindersAt(now);
+          // Two figures under a tile: side by side where they fit, else one below the other.
+          String two(String a, String b) => context.isWide ? '$a · $b' : '$a\n$b';
           final top = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             StatGrid(children: [
               StatTile(
@@ -73,20 +76,23 @@ class PurchasePaymentScreen extends ConsumerWidget {
                 icon: PhosphorIconsBold.notebook,
                 paise: ledger.totalOutstandingPaise,
                 color: AppColors.danger,
-                caption: '${ledger.accounts.values.where((a) => a.outstandingPaise > 0).length} distributors',
+                caption: switch (ledger.accounts.values.where((a) => a.outstandingPaise > 0).length) {
+                  1 => '1 distributor',
+                  final n => '$n distributors',
+                },
               ),
               StatTile(
                 label: 'Purchase today',
                 icon: PhosphorIconsBold.truck,
                 paise: day.purchasePaise,
-                caption: 'Cash ${formatRupees(day.cashPurchasePaise)} · Udhaar ${formatRupees(day.creditPurchasePaise)}',
+                caption: two('Cash ${formatRupees(day.cashPurchasePaise)}', 'Udhaar ${formatRupees(day.creditPurchasePaise)}'),
               ),
               StatTile(
                 label: 'Paid today',
                 icon: PhosphorIconsBold.handCoins,
                 paise: day.paidOutPaise,
                 color: AppColors.warning,
-                caption: 'Cash buys ${formatRupees(day.cashPurchasePaise)} + payments ${formatRupees(day.paymentsPaise)}',
+                caption: two('Cash buys ${formatRupees(day.cashPurchasePaise)}', 'Payments ${formatRupees(day.paymentsPaise)}'),
               ),
               StatTile(
                 label: 'This month',
@@ -335,10 +341,9 @@ class _PaymentList extends StatelessWidget {
         icon: PhosphorIconsBold.handCoins,
         title: 'No payments yet',
         message: 'Record money paid to a distributor or MR.',
-        action: FilledButton.icon(
+        action: FilledButton(
           onPressed: () => showSupplierPaymentDialog(context),
-          icon: const Icon(PhosphorIconsBold.plus),
-          label: const Text('Payment'),
+          child: const Text('Add payment'),
         ),
       );
     }
@@ -371,10 +376,9 @@ class _DistributorList extends StatelessWidget {
       return EmptyState(
         icon: PhosphorIconsBold.truck,
         title: 'No distributors yet',
-        action: FilledButton.icon(
+        action: FilledButton(
           onPressed: () => showDistributorDialog(context),
-          icon: const Icon(PhosphorIconsBold.plus),
-          label: const Text('Distributor'),
+          child: const Text('Add distributor'),
         ),
       );
     }
@@ -423,11 +427,11 @@ class DistributorScreen extends ConsumerWidget {
     final ledger = ref.watch(supplierLedgerProvider).valueOrNull;
     final a = ledger?.accounts[distributorId];
     final text = Theme.of(context).textTheme;
-    if (a == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
+    if (a == null) return const Scaffold(appBar: TopBar(), body: Center(child: CircularProgressIndicator()));
     final now = DateTime.now();
     final balances = {for (final b in a.creditBills) b.bill.id: b};
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: Text(a.distributor.name, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(

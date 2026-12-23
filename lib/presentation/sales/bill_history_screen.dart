@@ -7,6 +7,7 @@ import '../../domain/models/sale_invoice.dart';
 import '../../domain/services/bill_search.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'invoice_view.dart';
@@ -35,14 +36,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   }
 
   Future<void> _pickDay() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _day ?? now,
-      firstDate: DateTime(2020),
-      lastDate: now,
-      helpText: 'Show bills of',
-    );
+    final picked = await pickDay(context, current: _day, first: DateTime(2020), helpText: 'Show bills of');
     if (picked != null) setState(() => _day = DateTime(picked.year, picked.month, picked.day));
   }
 
@@ -68,29 +62,18 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
         _query.text.trim().isNotEmpty &&
         (recent.valueOrNull?.length ?? 0) >= liveBills;
     final olderButton = SearchOlderButton(onPressed: () => setState(() => _older = true));
+    final udhaar = (ref.watch(storeProvider).valueOrNull?.udhaarEnabled ?? false) ||
+        (sales.valueOrNull?.any((s) => s.paymentMode == PaymentMode.credit) ?? false);
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bills')),
+      appBar: const TopBar(title: Text('Bills')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 0),
-          child: TextField(
+          child: SearchBox(
             controller: _query,
-            decoration: InputDecoration(
-              hintText: 'Invoice no., customer, mobile or medicine',
-              prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear',
-                      icon: const Icon(PhosphorIconsBold.x),
-                      onPressed: () => setState(() {
-                        _query.clear();
-                        _older = false;
-                      }),
-                    ),
-            ),
+            hint: 'Bill no., name, mobile or medicine',
             onChanged: (v) => setState(() {
               if (v.trim().isEmpty) _older = false;
             }),
@@ -109,9 +92,10 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 onDeleted: day == null ? null : () => setState(() => _day = null),
               ),
               const SizedBox(width: Space.s),
-              for (final (value, label) in const [
+              for (final (value, label) in [
                 (_Show.all, 'All'),
-                (_Show.credit, 'Udhaar'),
+                // Only where the shop sells on udhaar (or has).
+                if (_show == _Show.credit || udhaar) (_Show.credit, 'Udhaar'),
                 (_Show.cancelled, 'Cancelled'),
               ]) ...[
                 ChoiceChip(
@@ -142,22 +126,32 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 );
               }
               return Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text('${shown.length} bill${shown.length == 1 ? '' : 's'}',
-                          style: text.bodyMedium?.copyWith(color: AppColors.muted)),
-                    ),
-                    Text('Total ${formatRupees(total)}', style: text.titleSmall),
-                  ]),
-                ),
+                // Of a search, a filter or one day; the latest bills have
+                // their figures over each day.
+                if (day != null || q.isNotEmpty || _show != _Show.all)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text('${shown.length} bill${shown.length == 1 ? '' : 's'}',
+                            style: text.bodyMedium?.copyWith(color: AppColors.muted)),
+                      ),
+                      Text('Total ${formatRupees(total)}', style: text.titleSmall),
+                    ]),
+                  ),
                 Expanded(
-                  child: ListView.separated(
-                    itemCount: shown.length + (canSearchOlder ? 1 : 0),
-                    separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                    itemBuilder: (context, i) =>
-                        i == shown.length ? olderButton : FadeSlideIn(index: i, child: _SaleTile(sale: shown[i])),
+                  child: FadeOnChange(
+                    trigger: (_show, day),
+                    child: _byDay(
+                      shown,
+                      // Another day or filter starts at its top.
+                      key: ValueKey((_show, day)),
+                      // One chosen day needs no heading of its own.
+                      headings: day == null,
+                      // The latest bills can start in the middle of a day.
+                      lastDayComplete: span != null || list.length < liveBills,
+                      end: canSearchOlder ? olderButton : null,
+                    ),
                   ),
                 ),
               ]);
@@ -169,18 +163,89 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   }
 }
 
+/// [bills] (newest first) with a heading over each day: how many, how much.
+Widget _byDay(List<SaleInvoice> bills, {Key? key, required bool headings, required bool lastDayComplete, Widget? end}) {
+  // Who billed it, only where more than one person does.
+  final people = {for (final s in bills) s.createdByName}.length > 1;
+  final rows = <Object>[]; // a day's bills (its heading), or one bill
+  for (var i = 0; i < bills.length;) {
+    final d = bills[i].createdAt;
+    final day = bills
+        .skip(i)
+        .takeWhile((s) => s.createdAt.year == d.year && s.createdAt.month == d.month && s.createdAt.day == d.day)
+        .toList();
+    if (headings) rows.add(day);
+    rows.addAll(day);
+    i += day.length;
+  }
+  return ListView.builder(
+    key: key,
+    itemCount: rows.length + (end == null ? 0 : 1),
+    itemBuilder: (context, i) {
+      if (i == rows.length) return end!;
+      final row = rows[i];
+      if (row is List<SaleInvoice>) {
+        return _DayHeading(bills: row, complete: lastDayComplete || !identical(row.last, bills.last));
+      }
+      return FadeSlideIn(
+        index: i,
+        child: Column(children: [
+          _SaleTile(sale: row as SaleInvoice, withDate: !headings, withPerson: people),
+          if (i + 1 < rows.length && rows[i + 1] is SaleInvoice) const Divider(indent: Space.l, endIndent: Space.l),
+        ]),
+      );
+    },
+  );
+}
+
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.bills, required this.complete});
+  final List<SaleInvoice> bills;
+
+  /// Whether these are all of the day's bills: only then is there a total.
+  final bool complete;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(color: AppColors.muted);
+    final day = bills.first.createdAt;
+    final now = DateTime.now();
+    final ago = DateTime(now.year, now.month, now.day).difference(DateTime(day.year, day.month, day.day)).inDays;
+    final live = bills.where((s) => !s.isCancelled);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xs),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+            switch (ago) {
+              0 => 'Today',
+              1 => 'Yesterday',
+              _ => DateFormat(day.year == now.year ? 'EEE, d MMM' : 'EEE, d MMM yyyy').format(day),
+            },
+            style: style?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (complete)
+          Text(
+              '${bills.length} bill${bills.length == 1 ? '' : 's'} · '
+              '${formatRupees(live.fold(0, (sum, s) => sum + s.payablePaise))}',
+              style: style),
+      ]),
+    );
+  }
+}
+
 class _SaleTile extends StatelessWidget {
-  const _SaleTile({required this.sale});
+  const _SaleTile({required this.sale, required this.withDate, required this.withPerson});
   final SaleInvoice sale;
+  final bool withDate;
+  final bool withPerson;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final who = sale.customerName.isNotEmpty
-        ? sale.customerName
-        : (sale.prescription?.patientName.isNotEmpty ?? false)
-            ? sale.prescription!.patientName
-            : 'Walk-in';
+    final patient = sale.prescription?.patientName ?? '';
+    final who = sale.shortCustomerName == 'Walk-in' && patient.isNotEmpty ? patient : sale.shortCustomerName;
     return ListTile(
       onTap: () => showInvoice(context, sale),
       title: Row(children: [
@@ -200,9 +265,17 @@ class _SaleTile extends StatelessWidget {
         ],
       ]),
       subtitle: Text(
-        '${DateFormat('d MMM, hh:mm a').format(sale.createdAt)} · $who · '
-        '${sale.itemCount} item${sale.itemCount == 1 ? '' : 's'} · ${sale.createdByName}',
-        maxLines: 2,
+        facts([
+          DateFormat(withDate ? 'd MMM, hh:mm a' : 'hh:mm a').format(sale.createdAt),
+          who,
+          if (withPerson) sale.createdByName,
+          // Where there is room, what was sold; on a phone how many.
+          if (context.isWide)
+            sale.lines.map((l) => l.name).toSet().join(', ')
+          else
+            '${sale.itemCount} item${sale.itemCount == 1 ? '' : 's'}',
+        ]),
+        maxLines: context.isWide ? 1 : 2,
         overflow: TextOverflow.ellipsis,
       ),
       trailing: ConstrainedBox(

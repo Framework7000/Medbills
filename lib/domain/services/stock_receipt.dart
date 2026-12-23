@@ -4,6 +4,10 @@ import '../models/supplier_account.dart';
 
 /// A supplier delivery of one batch of one medicine.
 class StockReceipt {
+  /// The purchase record it is saved under: a second try with the same id
+  /// finds what the first one saved, so a delivery is never counted twice
+  /// when the internet drops before the answer is back. Null: a new record.
+  final String? id;
   /// The store medicine being stocked. If it doesn't exist in the store yet
   /// (e.g. promoted from the master catalogue), the backend creates it.
   final Medicine medicine;
@@ -28,6 +32,7 @@ class StockReceipt {
   final String? knownDistributorId;
 
   const StockReceipt({
+    this.id,
     required this.medicine,
     required this.batchNumber,
     required this.expiryMonth,

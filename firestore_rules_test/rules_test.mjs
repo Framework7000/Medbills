@@ -10,7 +10,7 @@ import {
   assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, setDoc, updateDoc, getDoc, collection, Timestamp, writeBatch,
+  doc, setDoc, updateDoc, getDoc, getDocs, collection, query, where, orderBy, Timestamp, writeBatch, runTransaction,
 } from 'firebase/firestore';
 
 const STORE = 'store_primary';
@@ -407,6 +407,89 @@ await check('a manager sets a batch to a counted quantity (more or less)', () =>
   assertSucceeds(updateDoc(doc(pharm, `stores/${STORE}/batches/batch-1`), { quantity: 345 })));
 await check('counterStaff cannot raise stock', () =>
   assertFails(updateDoc(doc(counter, `stores/${STORE}/batches/batch-1`), { quantity: 999 })));
+
+console.log('\n--- one record per save: a second try finds the first ---');
+const at = (db, path) => doc(db, `stores/${STORE}/${path}`);
+// As _transact() does it: of two at the same moment the rules refuse the
+// slower one (the next number is no longer next), so it asks again.
+const transact = async (db, body, tries = 4) => {
+  for (let left = tries - 1; ; left--) {
+    try {
+      return await runTransaction(db, body);
+    } catch (e) {
+      if (e.code !== 'permission-denied' || left <= 0) throw e;
+      await new Promise((done) => setTimeout(done, 80 + Math.random() * 240));
+    }
+  }
+};
+// As checkout() does it: look at the bill's own record first, then sell.
+const sellOnce = (db, uid, id) => transact(db, async (tx) => {
+  if ((await tx.get(at(db, `sales/${id}`))).exists()) return 'found';
+  const serial = (await tx.get(at(db, 'counters/2026-27'))).data().next;
+  const units = (await tx.get(at(db, 'batches/batch-1'))).data().quantity;
+  tx.update(at(db, 'batches/batch-1'), { quantity: units - 1 });
+  tx.update(at(db, 'counters/2026-27'), { next: serial + 1 });
+  tx.set(at(db, `sales/${id}`), { ...saleBase, id, invoiceNumber: `INV/2026-27/${serial}`, createdBy: uid });
+  return 'sold';
+});
+const shelf = async () => [
+  (await getDoc(at(owner, 'batches/batch-1'))).data().quantity,
+  (await getDoc(at(owner, 'counters/2026-27'))).data().next,
+];
+const expect = (got, wanted) => {
+  if (JSON.stringify(got) !== JSON.stringify(wanted)) {
+    throw new Error(`expected ${JSON.stringify(wanted)}, got ${JSON.stringify(got)}`);
+  }
+};
+await check('counterStaff sells; the same bill tried again sells nothing more and takes no new number', async () => {
+  const [units, next] = await shelf();
+  expect(await sellOnce(counter, 'counter-uid', 'once-1'), 'sold');
+  expect(await sellOnce(counter, 'counter-uid', 'once-1'), 'found');
+  expect(await shelf(), [units - 1, next + 1]);
+});
+await check('the same bill sent twice at the same moment is sold once', async () => {
+  const [units, next] = await shelf();
+  const both = await Promise.all([sellOnce(counter, 'counter-uid', 'once-2'), sellOnce(counter, 'counter-uid', 'once-2')]);
+  expect(both.sort(), ['found', 'sold']);
+  expect(await shelf(), [units - 1, next + 1]);
+});
+await check('two counters selling different bills at the same moment: both sold, two numbers', async () => {
+  const [units, next] = await shelf();
+  expect(await Promise.all([sellOnce(counter, 'counter-uid', 'once-3'), sellOnce(pharm, 'pharm-uid', 'once-4')]), ['sold', 'sold']);
+  expect(await shelf(), [units - 2, next + 2]);
+});
+await check('a manager receives stock under a record of its own; sent twice at once, it is added once', async () => {
+  const receive = () => transact(pharm, async (tx) => {
+    if ((await tx.get(at(pharm, 'purchases/once-5'))).exists()) return 'found';
+    const units = (await tx.get(at(pharm, 'batches/batch-1'))).data().quantity;
+    tx.update(at(pharm, 'batches/batch-1'), { quantity: units + 15 });
+    tx.set(at(pharm, 'purchases/once-5'), {
+      id: 'once-5', storeId: STORE, medicineId: 'med-1', medicineName: 'Dolo 650', batchId: 'batch-1', batchNumber: 'B100',
+      quantity: 15, createdAt: Timestamp.now(), createdBy: 'pharm-uid', createdByName: 'Pharmacist',
+    });
+    return 'received';
+  });
+  const [units, next] = await shelf();
+  expect((await Promise.all([receive(), receive()])).sort(), ['found', 'received']);
+  expect(await shelf(), [units + 15, next]);
+});
+await check('a manager takes a medicine back under a record of its own; sent twice at once, it is there once', async () => {
+  const takeBack = () => transact(pharm, async (tx) => {
+    if ((await tx.get(at(pharm, 'saleReturns/once-6'))).exists()) return 'found';
+    tx.set(at(pharm, 'saleReturns/once-6'), { ...saleReturn('pharm-uid'), id: 'once-6', saleId: '', invoiceNumber: '' });
+    return 'returned';
+  });
+  expect((await Promise.all([takeBack(), takeBack()])).sort(), ['found', 'returned']);
+});
+await check('counterStaff follows one bill that may not be there (yet)', () =>
+  assertSucceeds(getDoc(at(counter, 'sales/not-there'))));
+await check('counterStaff finds the bills of a mobile number, however it was typed', () =>
+  assertSucceeds(getDocs(query(collection(counter, `stores/${STORE}/sales`), where('customerPhone', 'in', ['9876543210', '+919876543210'])))));
+await check('counterStaff reads the receipts of a stretch of days', () =>
+  assertSucceeds(getDocs(query(collection(counter, `stores/${STORE}/purchases`),
+    where('createdAt', '>=', new Date(2026, 0, 1)), where('createdAt', '<', new Date(2030, 0, 1)), orderBy('createdAt', 'desc')))));
+await check('another store\'s owner cannot look up bills by mobile', () =>
+  assertFails(getDocs(query(collection(otherStoreOwner, `stores/${STORE}/sales`), where('customerPhone', 'in', ['9876543210'])))));
 
 console.log('\n--- audit log ---');
 await check('any member can write an audit entry for themselves', () =>

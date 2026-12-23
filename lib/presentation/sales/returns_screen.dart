@@ -8,6 +8,7 @@ import '../../domain/models/sale_return.dart';
 import '../../domain/services/bill_search.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'invoice_view.dart';
@@ -46,17 +47,19 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
   Future<void> _returnWithoutBill() async {
     final choice = await showMedicineReturnDialog(context);
     if (choice == null || !mounted) return;
-    try {
-      final done = await ref.read(repositoryProvider)!.returnMedicines(
-            lines: [choice.line],
-            refundMode: choice.mode,
-            customerName: choice.customerName,
-          );
-      if (mounted) {
-        showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
-      }
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+    final repo = ref.read(repositoryProvider)!;
+    final id = repo.newId();
+    final done = await untilSaved(
+      context,
+      () => repo.returnMedicines(
+        id: id,
+        lines: [choice.line],
+        refundMode: choice.mode,
+        customerName: choice.customerName,
+      ),
+    );
+    if (done != null && mounted) {
+      showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
     }
   }
 
@@ -98,7 +101,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Returns')),
+      appBar: const TopBar(title: Text('Returns')),
       body: AsyncBody(
         value: sales,
         builder: (all) {
@@ -137,23 +140,10 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                   const SizedBox(height: Space.xl),
                   const SectionHeader('Or find the bill', icon: PhosphorIconsBold.receipt),
                   const SizedBox(height: Space.s),
-                  TextField(
+                  SearchBox(
                     key: const ValueKey('returns-search'),
                     controller: _search,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
-                      hintText: 'Bill no., customer, mobile or medicine',
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear',
-                              icon: const Icon(PhosphorIconsBold.x),
-                              onPressed: () {
-                                _search.clear();
-                                _setQuery('');
-                              },
-                            ),
-                    ),
+                    hint: 'Bill no., customer, mobile or medicine',
                     onChanged: _setQuery,
                   ),
                   const SizedBox(height: Space.m),
@@ -195,7 +185,11 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                           ListTile(
                             onTap: returns[i].saleId.isEmpty ? null : () => _openBill(returns[i].saleId),
                             title: Text(
-                                '${returns[i].invoiceNumber.isEmpty ? 'Without bill' : returns[i].invoiceNumber} · ${returns[i].customerName}',
+                                facts([
+                                  returns[i].invoiceNumber.isEmpty ? 'Without bill' : returns[i].invoiceNumber,
+                                  returns[i].customerName == SaleInvoice.walkIn ? 'Walk-in' : returns[i].customerName,
+                                ]),
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis),
                             subtitle: Text(
                               '${DateFormat('d MMM, hh:mm a').format(returns[i].createdAt)} · '
@@ -231,7 +225,7 @@ class _BillRow extends StatelessWidget {
     return ListTile(
       onTap: onReturn,
       title: Row(children: [
-        Flexible(child: Text('${sale.invoiceNumber} · ${sale.customerName}', overflow: TextOverflow.ellipsis)),
+        Flexible(child: Text(facts([sale.invoiceNumber, sale.shortCustomerName]), maxLines: 2, overflow: TextOverflow.ellipsis)),
         if (sale.hasReturns) ...[
           const SizedBox(width: Space.s),
           const Pill('Part returned', foreground: AppColors.warning, background: AppColors.warningContainer),

@@ -147,13 +147,12 @@ class _ScanDetailsSheet extends ConsumerWidget {
           Flexible(child: SingleChildScrollView(child: Column(children: rows))),
           if (onLink != null) ...[
             const SizedBox(height: Space.m),
-            FilledButton.icon(
+            FilledButton(
               onPressed: () {
                 Navigator.of(context).pop();
                 onLink!();
               },
-              icon: const Icon(PhosphorIconsBold.link),
-              label: const Text('Link to a medicine'),
+              child: const Text('Link to a medicine'),
             ),
           ],
         ]),

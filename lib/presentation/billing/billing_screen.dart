@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/pharmacy_repository.dart';
+import '../../domain/models/batch.dart';
 import '../../domain/models/customer_credit.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_return.dart';
@@ -19,7 +20,9 @@ import '../../domain/services/schedule_h1_compliance.dart';
 import '../../domain/services/stock_summary.dart';
 import '../../platform/device_features.dart';
 import '../../platform/scan_target_memory.dart';
+import '../../state/appearance.dart';
 import '../../state/cart.dart';
+import '../../state/counter_bills.dart';
 import '../../state/providers.dart';
 import '../customers/customer_dialogs.dart';
 import '../scan/barcode_scanner_screen.dart';
@@ -27,8 +30,13 @@ import '../scan/scan_billing.dart';
 import '../scan/scan_flows.dart';
 import '../sales/invoice_view.dart';
 import '../sales/medicine_return_dialog.dart';
+import '../scenery/scene_page.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
+import 'bill_again.dart';
+import 'counter_strips.dart';
 import 'price_dialogs.dart';
 import 'prescription_dialog.dart';
 import 'quantity_dialog.dart';
@@ -58,9 +66,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   Timer? _relisten;
   bool _linkLost = false;
 
-  /// What each phone scan put on this bill (units by batch), to undo exactly that.
-  final _appliedByEvent = <String, Map<String, int>>{};
-
   /// Phone scans on a bill that has been saved: too late to undo.
   final _billedScans = <String>{};
 
@@ -71,9 +76,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   final _incoming = <_IncomingScan>[];
   final _incomingTimers = <String, Timer>{};
 
+  /// The search result Enter picks; ↑ and ↓ move it.
+  int _marked = 0;
+  final _markedKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
+    if (!widget.editMode) {
+      // The bill always shows the price the sale will be saved at, also when
+      // it changes in Stock meanwhile or the bill comes from earlier.
+      ref.listenManual(stockIndexProvider, (_, stock) => _followStock());
+      ref.listenManual(cartProvider.select((c) => (c.saleId, c.broughtBackAt)), (_, _) {
+        scheduleMicrotask(() {
+          if (!mounted) return;
+          _followStock();
+          _followTried();
+        });
+      }, fireImmediately: true);
+    }
     // A Windows/Mac counter listens for the phone the moment MedBills opens,
     // under the same name as last time — nobody has to switch it on.
     if (!DeviceFeatures.isPhone && !widget.editMode) {
@@ -81,6 +102,93 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ref.listenManual(stockIndexProvider, (_, stock) {
         if (stock.hasValue && _waitingScans.isNotEmpty) _onRemoteScans(_latestScans);
       });
+    }
+  }
+
+  void _followStock() {
+    final index = ref.read(stockIndexProvider).valueOrNull;
+    if (index != null && !_saving) ref.read(cartProvider.notifier).followStock(index);
+  }
+
+  /// The sale of the bill on the counter, if completing it was tried before.
+  ProviderSubscription<AsyncValue<SaleInvoice?>>? _tried;
+  String? _triedId;
+
+  /// When the answer to a try never came (the internet dropped, MedBills
+  /// closed), the sale may be on record all the same: it is looked for while
+  /// the bill is on the counter, and once found there is nothing left to
+  /// complete. Completing it again before that is safe too, see
+  /// [CartState.saleId].
+  void _followTried() {
+    if (_saving || widget.editMode) return;
+    final id = ref.read(cartProvider).saleId;
+    if (id == _triedId) return _foundSaved(_tried?.read().valueOrNull);
+    _tried?.close();
+    _triedId = id;
+    _tried = id == null
+        ? null
+        : ref.listenManual(saleProvider(id), (_, sale) => scheduleMicrotask(() => _foundSaved(sale.valueOrNull)),
+            fireImmediately: true);
+  }
+
+  void _foundSaved(SaleInvoice? sale) {
+    if (!mounted || _saving || sale == null || sale.isCancelled) return;
+    final cart = ref.read(cartProvider);
+    // With medicines handed back it is completed again by hand: only that
+    // makes sure their return is on record as well.
+    if (cart.saleId != sale.id || cart.returns.isNotEmpty) return;
+    _closeSheet();
+    _finishBill(cart, sale: sale, earlier: true);
+  }
+
+  /// The phone's checkout sheet while it is open.
+  BuildContext? _sheet;
+
+  /// The medicines on the bill. On a phone messages come up over them, not
+  /// over the button to check out.
+  final _list = GlobalKey();
+
+  /// Where a message about the bill can be seen: on the sheet if it is open,
+  /// for it covers this screen's own.
+  BuildContext get _front => (_sheet?.mounted ?? false) ? _sheet! : _list.currentContext ?? context;
+
+  /// Closes the sheet, with a dialog that may be open over it.
+  void _closeSheet() {
+    final route = (_sheet?.mounted ?? false) ? ModalRoute.of(_sheet!) : null;
+    if (route == null || !route.isActive) return;
+    route.navigator!
+      ..popUntil((r) => r == route)
+      ..pop();
+  }
+
+  // ------------------------------------------------------------ bills on hold
+
+  /// Puts this bill aside for the next customer.
+  void _hold() {
+    final cart = ref.read(cartProvider.notifier);
+    if (_saving || widget.editMode || !cart.hasAnything) return;
+    ref.read(heldBillsProvider.notifier).hold(cart.takeOff());
+    setState(_search.clear);
+    if (context.isWide) _searchFocus.requestFocus();
+  }
+
+  /// Brings a bill back from hold; the one being made takes its place there.
+  void _resume(HeldBill held) {
+    if (_saving) return;
+    final bills = ref.read(heldBillsProvider.notifier);
+    final bill = bills.take(held.id);
+    if (bill == null) return;
+    final cart = ref.read(cartProvider.notifier);
+    if (cart.hasAnything) bills.hold(cart.takeOff());
+    cart.load(bill.cart);
+    _followStock();
+    setState(_search.clear);
+  }
+
+  Future<void> _dropHeld(HeldBill held) async {
+    if (await confirmDialog(context,
+        title: 'Remove this bill?', message: '${held.label} is on hold and not sold yet.', confirmLabel: 'Remove')) {
+      ref.read(heldBillsProvider.notifier).take(held.id);
     }
   }
 
@@ -250,9 +358,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       if (_billedScans.remove(e.id)) {
         _showIncoming('${e.id}-undo', '${e.createdByName} (${e.deviceLabel})', 'Undo came too late: already on the saved bill', false);
       }
-      final applied = _appliedByEvent.remove(e.id);
-      if (applied == null) continue;
-      applied.forEach(ref.read(cartProvider.notifier).removeUnits);
+      // On this bill, or on one that was put on hold since.
+      if (!ref.read(cartProvider.notifier).undoScan(e.id) && !ref.read(heldBillsProvider.notifier).undoScan(e.id)) continue;
       unawaited(HapticFeedback.lightImpact());
       _showIncoming('${e.id}-undo', '${e.createdByName} (${e.deviceLabel})', 'Undone', true);
     }
@@ -266,7 +373,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       final feedback = stock == null
           ? ScanFeedback('Unknown barcode ${e.rawBarcode}', ok: false)
           : _addScanned(stock, batchNumber: e.batchNumber, units: e.units);
-      if (feedback.applied.isNotEmpty) _appliedByEvent[e.id] = feedback.applied;
+      if (feedback.applied.isNotEmpty) ref.read(cartProvider.notifier).noteScan(e.id, feedback.applied);
       if (repo != null) unawaited(repo.markScanDone(e.id).catchError((_) {}));
       unawaited(feedback.ok ? HapticFeedback.mediumImpact() : HapticFeedback.heavyImpact());
       _showIncoming(e.id, '${e.createdByName} (${e.deviceLabel})', feedback.message, feedback.ok);
@@ -288,13 +395,24 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   }
 
   /// Takes the saved bill off the counter; what was scanned meanwhile stays
-  /// as the start of the next one, and is pointed out.
-  void _finishBill(CartState saved) {
-    final kept = ref.read(cartProvider.notifier).finish(saved);
-    _billedScans.addAll(_appliedByEvent.keys);
-    _appliedByEvent.clear();
-    if (kept > 0 && mounted) {
-      showMessage(context, 'Scanned while saving, so not on that bill: $kept medicine${kept == 1 ? '' : 's'} on a new bill.');
+  /// as the start of the next one, and is pointed out. [earlier]: [sale] was
+  /// saved by a try before this one, so later changes are not on it.
+  void _finishBill(CartState saved, {SaleInvoice? sale, bool earlier = false}) {
+    final kept = ref.read(cartProvider.notifier).finish(saved, sale);
+    final stays = ref.read(cartProvider).scans;
+    _billedScans.addAll(saved.scans.keys.where((id) => !stays.containsKey(id)));
+    if (!mounted) return;
+    final onNewBill = '$kept medicine${kept == 1 ? '' : 's'} on a new bill.';
+    if (sale != null && earlier) {
+      showMessage(
+        context,
+        '${sale.invoiceNumber} was already saved (${formatRupees(sale.payablePaise)}).'
+        '${kept > 0 ? ' Added after that: $onNewBill' : saved.isOnRecordAs(sale) ? '' : ' What was changed after that is not on it.'}',
+        action: 'Open bill',
+        onAction: () => mounted ? showInvoice(context, sale) : null,
+      );
+    } else if (kept > 0) {
+      showMessage(context, 'Scanned while saving, so not on that bill: $onNewBill');
     }
   }
 
@@ -303,7 +421,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   void _doneSaving() {
     _saving = false;
-    if (mounted && _waitingScans.isNotEmpty) _onRemoteScans(_latestScans);
+    if (!mounted) return;
+    _followTried();
+    if (_waitingScans.isNotEmpty) _onRemoteScans(_latestScans);
   }
 
   String get _query => _search.text.trim();
@@ -339,22 +459,37 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       if (!mounted) return;
       _search.clear();
       setState(() {});
-      showMessage(context, feedback.message, error: !feedback.ok);
+      showMessage(_front, feedback.message, error: !feedback.ok);
       if (feedback.onAction != null && !feedback.ok) feedback.onAction!();
       _searchFocus.requestFocus();
       return;
     }
     final results = _results(index);
     if (results.isNotEmpty) {
-      _pick(results.first);
+      _pick(results[_marked.clamp(0, results.length - 1)]);
     } else {
-      showMessage(context, 'No medicine matches "$_query".');
+      showMessage(_front, 'No medicine matches "$_query".');
     }
+  }
+
+  void _searchChanged() => setState(() => _marked = 0);
+
+  /// ↑ / ↓ in the search box.
+  void _moveMark(int by, int results) {
+    if (results == 0) return;
+    setState(() => _marked = (_marked + by).clamp(0, results - 1));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _markedKey.currentContext;
+      if (row == null) return;
+      for (final edge in [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+        Scrollable.ensureVisible(row, alignmentPolicy: edge, duration: const Duration(milliseconds: 90));
+      }
+    });
   }
 
   Future<void> _pick(StockSummary stock) async {
     if (!stock.medicine.scheduleType.isSellable) {
-      showMessage(context, '${stock.medicine.name} is unclassified. A pharmacist must set its schedule in Stock first.',
+      showMessage(_front, '${stock.medicine.name} is unclassified. A pharmacist must set its schedule in Stock first.',
           error: true);
       return;
     }
@@ -363,7 +498,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final inBill = stock.sellableBatches
         .fold<int>(0, (sum, b) => sum + (cart.unitsByBatch[b.id] ?? 0) - cart.heldOf(b.id));
     if (stock.sellableUnits - inBill <= 0) {
-      showMessage(context, stock.isOutOfStock ? '${stock.medicine.name} is out of stock.' : 'All available stock is already on this bill.',
+      showMessage(_front, stock.isOutOfStock ? '${stock.medicine.name} is out of stock.' : 'All available stock is already on this bill.',
           error: true);
       return;
     }
@@ -375,40 +510,39 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       setState(() {});
       _searchFocus.requestFocus();
     } catch (e) {
-      showMessage(context, friendlyError(e), error: true);
+      showMessage(_front, friendlyError(e), error: true);
     }
   }
 
   Future<void> _addReturn() async {
     if (ref.read(cartProvider).paymentMode == PaymentMode.credit) {
-      showMessage(context, 'An udhaar bill cannot take a return here: use Returns.', error: true);
+      showMessage(_front, 'An udhaar bill cannot take a return here: use Returns.', error: true);
       return;
     }
     final choice = await showMedicineReturnDialog(context, onBill: true);
     if (choice != null) ref.read(cartProvider.notifier).addReturn(choice.line);
   }
 
-  /// [sheetContext] is the phone checkout sheet, closed once the sale is saved.
-  Future<void> _checkout({BuildContext? sheetContext}) async {
+  Future<void> _checkout() async {
     // Also while the prescription is being filled in: F9 there must not
     // start a second one.
     if (_checkingOut || _saving) return;
     _saving = true;
     try {
-      await _completeBill(sheetContext);
+      await _completeBill();
     } finally {
       _doneSaving();
     }
   }
 
-  Future<void> _completeBill(BuildContext? sheetContext) async {
-    final cart = ref.read(cartProvider);
+  Future<void> _completeBill() async {
+    var cart = ref.read(cartProvider);
     if (!cart.hasAnything) {
-      showMessage(context, 'Add a medicine to the bill first.');
+      showMessage(_front, 'Add a medicine to the bill first.');
       return;
     }
     if (cart.returns.isNotEmpty && cart.paymentMode == PaymentMode.credit) {
-      showMessage(context, 'An udhaar bill cannot take a return here: use Returns.', error: true);
+      showMessage(_front, 'An udhaar bill cannot take a return here: use Returns.', error: true);
       return;
     }
     // Money for medicines handed back goes the way this bill is paid.
@@ -417,30 +551,34 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       // Only medicines handed back, nothing bought.
       setState(() => _checkingOut = true);
       try {
-        final done = await ref.read(repositoryProvider)!.returnMedicines(
-              lines: cart.returns,
-              refundMode: refundMode,
-              customerName: cart.customerName,
-            );
+        final repo = ref.read(repositoryProvider)!;
+        cart = await _startSaving(repo, cart);
+        final done = await repo.returnMedicines(
+          id: cart.saleId,
+          lines: cart.returns,
+          refundMode: refundMode,
+          customerName: cart.customerName,
+        );
         _finishBill(cart);
-        if (sheetContext != null && sheetContext.mounted) Navigator.of(sheetContext).pop();
+        _closeSheet();
         if (mounted) {
           showMessage(context, 'Returned. Give back ${formatRupees(done.refundPaise)} (${done.refundMode.label}). Stock updated.');
         }
       } catch (e) {
-        if (mounted) showMessage(context, friendlyError(e), error: true);
+        _savingFailed();
+        if (mounted) showMessage(_front, friendlyError(e), error: true);
       } finally {
         if (mounted) setState(() => _checkingOut = false);
       }
       return;
     }
     if (ScheduleCompliance.hasUnclassified(cart.schedules)) {
-      showMessage(context, 'This bill has an unclassified medicine. Set its schedule in Stock before selling.',
+      showMessage(_front, 'This bill has an unclassified medicine. Set its schedule in Stock before selling.',
           error: true);
       return;
     }
     if (cart.paymentMode == PaymentMode.split && (cart.cashPaise <= 0 || cart.upiPaise <= 0)) {
-      showMessage(context, 'Cash + UPI: type the cash received (less than the bill). The rest is UPI.', error: true);
+      showMessage(_front, 'Type the cash received first. The rest is UPI.', error: true);
       return;
     }
     final editing = cart.editing;
@@ -460,6 +598,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     setState(() => _checkingOut = true);
     try {
       final repo = ref.read(repositoryProvider)!;
+      final started = DateTime.now();
+      cart = await _startSaving(repo, cart);
       final request = cart.toRequest(prescription: prescription);
       final sale = editing == null ? await repo.checkout(request) : await repo.editSale(editing.id, request);
       // Medicines handed back on this bill: back to stock, off the bill.
@@ -467,6 +607,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       if (editing == null && cart.returns.isNotEmpty) {
         try {
           await repo.returnMedicines(
+            id: sale.id,
             lines: cart.returns,
             refundMode: refundMode,
             saleId: sale.id,
@@ -474,33 +615,68 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             customerName: sale.customerName,
           );
         } catch (e) {
-          returnFailed = friendlyError(e);
+          // No answer: the bill stays, and completing it again finds the
+          // sale and saves only what is missing.
+          if (!wasRefused(e)) {
+            throw OperationException(
+                ['${sale.invoiceNumber} is saved, the medicine handed back is not yet. ${friendlyError(e)}']);
+          }
+          returnFailed = e is AlreadySavedException
+              ? '${friendlyError(e)} Take the rest from Returns.'
+              : 'Bill saved, but the return was not: ${friendlyError(e)} Take it from Returns.';
         }
       }
-      _finishBill(cart);
+      _finishBill(cart,
+          sale: sale, earlier: editing == null && sale.createdAt.isBefore(started) && !cart.isOnRecordAs(sale));
       _doneSaving(); // the bill shown next may stay open: scans go on
       if (returnFailed != null && mounted) {
-        showMessage(context, 'Bill saved, but the return was not: $returnFailed Take it from Returns.', error: true);
+        showMessage(context, returnFailed, error: true);
       }
       if (!mounted) return;
-      if (sheetContext != null && sheetContext.mounted) Navigator.of(sheetContext).pop();
+      _closeSheet();
       if (editing != null) {
         // Back to the bill, now showing the corrected copy.
         Navigator.of(context).pop(sale);
         return;
       }
       await showInvoice(context, sale, justCompleted: true);
+      // Back from the bill: ready to type the next customer's medicine.
+      if (mounted && context.isWide) _searchFocus.requestFocus();
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      _savingFailed();
+      if (mounted) showMessage(_front, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _checkingOut = false);
     }
   }
 
+  /// [bill] with the record id it is saved under (see CartNotifier).
+  Future<CartState> _startSaving(PharmacyRepository repo, CartState bill) async =>
+      bill.copyWith(saleId: await ref.read(cartProvider.notifier).startSaving(repo.newId));
+
+  void _savingFailed() => mounted ? ref.read(cartProvider.notifier).savingFailed() : null;
+
   @override
   Widget build(BuildContext context) {
     final stockAsync = ref.watch(stockIndexProvider);
     final wide = context.isWide;
+
+    // In a theme with a place the bill stands in it: the land along the
+    // bottom, the sky up behind the title, the medicines over it.
+    final inPlace = ref.watch(placeProvider) != null;
+    final strip = widget.editMode || _station != null;
+    final bar = inPlace ? MediaQuery.paddingOf(context).top + kToolbarHeight + (strip ? 32 : 0) : 0.0;
+    final rows = ref.watch(cartProvider.select((c) => c.lines.length + c.returns.length));
+    Widget onPlace(Widget child, {double panel = 0}) => ScenePage(
+          words: bar + _CartList.wordsAt + MediaQuery.textScalerOf(context).scale(SkyWords.height),
+          covered: bar + _CartList.reach(context, rows),
+          panel: panel,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: Padding(padding: EdgeInsets.only(top: bar), child: child),
+          ),
+        );
 
     final body = AsyncBody<Map<String, StockSummary>>(
       value: stockAsync,
@@ -508,32 +684,66 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         final searchField = _SearchField(
           controller: _search,
           focusNode: _searchFocus,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => _searchChanged(),
           onSubmitted: () => _onSearchSubmitted(index),
         );
         final results = _results(index);
-        final main = _query.isEmpty
-            ? _CartList(index: index)
-            : _SearchResults(results: results, onPick: _pick, query: _query);
+        final search = CallbackShortcuts(
+          bindings: {
+            if (results.isNotEmpty) ...{
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveMark(1, results.length),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveMark(-1, results.length),
+            },
+          },
+          child: searchField,
+        );
+        final held = widget.editMode ? const <HeldBill>[] : ref.watch(heldBillsProvider);
+        final main = Column(key: _list, children: [
+          Reveal(
+            show: held.isNotEmpty,
+            child: HeldBillsStrip(bills: held, onOpen: _resume, onRemove: _dropHeld, onSky: inPlace),
+          ),
+          Expanded(
+            child: FadeOnChange(
+              trigger: _query.isEmpty,
+              child: _query.isEmpty
+                  ? _CartList(index: index)
+                  : _SearchResults(
+                      results: results,
+                      onPick: _pick,
+                      query: _query,
+                      // Where there is a keyboard, the row Enter will take.
+                      marked: DeviceFeatures.isPhone ? null : _marked.clamp(0, results.isEmpty ? 0 : results.length - 1),
+                      markedKey: _markedKey,
+                      inPlace: inPlace,
+                    ),
+            ),
+          ),
+        ]);
 
         if (wide) {
-          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(
-              child: Column(children: [
-                Padding(padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.s), child: searchField),
-                Expanded(child: main),
-              ]),
-            ),
-            const VerticalDivider(width: 1),
-            SizedBox(
-              width: 360,
-              child: _CheckoutPanel(onCheckout: _checkout, busy: _checkingOut),
-            ),
-          ]);
+          final panel = _CheckoutPanel(onCheckout: _checkout, busy: _checkingOut);
+          return onPlace(
+            panel: 361,
+            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: Column(children: [
+                  Padding(padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.s), child: search),
+                  Expanded(child: main),
+                ]),
+              ),
+              if (!inPlace) const VerticalDivider(width: 1),
+              SizedBox(width: inPlace ? 361 : 360, child: inPlace ? _PanelSheet(child: panel) : panel),
+            ]),
+          );
         }
         return Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s), child: searchField),
-          Expanded(child: main),
+          Expanded(
+            child: onPlace(Column(children: [
+              Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s), child: search),
+              Expanded(child: MessageArea(child: main)),
+            ])),
+          ),
           _PhoneCheckoutBar(onOpen: () => _openCheckoutSheet(), busy: _checkingOut),
         ]);
       },
@@ -543,13 +753,19 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.f2): () => _searchFocus.requestFocus(),
         if (!widget.editMode) const SingleActivator(LogicalKeyboardKey.f3): _openScanHub,
+        if (!widget.editMode) const SingleActivator(LogicalKeyboardKey.f4): _hold,
         const SingleActivator(LogicalKeyboardKey.f9): _checkout,
-        const SingleActivator(LogicalKeyboardKey.escape): () => setState(_search.clear),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          _search.clear();
+          _searchChanged();
+        },
       },
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
+          extendBodyBehindAppBar: inPlace,
+          appBar: TopBar(
+            onPage: true,
             title: Text(widget.editMode
                 ? 'Edit bill ${ref.watch(cartProvider.select((c) => c.editing?.invoiceNumber)) ?? ''}'
                 : 'Billing'),
@@ -619,29 +835,48 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         icon: const Icon(PhosphorIconsBold.arrowUUpLeft),
                         onPressed: _addReturn,
                       ),
-              if (ref.watch(cartProvider.select((c) => c.hasAnything)))
-                TextButton.icon(
-                  onPressed: () async {
-                    if (await confirmDialog(context, title: 'Clear this bill?', message: 'All lines will be removed.', confirmLabel: 'Clear')) {
-                      ref.read(cartProvider.notifier).clear();
-                      _appliedByEvent.clear();
-                    }
-                  },
-                  icon: const Icon(PhosphorIconsBold.trashSimple),
-                  label: const Text('Clear'),
-                ),
-              if (wide)
-                const Padding(
-                  padding: EdgeInsets.only(right: Space.l),
-                  child: Center(child: Text('F2 search · F9 complete', style: TextStyle(color: AppColors.muted))),
+              if (ref.watch(cartProvider.select((c) => c.hasAnything))) ...[
+                wide
+                    ? TextButton.icon(
+                        key: const ValueKey('hold-bill'),
+                        onPressed: _checkingOut ? null : _hold,
+                        icon: const Icon(PhosphorIconsBold.pause),
+                        label: const Text('Hold'),
+                      )
+                    : IconButton(
+                        key: const ValueKey('hold-bill'),
+                        tooltip: 'Hold this bill',
+                        onPressed: _checkingOut ? null : _hold,
+                        icon: const Icon(PhosphorIconsBold.pause),
+                      ),
+                wide
+                    ? TextButton.icon(
+                        onPressed: _clearBill,
+                        icon: const Icon(PhosphorIconsBold.trashSimple),
+                        label: const Text('Clear'),
+                      )
+                    : IconButton(
+                        tooltip: 'Clear this bill',
+                        onPressed: _clearBill,
+                        icon: const Icon(PhosphorIconsBold.trashSimple),
+                      ),
+              ],
+              if (context.screenWidth >= 1200)
+                Padding(
+                  padding: const EdgeInsets.only(right: Space.l, left: Space.xs),
+                  child: Center(
+                      child: Text('F2 search · F4 hold · F9 complete',
+                          style: TextStyle(color: inPlace ? Colors.white : AppColors.muted, fontSize: 13))),
                 ),
             ],
           ),
           body: Stack(children: [
-            body,
+            stockAsync.hasValue
+                ? body
+                : onPlace(!inPlace ? body : Card(margin: const EdgeInsets.all(Space.l), clipBehavior: Clip.antiAlias, child: body)),
             if (_incoming.isNotEmpty)
               Positioned(
-                top: Space.m,
+                top: bar + Space.m,
                 right: Space.m,
                 left: wide ? null : Space.m,
                 child: IgnorePointer(
@@ -657,6 +892,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     );
   }
 
+  Future<void> _clearBill() async {
+    if (_saving) return;
+    if (await confirmDialog(context,
+        title: 'Clear this bill?', message: 'All lines will be removed.', confirmLabel: 'Clear')) {
+      if (mounted && !_saving) ref.read(cartProvider.notifier).clear();
+    }
+  }
+
   void _openCheckoutSheet() {
     // The sheet is its own route: it must see this screen's cart (a bill
     // being edited has a cart of its own).
@@ -666,14 +909,20 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => UncontrolledProviderScope(
+      builder: (_) => UncontrolledProviderScope(
         container: container,
         child: FractionallySizedBox(
           heightFactor: 0.9,
-          child: _CheckoutPanel(onCheckout: () => _checkout(sheetContext: context), busy: _checkingOut),
+          // Its own messages: this screen's would come up behind it.
+          child: ScaffoldMessenger(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: _CheckoutPanel(onCheckout: _checkout, busy: _checkingOut, onSheet: (context) => _sheet = context),
+            ),
+          ),
         ),
       ),
-    );
+    ).whenComplete(() => _sheet = null);
   }
 }
 
@@ -693,9 +942,11 @@ Future<SaleInvoice?> openBillEditor(BuildContext context, WidgetRef ref, SaleInv
     showMessage(context, refusal, error: true);
     return null;
   }
-  final medicines = {
-    for (final s in (ref.read(stockIndexProvider).valueOrNull ?? const <String, StockSummary>{}).values)
-      s.medicine.id: s.medicine,
+  final stock = ref.read(stockIndexProvider).valueOrNull ?? const <String, StockSummary>{};
+  final medicines = {for (final s in stock.values) s.medicine.id: s.medicine};
+  final batches = {
+    for (final l in sale.lines)
+      for (final b in stock[l.medicineId]?.batches ?? const <Batch>[]) b.id: b,
   };
   // An udhaar bill must open with its account, or saving it would quietly
   // turn it into a cash bill.
@@ -716,7 +967,8 @@ Future<SaleInvoice?> openBillEditor(BuildContext context, WidgetRef ref, SaleInv
     fullscreenDialog: true,
     builder: (_) => ProviderScope(
       overrides: [
-        cartProvider.overrideWith((ref) => CartNotifier()..loadForEdit(sale, medicines: medicines, creditCustomer: customer)),
+        cartProvider.overrideWith((ref) => CartNotifier()
+          ..loadForEdit(sale, medicines: medicines, batches: batches, creditCustomer: customer)),
       ],
       child: const BillingScreen(editMode: true),
     ),
@@ -739,7 +991,7 @@ class _SearchField extends StatelessWidget {
       autofocus: context.isWide,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
-        hintText: 'Search medicine, generic or scan barcode',
+        hintText: 'Medicine, generic or barcode',
         prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
         suffixIcon: controller.text.isEmpty
             ? null
@@ -759,13 +1011,40 @@ class _SearchField extends StatelessWidget {
 }
 
 class _SearchResults extends StatelessWidget {
-  const _SearchResults({required this.results, required this.onPick, required this.query});
+  const _SearchResults(
+      {required this.results,
+      required this.onPick,
+      required this.query,
+      required this.marked,
+      required this.markedKey,
+      required this.inPlace});
   final List<StockSummary> results;
   final ValueChanged<StockSummary> onPick;
   final String query;
 
+  /// The row Enter picks, or null where there is no keyboard.
+  final int? marked;
+  final Key markedKey;
+  final bool inPlace;
+
   @override
   Widget build(BuildContext context) {
+    // Over the picture of a place they lie on a sheet, as long as they are.
+    if (inPlace) {
+      final side = context.isWide ? Space.l : Space.m;
+      return Align(
+        alignment: Alignment.topCenter,
+        child: Card(
+          margin: EdgeInsets.fromLTRB(side, Space.xs, side, Space.m),
+          clipBehavior: Clip.antiAlias,
+          child: results.isEmpty ? SizedBox(height: 210, child: _found(context)) : _found(context),
+        ),
+      );
+    }
+    return _found(context);
+  }
+
+  Widget _found(BuildContext context) {
     if (results.isEmpty) {
       return EmptyState(
         icon: PhosphorIconsBold.magnifyingGlassMinus,
@@ -775,17 +1054,22 @@ class _SearchResults extends StatelessWidget {
     }
     final text = Theme.of(context).textTheme;
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: Space.l),
+      shrinkWrap: inPlace,
+      padding: inPlace ? EdgeInsets.zero : const EdgeInsets.only(bottom: Space.l),
       itemCount: results.length,
       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
       itemBuilder: (context, i) {
         final s = results[i];
         final next = s.nextBatch;
         return FadeSlideIn(index: i, child: ListTile(
+          key: i == marked ? markedKey : null,
+          selected: i == marked,
+          selectedColor: Theme.of(context).colorScheme.onSurface,
+          selectedTileColor: AppColors.primaryContainer.withValues(alpha: 0.45),
           onTap: () => onPick(s),
           leading: MedicineIcon(name: s.medicine.name, packLabel: s.medicine.packSizeLabel),
           title: Row(children: [
-            Flexible(child: Text(s.medicine.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(s.medicine.name, maxLines: 2, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine)),
             const SizedBox(width: Space.s),
             ScheduleBadge(s.medicine.scheduleType),
           ]),
@@ -813,6 +1097,14 @@ class _CartList extends ConsumerWidget {
   const _CartList({required this.index});
   final Map<String, StockSummary> index;
 
+  /// Where the words of an empty bill stand, from the title down: under the
+  /// search box (72 high with its margins).
+  static const _wordsGap = 26.0, wordsAt = 72 + _wordsGap;
+
+  /// About how far down a bill of [rows] reaches, from the title down.
+  static double reach(BuildContext context, int rows) =>
+      rows == 0 ? 0 : 80 + rows * MediaQuery.textScalerOf(context).scale(context.isWide ? 81 : 107);
+
   static Future<void> _editPrice(BuildContext context, WidgetRef ref, int i, CartLine line) async {
     final choice = await showLinePriceDialog(context, line);
     if (choice != null) ref.read(cartProvider.notifier).setLineRate(i, choice.ratePaise);
@@ -821,184 +1113,223 @@ class _CartList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
-    if (!cart.hasAnything) {
-      return EmptyState(
-        icon: PhosphorIconsBold.basket,
-        title: 'New bill',
-        message: DeviceFeatures.isPhone
-            ? 'Search or scan a medicine to start.'
-            : 'Search a medicine, or press F3 to scan.',
-      );
-    }
+    final inPlace = ref.watch(placeProvider) != null;
+    final hint = DeviceFeatures.isPhone ? 'Search or scan a medicine to start.' : 'Search a medicine, or press F3 to scan.';
+    return FadeOnChange(
+      trigger: cart.hasAnything,
+      child: cart.hasAnything
+          ? Column(children: [
+              Reveal(
+                show: cart.broughtBackAt != null,
+                child: cart.broughtBackAt == null ? const SizedBox() : BroughtBackStrip(at: cart.broughtBackAt!, onSky: inPlace),
+              ),
+              Expanded(child: _lines(context, ref, cart)),
+            ])
+          : inPlace
+              ? Align(
+                  alignment: Alignment.topCenter,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(Space.l, _wordsGap, Space.l, Space.s),
+                    child: SkyWords(title: 'New bill', message: hint),
+                  ),
+                )
+              : EmptyState(icon: PhosphorIconsBold.basket, title: 'New bill', message: hint),
+    );
+  }
+
+  Widget _lines(BuildContext context, WidgetRef ref, CartState cart) {
     final text = Theme.of(context).textTheme;
     final batchById = {for (final s in index.values) for (final b in s.batches) b.id: b};
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.l),
-      itemCount: cart.lines.length + cart.returns.length,
-      separatorBuilder: (_, _) => const SizedBox(height: Space.s),
-      itemBuilder: (context, i) {
-        if (i >= cart.lines.length) {
-          final r = i - cart.lines.length;
-          return FadeSlideIn(
+    return ClosingList(
+      // In line with the search box above.
+      padding: EdgeInsets.symmetric(horizontal: context.isWide ? Space.l : Space.m, vertical: Space.s),
+      rows: [for (var i = 0; i < cart.lines.length + cart.returns.length; i++) _row(context, ref, cart, i, text, batchById)],
+    );
+  }
+
+  Widget _row(BuildContext context, WidgetRef ref, CartState cart, int i, TextTheme text, Map<String, Batch> batchById) {
+    if (i >= cart.lines.length) {
+      final r = i - cart.lines.length;
+      return FadeSlideIn(
+        key: ObjectKey(cart.returns[r]),
+        child: _ReturnRow(
             key: ValueKey('cart-return-$r'),
-            child: _ReturnRow(line: cart.returns[r], onRemove: () => ref.read(cartProvider.notifier).removeReturn(r)),
-          );
-        }
-        final line = cart.lines[i];
-        final batch = batchById[line.batchId];
-        // While editing a bill, what that bill already holds counts as available.
-        final available = (batch?.quantity ?? 0) + cart.heldOf(line.batchId);
-        final short = line.quantity > available;
-        final step = line.unitsPerPack > 1 ? line.unitsPerPack : 1;
-        final stock = index[line.medicineId];
-        final card = Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xs, Space.s),
-            child: Row(children: [
-              MedicineIcon(name: line.name, packLabel: stock?.medicine.packSizeLabel ?? '', size: 32),
-              const SizedBox(width: Space.m),
-              // The name has the whole top line beside the price: on a phone its
-              // strength ("100mg") must never be cut off.
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(
-                      child: DoubleClickArea(
-                        onDoubleClick: () => _editPrice(context, ref, i, line),
-                        child: Row(children: [
-                          Flexible(child: Text(line.name, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                          const SizedBox(width: Space.s),
-                          ScheduleBadge(line.scheduleType),
-                        ]),
-                      ),
-                    ),
-                    const SizedBox(width: Space.s),
-                    Tooltip(
-                      message: 'Change price (sell below MRP)',
-                      child: InkWell(
-                        key: ValueKey('price-$i'),
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () => _editPrice(context, ref, i, line),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 2),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (line.isDiscounted) ...[
-                              Text(formatRupees(line.mrpLinePaise),
-                                  style: text.bodySmall?.copyWith(
-                                      color: AppColors.muted, decoration: TextDecoration.lineThrough)),
-                              const SizedBox(width: Space.xs),
-                            ],
-                            Text(formatRupees(line.lineTotalPaise),
-                                style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
-                            const SizedBox(width: 2),
-                            const Icon(PhosphorIconsBold.pencilSimple, size: 14, color: AppColors.muted),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ]),
-                  Row(children: [
-                    Expanded(
-                      child: DoubleClickArea(
-                        onDoubleClick: () => _editPrice(context, ref, i, line),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(
-                            'Batch ${line.batchNumber} · Exp ${DateFormat('MM/yy').format(line.expiryDate)} · '
-                            '${formatRupees(line.mrpPaise)}${line.unitsPerPack > 1 ? '/${line.unitsPerPack}' : ''}',
-                            style: text.bodySmall?.copyWith(color: AppColors.muted),
-                            maxLines: 2,
-                          ),
-                          if (short)
-                            Text(available == 0 ? 'This batch just ran out — remove the line.' : 'Only $available left in this batch.',
-                                style: text.bodySmall?.copyWith(color: AppColors.danger)),
-                        ]),
-                      ),
-                    ),
-                    const SizedBox(width: Space.s),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      // One quiet pill: − quantity +, Apple-style.
-                      Container(
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: AppColors.scaffold,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          _StepButton(
-                            tooltip: step > 1 ? 'One pack less' : 'One less',
-                            icon: PhosphorIconsBold.minus,
-                            onPressed: () =>
-                                ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
-                          ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(6),
-                            onTap: stock == null
-                                ? null
-                                : () async {
-                                    // Editing one line: cap at what this line's batch holds.
-                                    final units = await showQuantityDialog(context,
-                                        stock: stock,
-                                        alreadyInBill: stock.sellableUnits - available,
-                                        initialUnits: line.quantity,
-                                        batchNumber: line.batchNumber);
-                                    if (units != null) {
-                                      final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
-                                      if (!ok && context.mounted) {
-                                        showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                                      }
-                                    }
-                                  },
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 36),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
-                                child: RollingText(
-                                  line.unitsPerPack > 1
-                                      ? PackUnits.describeFor(line.quantity, line.unitsPerPack, stock?.medicine.packSizeLabel ?? '')
-                                      : '${line.quantity}',
-                                  textAlign: TextAlign.center,
-                                  style: text.titleSmall,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _StepButton(
-                            tooltip: step > 1 ? 'One pack more' : 'One more',
-                            icon: PhosphorIconsBold.plus,
-                            onPressed: () {
-                              final ok =
-                                  ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
-                              if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
-                            },
-                          ),
-                        ]),
-                      ),
-                      const SizedBox(width: Space.xs),
-                      IconButton(
-                        tooltip: 'Remove line',
-                        visualDensity: VisualDensity.compact,
-                        style: quietDelete,
-                        icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
-                        onPressed: () => ref.read(cartProvider.notifier).remove(i),
-                      ),
-                    ]),
-                  ]),
-                ]),
+            line: cart.returns[r],
+            packLabel: index[cart.returns[r].medicineId]?.medicine.packSizeLabel ?? '',
+            onRemove: () => ref.read(cartProvider.notifier).removeReturn(r)),
+      );
+    }
+    final line = cart.lines[i];
+    final batch = batchById[line.batchId];
+    // While editing a bill, what that bill already holds counts as available.
+    final available = (batch?.quantity ?? 0) + cart.heldOf(line.batchId);
+    final short = line.quantity > available;
+    final step = line.unitsPerPack > 1 ? line.unitsPerPack : 1;
+    final stock = index[line.medicineId];
+    final details = DoubleClickArea(
+      onDoubleClick: () => _editPrice(context, ref, i, line),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FactsText(
+          [
+            'Batch ${line.batchNumber}',
+            'Exp ${DateFormat('MM/yy').format(line.expiryDate)}',
+            '${formatRupees(line.mrpPaise)}${line.unitsPerPack > 1 ? '/${line.unitsPerPack}' : ''}',
+          ],
+          style: text.bodySmall?.copyWith(color: AppColors.muted),
+        ),
+        Reveal(
+          show: short,
+          child: Text(
+              available == 0 ? 'This batch just ran out — remove the line.' : 'Only $available left in this batch.',
+              style: text.bodySmall?.copyWith(color: AppColors.danger)),
+        ),
+      ]),
+    );
+    // One quiet pill: − quantity +, Apple-style.
+    final stepper = Container(
+      height: 34,
+      decoration: BoxDecoration(
+        color: AppColors.scaffold,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        _StepButton(
+          tooltip: step > 1 ? 'One pack less' : 'One less',
+          icon: PhosphorIconsBold.minus,
+          onPressed: () =>
+              ref.read(cartProvider.notifier).setQuantity(i, line.quantity - step, available: available),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: stock == null
+              ? null
+              : () async {
+                  // Editing one line: cap at what this line's batch holds.
+                  final units = await showQuantityDialog(context,
+                      stock: stock,
+                      alreadyInBill: stock.sellableUnits - available,
+                      initialUnits: line.quantity,
+                      batchNumber: line.batchNumber);
+                  if (units != null) {
+                    final ok = ref.read(cartProvider.notifier).setQuantity(i, units, available: available);
+                    if (!ok && context.mounted) {
+                      showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+                    }
+                  }
+                },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+              child: RollingText(
+                line.unitsPerPack > 1
+                    ? PackUnits.describeFor(line.quantity, line.unitsPerPack, stock?.medicine.packSizeLabel ?? '')
+                    : '${line.quantity}',
+                textAlign: TextAlign.center,
+                style: text.titleSmall,
               ),
+            ),
+          ),
+        ),
+        _StepButton(
+          tooltip: step > 1 ? 'One pack more' : 'One more',
+          icon: PhosphorIconsBold.plus,
+          onPressed: () {
+            final ok =
+                ref.read(cartProvider.notifier).setQuantity(i, line.quantity + step, available: available);
+            if (!ok) showMessage(context, 'Batch ${line.batchNumber} has only $available.', error: true);
+          },
+        ),
+      ]),
+    );
+    final remove = IconButton(
+      tooltip: 'Remove line',
+      visualDensity: VisualDensity.compact,
+      style: quietDelete,
+      icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
+      onPressed: () => ref.read(cartProvider.notifier).remove(i),
+    );
+    final card = Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xs, Space.s),
+        child: Row(children: [
+          MedicineIcon(name: line.name, packLabel: stock?.medicine.packSizeLabel ?? '', size: 32),
+          const SizedBox(width: Space.m),
+          // The name has the whole top line beside the price: on a phone its
+          // strength ("100mg") must never be cut off.
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: DoubleClickArea(
+                    onDoubleClick: () => _editPrice(context, ref, i, line),
+                    child: Row(children: [
+                      // The badge stands right after the name, also after a name on two lines.
+                      Flexible(
+                        child: Text(line.name,
+                            style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine),
+                      ),
+                      const SizedBox(width: Space.s),
+                      ScheduleBadge(line.scheduleType),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: Space.s),
+                Tooltip(
+                  message: 'Change price (sell below MRP)',
+                  child: InkWell(
+                    key: ValueKey('price-$i'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _editPrice(context, ref, i, line),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 2),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (line.isDiscounted) ...[
+                          Text(formatRupees(line.mrpLinePaise),
+                              style: text.bodySmall?.copyWith(
+                                  color: AppColors.muted, decoration: TextDecoration.lineThrough)),
+                          const SizedBox(width: Space.xs),
+                        ],
+                        Text(formatRupees(line.lineTotalPaise),
+                            style: text.titleSmall?.copyWith(color: line.isDiscounted ? AppColors.accent : null)),
+                        const SizedBox(width: 2),
+                        const Icon(PhosphorIconsBold.pencilSimple, size: 14, color: AppColors.muted),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+              LayoutBuilder(builder: (context, box) {
+                if (box.maxWidth >= MediaQuery.textScalerOf(context).scale(400)) {
+                  return Row(children: [
+                    Expanded(child: details),
+                    const SizedBox(width: Space.s),
+                    stepper,
+                    const SizedBox(width: Space.xs),
+                    remove,
+                  ]);
+                }
+                // On a phone the facts keep the whole line, the quantity stands below.
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  details,
+                  const SizedBox(height: Space.xs),
+                  Row(children: [stepper, const Spacer(), remove]),
+                ]);
+              }),
             ]),
           ),
-        );
-        // Double-click the name (PC) or long-press the line (phone) to change its price.
-        return _CartRowAnimator(
-          key: ValueKey(line.batchId),
-          quantity: line.quantity,
-          child: GestureDetector(
-            onLongPress: () => _editPrice(context, ref, i, line),
-            child: card,
-          ),
-        );
-      },
+        ]),
+      ),
+    );
+    // Double-click the name (PC) or long-press the line (phone) to change its price.
+    return _CartRowAnimator(
+      key: ValueKey(line.batchId),
+      quantity: line.quantity,
+      child: GestureDetector(
+        onLongPress: () => _editPrice(context, ref, i, line),
+        child: card,
+      ),
     );
   }
 }
@@ -1066,6 +1397,24 @@ class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderS
   }
 }
 
+/// The counter's side of the bill, standing before the picture of a place.
+class _PanelSheet extends StatelessWidget {
+  const _PanelSheet({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const round = BorderRadius.only(topLeft: Radius.circular(20));
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: round,
+        boxShadow: [BoxShadow(color: Color(0x33081420), blurRadius: 24)],
+      ),
+      child: ClipRRect(borderRadius: round, child: Material(color: AppColors.scaffold, child: child)),
+    );
+  }
+}
+
 class _PhoneCheckoutBar extends ConsumerWidget {
   const _PhoneCheckoutBar({required this.onOpen, required this.busy});
   final VoidCallback onOpen;
@@ -1099,9 +1448,12 @@ class _PhoneCheckoutBar extends ConsumerWidget {
                   style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ]),
           ),
-          FilledButton(
-            onPressed: !cart.hasAnything || busy ? null : onOpen,
-            child: const Text('Checkout'),
+          Pressable(
+            enabled: cart.hasAnything && !busy,
+            child: FilledButton(
+              onPressed: !cart.hasAnything || busy ? null : onOpen,
+              child: const Text('Checkout'),
+            ),
           ),
         ]),
       ),
@@ -1110,9 +1462,12 @@ class _PhoneCheckoutBar extends ConsumerWidget {
 }
 
 class _CheckoutPanel extends ConsumerStatefulWidget {
-  const _CheckoutPanel({required this.onCheckout, required this.busy});
+  const _CheckoutPanel({required this.onCheckout, required this.busy, this.onSheet});
   final Future<void> Function() onCheckout;
   final bool busy;
+
+  /// Given on the phone's sheet: told where messages can be seen there.
+  final void Function(BuildContext area)? onSheet;
 
   @override
   ConsumerState<_CheckoutPanel> createState() => _CheckoutPanelState();
@@ -1171,139 +1526,204 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
     final credit = udhaarEnabled && cart.paymentMode == PaymentMode.credit;
     final busy = widget.busy || _localBusy;
 
-    return ListView(
-      padding: const EdgeInsets.all(Space.l),
-      children: [
-        const SectionHeader('Customer', icon: PhosphorIconsBold.userCircle),
-        if (credit)
-          _CreditCustomerPicker(selected: cart.creditCustomer, onChanged: notifier.setCreditCustomer)
-        else ...[
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Name (optional)',
-              prefixIcon: Icon(PhosphorIconsBold.user, size: 18),
-            ),
-            textCapitalization: TextCapitalization.words,
-            onChanged: (v) => notifier.setCustomer(name: v),
-          ),
-          const SizedBox(height: Space.s),
-          TextField(
-            controller: _phone,
-            decoration: const InputDecoration(
-              labelText: 'Mobile (WhatsApp bill)',
-              prefixIcon: Icon(PhosphorIconsBold.whatsappLogo, size: 18),
-            ),
-            keyboardType: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(15)],
-            onChanged: (v) => notifier.setCustomer(phone: v),
-          ),
-        ],
-        const SizedBox(height: Space.l),
-        const SectionHeader('Payment', icon: PhosphorIconsBold.wallet),
-        Wrap(spacing: Space.s, runSpacing: Space.s, children: [
-          for (final mode in PaymentMode.values.where((m) => udhaarEnabled || m != PaymentMode.credit))
-            ChoiceChip(
-              key: ValueKey('pay-${mode.name}'),
-              showCheckmark: false,
-              avatar: Icon(_paymentIcon(mode), size: 16),
-              label: Text(mode == PaymentMode.credit ? 'Udhaar' : mode.label),
-              selected: cart.paymentMode == mode,
-              onSelected: (_) => notifier.setPaymentMode(mode),
-            ),
-        ]),
-        if (cart.paymentMode == PaymentMode.split) ...[
-          const SizedBox(height: Space.m),
-          // Cash + UPI: type the cash; the rest of the bill is UPI.
-          TextField(
-            key: const ValueKey('split-cash'),
-            controller: _cash,
-            decoration: const InputDecoration(labelText: 'Cash received (₹)', prefixText: '₹ '),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,7}(\.\d{0,2})?'))],
-            onChanged: (v) => notifier.setCashPart(parseRupeesToPaise(v) ?? 0),
-          ),
+    final total = _total(context, cart, busy: busy);
+    // What to pay and the button stay where they are, whatever is above them.
+    // With hardly any height (a small phone with its keyboard open) they
+    // scroll with the rest instead.
+    return LayoutBuilder(builder: (context, box) {
+      final fixed = box.maxHeight >= 420;
+      final onSheet = widget.onSheet;
+      final list = ListView(
+        // The sheet's drag handle already leaves room above.
+        padding: EdgeInsets.fromLTRB(Space.l, onSheet != null ? 0 : Space.l, Space.l, Space.l),
+        children: [
+          const SectionHeader('Customer', icon: PhosphorIconsBold.userCircle),
           const SizedBox(height: Space.xs),
-          Builder(builder: (context) {
-            final ok = cart.cashPaise > 0 && cart.upiPaise > 0;
-            return Text(
-              cart.cashPaise <= 0
-                  ? 'Type the cash part — the rest is UPI.'
-                  : ok
-                      ? 'UPI: ${formatRupees(cart.upiPaise)}'
-                      : 'Cash is the whole bill — choose Cash instead.',
-              key: const ValueKey('split-upi'),
-              style: text.bodyMedium?.copyWith(
-                  color: ok ? AppColors.accent : AppColors.warning, fontWeight: ok ? FontWeight.w600 : null),
-            );
-          }),
-        ],
-        const Divider(height: Space.xl * 1.5),
-        AmountRow('MRP total', formatRupees(cart.mrpTotalPaise)),
-        if (cart.mrpTotalPaise > cart.subtotalPaise)
-          AmountRow('Lower prices', '−${formatRupees(cart.mrpTotalPaise - cart.subtotalPaise)}'),
-        InkWell(
-          key: const ValueKey('bill-discount-row'),
-          borderRadius: BorderRadius.circular(6),
-          onTap: cart.isEmpty
-              ? null
-              : () async {
-                  final paise = await showBillDiscountDialog(context,
-                      subtotalPaise: cart.subtotalPaise, currentPaise: cart.appliedBillDiscountPaise);
-                  if (paise != null) notifier.setBillDiscount(paise);
-                },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(children: [
-              Icon(PhosphorIconsBold.tag, size: 16, color: AppColors.accent),
-              const SizedBox(width: Space.xs),
-              Expanded(
-                child: Text(cart.appliedBillDiscountPaise > 0 ? 'Discount' : 'Add discount',
-                    style: text.bodyMedium?.copyWith(color: AppColors.accent)),
+          if (credit)
+            _CreditCustomerPicker(selected: cart.creditCustomer, onChanged: notifier.setCreditCustomer)
+          else ...[
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Name (optional)',
+                prefixIcon: Icon(PhosphorIconsBold.user, size: 18),
               ),
-              Text(cart.appliedBillDiscountPaise > 0 ? '−${formatRupees(cart.appliedBillDiscountPaise)}' : '',
-                  style: text.bodyMedium),
+              textCapitalization: TextCapitalization.words,
+              onChanged: (v) => notifier.setCustomer(name: v),
+            ),
+            const SizedBox(height: Space.m),
+            TextField(
+              controller: _phone,
+              decoration: const InputDecoration(
+                labelText: 'Mobile (WhatsApp bill)',
+                prefixIcon: Icon(PhosphorIconsBold.whatsappLogo, size: 18),
+              ),
+              keyboardType: TextInputType.phone,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(15)],
+              onChanged: (v) => notifier.setCustomer(phone: v),
+            ),
+            // Someone the shop has billed before: their name fills itself in,
+            // and what they took last time is one tap away.
+            if (cart.editing == null) KnownCustomerHint(mobile: cart.customerPhone),
+          ],
+          const SizedBox(height: Space.l),
+          const SectionHeader('Payment', icon: PhosphorIconsBold.wallet),
+          SlidingOptions<PaymentMode>(
+            value: cart.paymentMode,
+            onChanged: notifier.setPaymentMode,
+            options: [
+              for (final mode in PaymentMode.values.where((m) => udhaarEnabled || m != PaymentMode.credit))
+                SlidingOption(
+                  key: ValueKey('pay-${mode.name}'),
+                  value: mode,
+                  icon: _paymentIcon(mode),
+                  label: mode == PaymentMode.credit ? 'Udhaar' : mode.label,
+                ),
+            ],
+          ),
+          Reveal(
+            show: cart.paymentMode == PaymentMode.split,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: Space.m),
+              // Cash + UPI: type the cash; the rest of the bill is UPI.
+              TextField(
+                key: const ValueKey('split-cash'),
+                controller: _cash,
+                decoration: const InputDecoration(labelText: 'Cash received (₹)', prefixText: '₹ '),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,7}(\.\d{0,2})?'))],
+                onChanged: (v) => notifier.setCashPart(parseRupeesToPaise(v) ?? 0),
+              ),
+              const SizedBox(height: Space.xs),
+              Builder(builder: (context) {
+                final ok = cart.cashPaise > 0 && cart.upiPaise > 0;
+                return Text(
+                  cart.cashPaise <= 0
+                      ? 'Type the cash part — the rest is UPI.'
+                      : ok
+                          ? 'UPI: ${formatRupees(cart.upiPaise)}'
+                          : 'Cash is the whole bill — choose Cash instead.',
+                  key: const ValueKey('split-upi'),
+                  style: text.bodyMedium?.copyWith(
+                      color: ok ? AppColors.accent : AppColors.warning, fontWeight: ok ? FontWeight.w600 : null),
+                );
+              }),
             ]),
           ),
-        ),
-        for (final slab in summary.slabs)
-          AmountRow('GST ${rate(slab.rate)}% (on ${formatRupees(slab.taxablePaise)})', formatRupees(slab.gstPaise)),
-        AmountRow('Taxable value', formatRupees(summary.taxablePaise)),
-        AmountRow('Round off', formatRupees(summary.roundOffPaise)),
-        const Divider(height: Space.l),
-        if (cart.returns.isNotEmpty) ...[
-          AmountRow('Bill', formatRupees(summary.payablePaise)),
-          AmountRow('Returned medicines', '−${formatRupees(cart.returnPaise)}'),
-        ],
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            Expanded(
-              child: Text(cart.returns.isEmpty ? 'Payable' : (cart.toPayPaise >= 0 ? 'To pay' : 'Give back'),
-                  style: text.titleMedium),
+          const Divider(height: Space.xl * 1.5),
+          AmountRow('MRP total', formatRupees(cart.mrpTotalPaise)),
+          Reveal(
+            show: cart.mrpTotalPaise > cart.subtotalPaise,
+            child: AmountRow('Lower prices', '−${formatRupees(cart.mrpTotalPaise - cart.subtotalPaise)}'),
+          ),
+          InkWell(
+            key: const ValueKey('bill-discount-row'),
+            borderRadius: BorderRadius.circular(6),
+            onTap: cart.isEmpty
+                ? null
+                : () async {
+                    final paise = await showBillDiscountDialog(context,
+                        subtotalPaise: cart.subtotalPaise, currentPaise: cart.appliedBillDiscountPaise);
+                    if (paise != null) notifier.setBillDiscount(paise);
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(children: [
+                Icon(PhosphorIconsBold.tag, size: 16, color: AppColors.accent),
+                const SizedBox(width: Space.xs),
+                Expanded(
+                  child: Text(cart.appliedBillDiscountPaise > 0 ? 'Discount' : 'Add discount',
+                      style: text.bodyMedium?.copyWith(color: AppColors.accent)),
+                ),
+                Text(cart.appliedBillDiscountPaise > 0 ? '−${formatRupees(cart.appliedBillDiscountPaise)}' : '',
+                    style: text.bodyMedium),
+              ]),
             ),
-            const SizedBox(width: Space.s),
-            CountUpAmount(cart.toPayPaise.abs(),
-                key: const ValueKey('to-pay'),
-                style: text.titleMedium?.copyWith(color: cart.toPayPaise < 0 ? AppColors.danger : null),
-                textAlign: TextAlign.right),
-          ]),
+          ),
+          for (final slab in summary.slabs)
+            AmountRow('GST ${rate(slab.rate)}% (on ${formatRupees(slab.taxablePaise)})', formatRupees(slab.gstPaise)),
+          AmountRow('Taxable value', formatRupees(summary.taxablePaise)),
+          Reveal(
+            show: summary.roundOffPaise != 0,
+            child: AmountRow('Round off', formatRupees(summary.roundOffPaise)),
+          ),
+          if (!fixed) ...[const Divider(height: Space.l), total],
+        ],
+      );
+      return Column(children: [
+        Expanded(
+          child: onSheet == null
+              ? list
+              : MessageArea(
+                  child: Builder(builder: (context) {
+                    onSheet(context);
+                    return list;
+                  }),
+                ),
         ),
-        const SizedBox(height: Space.l),
-        FilledButton(
+        if (fixed)
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              border: const Border(top: BorderSide(color: AppColors.border)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 14, offset: const Offset(0, -4))],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.l, Space.l), child: total),
+            ),
+          ),
+      ]);
+    });
+  }
+
+  /// What is to be paid, and the button that saves the bill.
+  Widget _total(BuildContext context, CartState cart, {required bool busy}) {
+    final text = Theme.of(context).textTheme;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Reveal(
+        show: ScheduleCompliance.requiresPrescriptionRecord(cart.schedules),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: Space.s),
+          child: Text('Schedule H1/X: doctor details next.',
+              style: text.bodySmall?.copyWith(color: AppColors.warning)),
+        ),
+      ),
+      Reveal(
+        show: cart.returns.isNotEmpty,
+        child: Column(children: [
+          AmountRow('Bill', formatRupees(cart.summary.payablePaise)),
+          AmountRow('Returned medicines', '−${formatRupees(cart.returnPaise)}'),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          Expanded(
+            child: Text(cart.returns.isEmpty ? 'Payable' : (cart.toPayPaise >= 0 ? 'To pay' : 'Give back'),
+                style: text.titleMedium),
+          ),
+          const SizedBox(width: Space.s),
+          CountUpAmount(cart.toPayPaise.abs(),
+              key: const ValueKey('to-pay'),
+              style: text.titleLarge?.copyWith(color: cart.toPayPaise < 0 ? AppColors.danger : null),
+              textAlign: TextAlign.right),
+        ]),
+      ),
+      const SizedBox(height: Space.m),
+      Pressable(
+        enabled: cart.hasAnything && !busy,
+        child: FilledButton(
           onPressed: !cart.hasAnything || busy ? null : _complete,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           child: busy
               ? const ButtonSpinner()
-              : Text(cart.editing != null ? 'Save changes' : (cart.isEmpty ? 'Complete return' : 'Complete sale')),
+              : Text(cart.editing != null
+                  ? 'Save changes'
+                  : (cart.isEmpty && cart.returns.isNotEmpty ? 'Complete return' : 'Complete sale')),
         ),
-        if (ScheduleCompliance.requiresPrescriptionRecord(cart.schedules)) ...[
-          const SizedBox(height: Space.s),
-          Text('Schedule H1/X item on bill — you\'ll be asked for patient & doctor details.',
-              style: text.bodySmall?.copyWith(color: AppColors.warning)),
-        ],
-      ],
-    );
+      ),
+    ]);
   }
 }
 
@@ -1580,8 +2000,9 @@ class _StepButton extends StatelessWidget {
 /// A medicine handed back on this bill: shown under the lines sold, its
 /// value taken off what the customer pays.
 class _ReturnRow extends StatelessWidget {
-  const _ReturnRow({required this.line, required this.onRemove});
+  const _ReturnRow({super.key, required this.line, required this.packLabel, required this.onRemove});
   final ReturnLine line;
+  final String packLabel;
   final VoidCallback onRemove;
 
   @override
@@ -1591,25 +2012,36 @@ class _ReturnRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.xs, Space.s),
         child: Row(children: [
-          const Icon(PhosphorIconsBold.arrowUUpLeft, size: 26, color: AppColors.warning),
+          const SizedBox(width: 32, child: Icon(PhosphorIconsBold.arrowUUpLeft, size: 26, color: AppColors.warning)),
           const SizedBox(width: Space.m),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(child: Text(line.name, style: text.titleSmall, overflow: TextOverflow.ellipsis)),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: Text(line.name, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
                 const SizedBox(width: Space.s),
-                const Pill('Return', foreground: AppColors.warning, background: AppColors.warningContainer),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 2),
+                  child: Text('−${formatRupees(line.refundPaise)}', style: text.titleSmall?.copyWith(color: AppColors.danger)),
+                ),
               ]),
-              Text('Batch ${line.batchNumber} · ${PackUnits.describe(line.quantity, line.unitsPerPack)} back to stock',
-                  style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 2),
+              Row(children: [
+                const Pill('Return', foreground: AppColors.warning, background: AppColors.warningContainer),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: FactsText(
+                    ['Batch ${line.batchNumber}', '${PackUnits.describeFor(line.quantity, line.unitsPerPack, packLabel)} back to stock'],
+                    style: text.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove return',
+                  visualDensity: VisualDensity.compact,
+                  style: quietDelete,
+                  icon: const Icon(PhosphorIconsBold.trashSimple, size: 20),
+                  onPressed: onRemove,
+                ),
+              ]),
             ]),
-          ),
-          Text('−${formatRupees(line.refundPaise)}', style: text.titleSmall?.copyWith(color: AppColors.danger)),
-          IconButton(
-            tooltip: 'Remove return',
-            icon: const Icon(PhosphorIconsBold.x, size: 18),
-            color: AppColors.muted,
-            onPressed: onRemove,
           ),
         ]),
       ),

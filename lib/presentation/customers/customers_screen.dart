@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../domain/models/customer_credit.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'customer_dialogs.dart';
@@ -32,7 +33,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
     final customers = ref.watch(customersProvider);
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const Text('Udhaar (customer credit)'),
         actions: [
           IconButton(
@@ -58,11 +59,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('Total outstanding ${formatRupees(total)}', style: text.titleMedium),
                 const SizedBox(height: Space.s),
-                TextField(
-                  controller: _query,
-                  decoration: const InputDecoration(hintText: 'Search name or mobile', prefixIcon: Icon(PhosphorIconsBold.magnifyingGlass)),
-                  onChanged: (_) => setState(() {}),
-                ),
+                SearchBox(controller: _query, hint: 'Search name or mobile', onChanged: (_) => setState(() {})),
                 const SizedBox(height: Space.s),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -125,10 +122,10 @@ class CustomerLedgerScreen extends ConsumerWidget {
     final ledger = ref.watch(ledgerProvider(customerId));
     final text = Theme.of(context).textTheme;
     if (customer == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
+      return const Scaffold(appBar: TopBar(), body: Center(child: CircularProgressIndicator()));
     }
     return Scaffold(
-      appBar: AppBar(title: Text(customer.name, overflow: TextOverflow.ellipsis)),
+      appBar: TopBar(title: Text(customer.name, overflow: TextOverflow.ellipsis)),
       body: SafeArea(
         child: Column(children: [
           Padding(
@@ -149,12 +146,11 @@ class CustomerLedgerScreen extends ConsumerWidget {
                       ),
                     ]),
                   ),
-                  FilledButton.icon(
+                  FilledButton(
                     onPressed: customer.outstandingBalancePaise <= 0
                         ? null
                         : () => showReceivePaymentDialog(context, ref, customer),
-                    icon: const Icon(PhosphorIconsBold.coins),
-                    label: const Text('Receive'),
+                    child: const Text('Receive'),
                   ),
                 ]),
               ),

@@ -1,3 +1,4 @@
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -18,7 +19,9 @@ import '../domain/services/stock_adjustment.dart';
 import '../domain/services/billing_calculator.dart';
 import '../domain/services/checkout_engine.dart';
 import '../domain/services/sale_edit.dart';
+import '../domain/services/saved_once.dart';
 import '../domain/services/invoice_number.dart';
+import '../domain/services/known_customer.dart';
 import '../domain/services/master_corrections.dart';
 import '../domain/services/stock_receipt.dart';
 import 'pharmacy_repository.dart';
@@ -61,6 +64,23 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   CollectionReference<Map<String, dynamic>> get _distributors => _store.collection('distributors');
   CollectionReference<Map<String, dynamic>> get _supplierBills => _store.collection('supplierBills');
   CollectionReference<Map<String, dynamic>> get _supplierPayments => _store.collection('supplierPayments');
+
+  /// Runs [body] as one transaction. When another device changed one of its
+  /// records at the same moment, Firestore runs it again by itself; but the
+  /// rules may look first (a bill number must be exactly the next one, what
+  /// is on record can't be written over) and refuse it. So a refusal is
+  /// believed only when it comes again on fresh records.
+  Future<T> _transact<T>(Future<T> Function(Transaction tx) body, {int tries = 4}) async {
+    for (var left = tries - 1;; left--) {
+      try {
+        return await _db.runTransaction<T>(body);
+      } on FirebaseException catch (e) {
+        if (e.code != 'permission-denied' || left <= 0) rethrow;
+        // Not all at once again.
+        await Future<void>.delayed(Duration(milliseconds: 80 + Random().nextInt(240)));
+      }
+    }
+  }
 
   /// Firestore documents are limited to 1 MiB; keep the picture well under.
   static const maxImageBytes = 900 * 1024;
@@ -131,6 +151,16 @@ class FirestorePharmacyRepository implements PharmacyRepository {
           .get();
 
   @override
+  Future<List<SaleInvoice>> salesOfMobile(String mobile) async {
+    final spellings = KnownCustomer.spellings(mobile);
+    if (spellings.isEmpty) return const [];
+    // One field, so no index of its own; a read per bill of this customer.
+    final q = await _sales.where('customerPhone', whereIn: spellings).get();
+    return q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
   Stream<SaleInvoice?> watchSale(String saleId) =>
       _sales.doc(saleId).snapshots().map((d) => d.exists ? SaleInvoice.fromMap(_read(d)) : null);
 
@@ -154,6 +184,12 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
+  Future<HistoryPage<PurchaseRecord>> readPurchases(DateTime from, DateTime to) async {
+    final q = await _between(_purchases, from, to);
+    return (items: q.docs.map((d) => PurchaseRecord.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
+  }
+
+  @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) => _purchases
       .orderBy('createdAt', descending: true)
       .limit(limit)
@@ -173,14 +209,34 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       .snapshots()
       .map((q) => q.docs.map((d) => CreditLedgerEntry.fromMap(_read(d))).toList());
 
+  /// Where something is saved: under [id], so that a second try finds what
+  /// the first one saved, or as a new record.
+  static DocumentReference<Map<String, dynamic>> _recordIn(CollectionReference<Map<String, dynamic>> all, String? id) =>
+      id == null || id.isEmpty ? all.doc() : all.doc(id);
+
   @override
   Future<SaleInvoice> checkout(CheckoutRequest request) {
-    final saleRef = _sales.doc();
-    return _db.runTransaction<SaleInvoice>((tx) async {
+    final firstRef = _recordIn(_sales, request.saleId);
+    final spareRef = _sales.doc();
+    return _transact<SaleInvoice>((tx) async {
       final now = DateTime.now();
       final counterRef = _store.collection('counters').doc(InvoiceNumber.financialYear(now));
 
       // ---- reads (all before any write) ----
+      // On record already, and only the answer was lost: Firestore repeats a
+      // transaction by itself when the internet drops, and so does the
+      // counter. The medicines must not be sold a second time.
+      final firstSnap = await tx.get(firstRef);
+      final saved = SavedOnce.sale(firstSnap.exists ? SaleInvoice.fromMap(_read(firstSnap)) : null);
+      if (saved != null) return saved;
+      var saleRef = firstRef;
+      if (firstSnap.exists) {
+        // That one was cancelled since: this is a new sale, and also only one.
+        final again = await tx.get(spareRef);
+        if (again.exists) return SaleInvoice.fromMap(_read(again));
+        saleRef = spareRef;
+      }
+
       final counterSnap = await tx.get(counterRef);
       final batches = <String, Batch>{};
       for (final id in request.lines.map((l) => l.batchId).toSet()) {
@@ -218,7 +274,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
         createdBy: actor.uid,
         createdByName: actor.name,
         customerName: customer?.name ??
-            (request.customerName.trim().isEmpty ? 'Walk-in Customer' : request.customerName.trim()),
+            (request.customerName.trim().isEmpty ? SaleInvoice.walkIn : request.customerName.trim()),
         customerPhone: customer?.phoneNumber ?? request.customerPhone.trim(),
         customerId: customer?.id,
         paymentMode: request.paymentMode,
@@ -271,7 +327,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     requireManager(actor, 'cancel a sale');
     final trimmed = reason.trim();
     if (trimmed.isEmpty) throw const OperationException(['Enter a reason for cancelling.']);
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final saleSnap = await tx.get(_sales.doc(saleId));
       if (!saleSnap.exists) throw const OperationException(['Sale not found.']);
       final sale = SaleInvoice.fromMap(_read(saleSnap));
@@ -340,10 +396,12 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   @override
   Future<SaleInvoice> editSale(String saleId, CheckoutRequest request) async {
     requireManager(actor, 'edit a bill');
-    final newRef = _sales.doc();
-    return _db.runTransaction<SaleInvoice>((tx) async {
+    final newRef = _recordIn(_sales, request.saleId);
+    return _transact<SaleInvoice>((tx) async {
       final now = DateTime.now();
       // ---- reads (all before any write) ----
+      final saved = await tx.get(newRef); // corrected already: see checkout
+      if (saved.exists) return SaleInvoice.fromMap(_read(saved));
       final oldSnap = await tx.get(_sales.doc(saleId));
       if (!oldSnap.exists) throw const OperationException(['Bill not found.']);
       final old = SaleInvoice.fromMap(_read(oldSnap));
@@ -405,7 +463,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
         actorName: actor.name,
         now: now,
         customerName: newCustomer?.name ??
-            (request.customerName.trim().isEmpty ? 'Walk-in Customer' : request.customerName.trim()),
+            (request.customerName.trim().isEmpty ? SaleInvoice.walkIn : request.customerName.trim()),
         customerPhone: newCustomer?.phoneNumber ?? request.customerPhone.trim(),
         customerId: newCustomer?.id,
       );
@@ -463,26 +521,35 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   @override
   Future<bool> receiveStock(StockReceipt receipt) async {
     requireManager(actor, 'receive stock');
+    final purchaseRef = _recordIn(_purchases, receipt.id);
     try {
-      await _receiveStock(receipt, withAccounts: true);
+      await _receiveStock(receipt, purchaseRef, withAccounts: true);
       return true;
     } on FirebaseException catch (e) {
       // Until the owner publishes the rules for Purchase & Payment, the
       // supplier-bill part is refused; the stock itself must still go in.
       if (e.code != 'permission-denied' || receipt.distributorId.isEmpty) rethrow;
-      await _receiveStock(receipt, withAccounts: false);
+      await _receiveStock(receipt, purchaseRef, withAccounts: false);
       return false;
     }
   }
 
-  Future<void> _receiveStock(StockReceipt receipt, {required bool withAccounts}) async {
+  Future<void> _receiveStock(StockReceipt receipt, DocumentReference<Map<String, dynamic>> purchaseRef,
+      {required bool withAccounts}) async {
     final medicine = receipt.medicine.copyWith(storeId: storeId);
     final batchRef = _batches.doc(receipt.batchId);
     final medicineRef = _medicines.doc(medicine.id);
-    final purchaseRef = _purchases.doc();
 
-    await _db.runTransaction<void>((tx) async {
+    // Without the rules for the accounts every line is refused at first:
+    // asked twice is enough to know.
+    await _transact<void>(tries: withAccounts ? 2 : 4, (tx) async {
       final now = DateTime.now();
+      final saved = await tx.get(purchaseRef); // in stock already: see checkout
+      if (saved.exists) {
+        final problem = SavedOnce.receiptProblem(PurchaseRecord.fromMap(_read(saved)), receipt);
+        if (problem != null) throw AlreadySavedException(problem);
+        return;
+      }
       final medicineSnap = await tx.get(medicineRef);
       final batchSnap = await tx.get(batchRef);
       final existing = batchSnap.exists ? Batch.fromMap(_read(batchSnap)) : null;
@@ -562,16 +629,30 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     });
   }
 
+  /// The return that is on record under [ref] already (see [checkout]).
+  Future<SaleReturn?> _savedReturn(Transaction tx, DocumentReference<Map<String, dynamic>> ref,
+      String? Function(SaleReturn before) problemOf) async {
+    final snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    final before = SaleReturn.fromMap(_read(snap));
+    final problem = problemOf(before);
+    if (problem != null) throw AlreadySavedException(problem);
+    return before;
+  }
+
   @override
   Future<SaleReturn> returnSaleItems({
     required String saleId,
     required Map<int, int> units,
     required RefundMode refundMode,
     String reason = '',
+    String? id,
   }) async {
     requireManager(actor, 'take back a return');
-    final returnRef = _returns.doc();
-    return _db.runTransaction<SaleReturn>((tx) async {
+    final returnRef = _recordIn(_returns, id);
+    return _transact<SaleReturn>((tx) async {
+      final saved = await _savedReturn(tx, returnRef, (before) => SavedOnce.returnProblem(before, units, refundMode));
+      if (saved != null) return saved;
       final saleSnap = await tx.get(_sales.doc(saleId));
       if (!saleSnap.exists) throw const OperationException(['Bill not found.']);
       final sale = SaleInvoice.fromMap(_read(saleSnap));
@@ -665,13 +746,16 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     String invoiceNumber = '',
     String customerName = '',
     String reason = '',
+    String? id,
   }) async {
     requireManager(actor, 'take back a return');
     final early = LooseReturn.problems(lines, refundMode);
     if (early.isNotEmpty) throw OperationException(early);
-    final returnRef = _returns.doc();
-    return _db.runTransaction<SaleReturn>((tx) async {
+    final returnRef = _recordIn(_returns, id);
+    return _transact<SaleReturn>((tx) async {
       // All reads first (a Firestore transaction rule), then the writes.
+      final saved = await _savedReturn(tx, returnRef, (before) => SavedOnce.looseReturnProblem(before, lines, refundMode));
+      if (saved != null) return saved;
       final back = <String, int>{};
       for (final l in lines) {
         back.update(l.batchId, (v) => v + l.quantity, ifAbsent: () => l.quantity);
@@ -700,7 +784,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
         storeId: storeId,
         saleId: saleId,
         invoiceNumber: invoiceNumber,
-        customerName: customerName.trim().isEmpty ? 'Walk-in Customer' : customerName.trim(),
+        customerName: customerName.trim().isEmpty ? SaleInvoice.walkIn : customerName.trim(),
         lines: lines,
         refundMode: refundMode,
         reason: reason.trim(),
@@ -755,7 +839,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final problems = adjustment.problems();
     if (problems.isNotEmpty) throw OperationException(problems);
     final ref = _batches.doc(batchId);
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final snap = await tx.get(ref); // read first (Rule 3)
       if (!snap.exists) throw const OperationException(['Batch not found.']);
       final batch = Batch.fromMap(_read(snap));
@@ -819,7 +903,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final problems = supplierBillProblems(bill);
     if (problems.isNotEmpty) throw OperationException(problems);
     final distRef = _distributors.doc(bill.distributorId);
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final ref = _supplierBills.doc(bill.id);
       final snap = await tx.get(ref);
       final distSnap = await tx.get(distRef);
@@ -856,7 +940,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final problems = supplierPaymentProblems(payment);
     if (problems.isNotEmpty) throw OperationException(problems);
     final distRef = _distributors.doc(payment.distributorId);
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final ref = _supplierPayments.doc(payment.id);
       final snap = await tx.get(ref);
       final distSnap = await tx.get(distRef);
@@ -915,7 +999,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     // Transactions can't query, so find the batch ids first, then read each
     // inside the transaction before writing (Rule 3).
     final ids = (await _batches.where('medicineId', isEqualTo: medicineId).get()).docs.map((d) => d.id).toList();
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final medSnap = await tx.get(_medicines.doc(medicineId));
       if (!medSnap.exists) throw const OperationException(['Medicine not found.']);
       final medicine = Medicine.fromMap(_read(medSnap));
@@ -951,7 +1035,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final problems = correction.problems(DateTime.now());
     if (problems.isNotEmpty) throw OperationException(problems);
     final ref = _batches.doc(batchId);
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
       final snap = await tx.get(ref); // read first (Rule 3)
       if (!snap.exists) throw const OperationException(['Batch not found.']);
       final batch = Batch.fromMap(_read(snap));
@@ -998,7 +1082,8 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     if (amountPaise <= 0) throw const OperationException(['Enter the amount received.']);
     final customerRef = _customers.doc(customerId);
     final entryRef = customerRef.collection('ledger').doc();
-    await _db.runTransaction<void>((tx) async {
+    await _transact<void>((tx) async {
+      if ((await tx.get(entryRef)).exists) return; // repeated by itself: see checkout
       final snap = await tx.get(customerRef);
       if (!snap.exists) throw const OperationException(['Customer not found.']);
       final customer = CustomerCredit.fromMap(_read(snap));

@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/models/app_user.dart';
 import '../domain/models/bill_scan.dart';
 import '../platform/device_features.dart';
+import '../state/appearance.dart';
 import '../state/providers.dart';
 import 'accounts/purchase_payment_screen.dart';
 import 'billing/billing_screen.dart';
@@ -17,6 +21,9 @@ import 'scan/scan_billing.dart' show PhoneStartup;
 import 'scan/scan_screen.dart';
 import 'sales/bill_history_screen.dart';
 import 'sales/returns_screen.dart';
+import 'scenery/art.dart';
+import 'scenery/scenery.dart';
+import 'scenery/top_bar.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
@@ -94,6 +101,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       }
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 10),
+        persist: false, // it may not lie over the counter until someone answers it
+        behavior: SnackBarBehavior.floating,
+        margin: messageMargin(context),
         content: Text('New supplier bill${s.createdByName.isEmpty ? '' : ' from ${s.createdByName}'}'
             '${s.draft.invoiceNumber.isEmpty ? '' : ' · ${s.draft.invoiceNumber}'}'),
         action: SnackBarAction(
@@ -106,6 +116,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    // A page elsewhere can lead back to a section ("Bill again" → Billing).
+    ref.listen(homeTabProvider, (_, tab) {
+      if (tab != null && tab != _index) setState(() => _index = tab);
+    });
     final user = ref.watch(currentUserProvider)!;
     final udhaarEnabled = ref.watch(storeProvider).valueOrNull?.udhaarEnabled ?? false;
     final destinations = _destinationsFor(user.role, udhaarEnabled: udhaarEnabled);
@@ -139,46 +153,73 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }
 
     if (context.usesRail) {
+      // A theme with a place runs its picture along the top of the whole
+      // window: the rail's end of it here, the rest behind the screen's title.
+      final place = ref.watch(placeProvider);
+      final head = place == null ? 0.0 : kToolbarHeight;
+      final rail = Row(children: [
+        // A short window (resized small, or a laptop split-view) must never
+        // overflow the rail — scroll it instead of clipping, below its head.
+        Padding(
+          padding: EdgeInsets.only(top: head),
+          child: SingleChildScrollView(
+            child: SizedBox(
+              // Header plus about 80 px per destination (icon, two-line
+              // label room, spacing), or the full window if taller.
+              height: math.max(
+                MediaQuery.sizeOf(context).height - head,
+                (place == null ? 160.0 : 128.0) + destinations.length * 80,
+              ),
+              child: Builder(
+                builder: (context) => NavigationRail(
+                  selectedIndex: _index,
+                  labelType: NavigationRailLabelType.all,
+                  leading: _RailHeader(user: user, onPicture: place != null),
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationRailDestination(
+                        icon: icon(d, d.icon),
+                        selectedIcon: icon(d, d.selectedIcon),
+                        label: Text(d.label == paymentsLabel ? 'Payments' : d.label),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          // A soft fade between sections; each keeps its place and state.
+          child: FadeOnChange(
+            trigger: _index,
+            child: IndexedStack(
+              index: _index,
+              children: [for (final d in destinations) d.builder()],
+            ),
+          ),
+        ),
+      ]);
       return Scaffold(
-        body: SafeArea(
-          child: Row(children: [
-            // A short window (resized small, or a laptop split-view) must
-            // never overflow the rail — scroll it instead of clipping.
-            SingleChildScrollView(
-              child: SizedBox(
-                // Header plus about 80 px per destination (icon, two-line
-                // label room, spacing), or the full window if taller.
-                height: [MediaQuery.sizeOf(context).height, 160.0 + destinations.length * 80].reduce((a, b) => a > b ? a : b),
-                child: Builder(
-                  builder: (context) => NavigationRail(
-                    selectedIndex: _index,
-                    labelType: NavigationRailLabelType.all,
-                    leading: _RailHeader(user: user),
-                    onDestinationSelected: _select,
-                    destinations: [
-                      for (final d in destinations)
-                        NavigationRailDestination(
-                          icon: icon(d, d.icon),
-                          selectedIcon: icon(d, d.selectedIcon),
-                          label: Text(d.label == paymentsLabel ? 'Payments' : d.label),
-                        ),
-                    ],
-                  ),
+        // On a phone held sideways the clock stands on the page itself.
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.dark,
+          child: SafeArea(
+            // Built the same way in every theme: changing it must not start
+            // the screens anew, with what is typed on them.
+            child: Stack(children: [
+              SceneWindow(left: _railWidth, width: context.screenWidth, child: rail),
+              if (place != null)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: _railWidth,
+                  height: kToolbarHeight,
+                  child: _RailTop(place: place, onPage: const {'Billing', 'Scan'}.contains(destinations[_index].label)),
                 ),
-              ),
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(
-              // A soft fade between sections; each keeps its place and state.
-              child: FadeOnChange(
-                trigger: _index,
-                child: IndexedStack(
-                  index: _index,
-                  children: [for (final d in destinations) d.builder()],
-                ),
-              ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       );
     }
@@ -215,9 +256,40 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
+/// The rail and the line beside it.
+const _railWidth = 89.0;
+
+/// The rail's end of the picture, with the shop's sign on it.
+class _RailTop extends StatelessWidget {
+  const _RailTop({required this.place, required this.onPage});
+  final Place place;
+
+  /// Whether the open screen stands in the place as a whole (see ScenePage).
+  final bool onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return SceneWindow(
+      left: 0,
+      width: window.width,
+      child: Stack(fit: StackFit.expand, children: [
+        if (onPage)
+          Scenery(place: place, width: window.width, still: true, frame: (_) => SceneSpec.page(window, left: _railWidth, words: 1))
+        else
+          SceneStrip(place: place, edge: AppColors.surface, words: false),
+        const Center(child: Icon(PhosphorIconsBold.firstAidKit, color: Colors.white, size: 28)),
+      ]),
+    );
+  }
+}
+
 class _RailHeader extends ConsumerWidget {
-  const _RailHeader({required this.user});
+  const _RailHeader({required this.user, this.onPicture = false});
   final AppUser user;
+
+  /// The shop's sign stands on the picture above.
+  final bool onPicture;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -228,7 +300,7 @@ class _RailHeader extends ConsumerWidget {
       child: SizedBox(
         width: 88,
         child: Column(children: [
-          Icon(PhosphorIconsBold.firstAidKit, color: AppColors.primary, size: 32),
+          if (!onPicture) Icon(PhosphorIconsBold.firstAidKit, color: AppColors.primary, size: 32),
           const SizedBox(height: Space.xs),
           Text(user.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
               style: text.labelSmall),
@@ -260,7 +332,7 @@ class _MorePage extends ConsumerWidget {
     final cloud = ref.watch(cloudModeProvider);
     final shop = ref.watch(storeProvider).valueOrNull?.name ?? 'MedBills';
     return Scaffold(
-      appBar: AppBar(title: const Text('More')),
+      appBar: const TopBar(title: Text('More')),
       body: ListView(
         padding: const EdgeInsets.all(Space.l),
         children: [

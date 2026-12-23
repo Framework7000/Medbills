@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException, TransactionHandler;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuskha_pms/data/firestore_pharmacy_repository.dart';
@@ -29,6 +30,30 @@ const owner = Actor(uid: 'u-owner', name: 'Owner', role: UserRole.owner);
 const counter = Actor(uid: 'u-counter', name: 'Counter', role: UserRole.counterStaff);
 
 typedef RepoFactory = PharmacyRepository Function(Actor actor);
+
+/// A store whose rules refuse the next [refusals] transactions, as they do
+/// when another device was a moment faster.
+class _Crowded extends FakeFirebaseFirestore {
+  int refusals = 0;
+
+  /// The next save gets through, but its answer is lost: Firestore runs it
+  /// again by itself.
+  bool answerLost = false;
+
+  @override
+  Future<T> runTransaction<T>(TransactionHandler<T> transactionHandler,
+      {Duration timeout = const Duration(seconds: 30), int maxAttempts = 5}) async {
+    if (refusals > 0) {
+      refusals--;
+      throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
+    }
+    if (answerLost) {
+      answerLost = false;
+      await super.runTransaction(transactionHandler, timeout: timeout, maxAttempts: maxAttempts);
+    }
+    return super.runTransaction(transactionHandler, timeout: timeout, maxAttempts: maxAttempts);
+  }
+}
 
 void main() {
   group('LocalPharmacyRepository', () {
@@ -76,6 +101,77 @@ void main() {
       expect(audit.single['refId'], id);
       expect(audit.single['details'], allOf(contains('expiry 12/'), contains('→ 01/2029'), contains('MRP'), contains('→ ₹35')));
       expect(audit.single['details'], isNot(contains('cost')), reason: 'only what changed is listed');
+    });
+
+    group('two devices at the same moment: the rules refuse the slower one,', () {
+      late _Crowded crowded;
+      late FirestorePharmacyRepository repo;
+      final dolo = receipt(medicine('dolo'));
+      final one = CheckoutRequest(
+        saleId: 'bill-1',
+        lines: [CheckoutLineRequest(medicineId: 'dolo', batchId: dolo.batchId, quantity: 15)],
+        paymentMode: PaymentMode.cash,
+      );
+
+      setUp(() async {
+        crowded = _Crowded();
+        repo = FirestorePharmacyRepository(crowded, storeId: storeId, actor: owner);
+        await repo.receiveStock(dolo);
+      });
+
+      test('and it is tried again by itself: sold once, received once, supplier bill and all', () async {
+        crowded.refusals = 2;
+        await repo.checkout(one);
+        expect(crowded.refusals, 0);
+        expect((await repo.watchBatches().first).single.quantity, 135);
+        expect(await repo.watchRecentSales().first, hasLength(1));
+
+        crowded.refusals = 1;
+        expect(await repo.receiveStock(receipt(medicine('dolo'), packs: 1, supplierInvoiceNumber: 'SD/102')), isTrue);
+        expect((await repo.watchBatches().first).single.quantity, 150);
+        expect((await repo.watchSupplierBills().first).map((b) => b.billNumber), contains('SD/102'));
+      });
+
+      test('or saved twice by Firestore itself, when only the answer was lost: still one of each', () async {
+        Future<int> left() async => (await repo.watchBatches().first).single.quantity;
+        Future<int> bills() async => (await repo.watchRecentSales().first).length;
+        crowded.answerLost = true;
+        final first = await repo.checkout(one);
+        expect((await left(), await bills()), (135, 1));
+        // Cancelled, then sold again from the same bill on the counter.
+        await repo.cancelSale(first.id, 'Wrong medicine');
+        crowded.answerLost = true;
+        final again = await repo.checkout(one);
+        expect(again.id, isNot(first.id));
+        expect((await left(), await bills()), (135, 2));
+
+        crowded.answerLost = true;
+        await repo.receiveStock(receipt(medicine('dolo'), packs: 1));
+        expect(await left(), 150);
+        crowded.answerLost = true;
+        await repo.returnSaleItems(saleId: again.id, units: {0: 5}, refundMode: RefundMode.cash);
+        expect(await left(), 155);
+        crowded.answerLost = true;
+        final edited = await repo.checkout(CheckoutRequest(lines: one.lines, paymentMode: PaymentMode.cash));
+        crowded.answerLost = true;
+        await repo.editSale(edited.id, CheckoutRequest(lines: one.lines, paymentMode: PaymentMode.upi));
+        expect(await left(), 140);
+        expect((await repo.watchRecentSales().first).where((s) => !s.isCancelled), hasLength(2));
+      });
+
+      test('but what is really not allowed is said so, after a few tries', () async {
+        crowded.refusals = 100;
+        await expectLater(
+            repo.checkout(one), throwsA(isA<FirebaseException>().having((e) => e.code, 'code', 'permission-denied')));
+        expect(crowded.refusals, 96);
+        expect((await repo.watchBatches().first).single.quantity, 150);
+      });
+
+      test('and stock still goes in where the rules for the supplier accounts are missing', () async {
+        crowded.refusals = 2;
+        expect(await repo.receiveStock(receipt(medicine('dolo'), packs: 1)), isFalse);
+        expect((await repo.watchBatches().first).single.quantity, 165);
+      });
     });
 
     test('documents carry storeId and live under the store (Rule 8)', () async {
@@ -148,6 +244,124 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     expect(await stock(), 115);
     final sales = await repo.watchRecentSales().first;
     expect(sales.map((s) => s.invoiceNumber), containsAll([first.invoiceNumber, second.invoiceNumber]));
+  });
+
+  group('the internet drops before the answer is back, and it is tried again:', () {
+    CheckoutRequest bill(String id, {int units = 30, int discount = 0}) => CheckoutRequest(
+          saleId: id,
+          lines: [CheckoutLineRequest(medicineId: 'dolo', batchId: doloBatchId, quantity: units)],
+          billDiscountPaise: discount,
+          paymentMode: PaymentMode.cash,
+        );
+    Future<int> refunded(String id) async => (await repo.watchSale(id).first)!.refundedPaise;
+    Future<List<SaleReturn>> returns() =>
+        repo.returnsBetween(DateTime.now().subtract(const Duration(hours: 1)), DateTime.now().add(const Duration(hours: 1)));
+
+    test('a bill is one sale, its stock goes once, and the next bill gets the next number', () async {
+      final first = await repo.checkout(bill('bill-1'));
+      final again = await repo.checkout(bill('bill-1'));
+      expect(first.id, 'bill-1');
+      expect((again.id, again.invoiceNumber, again.payablePaise), (first.id, first.invoiceNumber, first.payablePaise));
+      expect(await stock(), 120);
+      expect(await repo.watchRecentSales().first, hasLength(1));
+
+      final next = await repo.checkout(bill('bill-2'));
+      int serial(SaleInvoice s) => int.parse(RegExp(r'(\d+)$').firstMatch(s.invoiceNumber)!.group(1)!);
+      expect(serial(next), serial(first) + 1);
+      expect(await stock(), 90);
+    });
+
+    test('a bill changed in between comes back as it was saved', () async {
+      final first = await repo.checkout(bill('bill-1'));
+      final again = await repo.checkout(bill('bill-1', units: 45, discount: 500));
+      expect(again.unitsByBatch, {doloBatchId: 30});
+      expect(again.payablePaise, first.payablePaise);
+      expect(await stock(), 120);
+    });
+
+    test('a bill cancelled since may be sold again as a new one; one edited since may not', () async {
+      final first = await repo.checkout(bill('bill-1'));
+      await repo.cancelSale('bill-1', 'Wrong medicine');
+      final again = await repo.checkout(bill('bill-1'));
+      expect(again.id, isNot('bill-1'));
+      expect(again.invoiceNumber, isNot(first.invoiceNumber));
+      expect((await repo.watchSale('bill-1').first)!.isCancelled, isTrue, reason: 'the cancelled bill stays as it is');
+      expect(await stock(), 120);
+
+      final second = await repo.checkout(bill('bill-2'));
+      await repo.editSale('bill-2', bill('bill-2b', units: 15));
+      await expectLater(
+        repo.checkout(bill('bill-2')),
+        throwsA(isA<CheckoutException>().having((e) => e.problems.single, 'why', contains(second.invoiceNumber))),
+      );
+      expect(await stock(), 105);
+    });
+
+    test('an edit is made once', () async {
+      final sale = await repo.checkout(bill('bill-1'));
+      final edited = await repo.editSale(sale.id, bill('bill-1b', units: 45));
+      final again = await repo.editSale(sale.id, bill('bill-1b', units: 45));
+      expect(again.id, edited.id);
+      expect(again.unitsByBatch, {doloBatchId: 45});
+      expect(await stock(), 105);
+      final all = await repo.watchRecentSales().first;
+      expect(all, hasLength(2), reason: 'the old copy and the corrected one');
+      expect(all.where((s) => !s.isCancelled), hasLength(1));
+    });
+
+    test('stock is received once, and counted once on the supplier\'s bill', () async {
+      final delivery = receipt(dolo, id: 'in-1', packs: 4, supplierInvoiceNumber: 'SD/777');
+      expect(await repo.receiveStock(delivery), isTrue);
+      expect(await repo.receiveStock(delivery), isTrue);
+      expect(await stock(), 210);
+      expect((await repo.purchasesOf('dolo')).where((p) => p.supplierInvoiceNumber == 'SD/777'), hasLength(1));
+      final owed = (await repo.watchSupplierBills().first).singleWhere((b) => b.billNumber == 'SD/777');
+      expect(owed.itemsPaise, 4 * 2400);
+
+      // Typed differently the second time: said, never added on top.
+      await expectLater(
+        repo.receiveStock(receipt(dolo, id: 'in-1', packs: 5, supplierInvoiceNumber: 'SD/777')),
+        throwsA(isA<OperationException>().having((e) => e.problems.single, 'why', contains('4 × 15'))),
+      );
+      expect(await stock(), 210);
+    });
+
+    test('a return from a bill is taken and refunded once', () async {
+      await repo.checkout(bill('bill-1'));
+      Future<SaleReturn> back(int units) =>
+          repo.returnSaleItems(saleId: 'bill-1', units: {0: units}, refundMode: RefundMode.cash, id: 'ret-1');
+      final first = await back(15);
+      final again = await back(15);
+      expect((again.id, again.refundPaise), (first.id, first.refundPaise));
+      expect(await stock(), 135);
+      expect(await refunded('bill-1'), first.refundPaise);
+      expect(await returns(), hasLength(1));
+      await expectLater(back(30), throwsA(isA<OperationException>()));
+      expect(await stock(), 135);
+    });
+
+    test('a medicine handed back on a bill, or without one, is taken once', () async {
+      final sale = await repo.checkout(bill('bill-1'));
+      final line = LooseReturn.line(medicine: dolo, batch: (await repo.watchBatches().first).single, units: 15);
+      Future<SaleReturn> onBill({int? paise}) => repo.returnMedicines(
+            id: 'bill-1',
+            lines: [paise == null ? line : ReturnLine.fromMap({...line.toMap(), 'refundPaise': paise})],
+            refundMode: RefundMode.cash,
+            saleId: sale.id,
+            invoiceNumber: sale.invoiceNumber,
+          );
+      await onBill();
+      await onBill();
+      expect(await stock(), 135);
+      expect(await refunded('bill-1'), line.refundPaise);
+      await expectLater(onBill(paise: 100), throwsA(isA<OperationException>()));
+
+      Future<SaleReturn> loose() => repo.returnMedicines(id: 'loose-1', lines: [line], refundMode: RefundMode.upi);
+      await loose();
+      expect((await loose()).id, 'loose-1');
+      expect(await stock(), 150);
+      expect(await returns(), hasLength(2));
+    });
   });
 
   test('overselling is rejected and leaves stock untouched (Rule 3)', () async {
@@ -449,6 +663,25 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     expect(ledger.billCount, 320);
     expect(ledger.soldUnits, 320);
     expect(ledger.receivedUnits, 150 + 600);
+  });
+
+  test('every bill of a mobile number, however it was typed; the receipts of any stretch of days', () async {
+    Future<SaleInvoice> to(String phone) => repo.checkout(CheckoutRequest(
+          lines: [CheckoutLineRequest(medicineId: 'dolo', batchId: doloBatchId, quantity: 1)],
+          paymentMode: PaymentMode.cash,
+          customerPhone: phone,
+        ));
+    final a = await to('9876543210');
+    final b = await to('+91 98765 43210');
+    await to('9000000000');
+    await to('');
+    expect({for (final s in await repo.salesOfMobile('098765 43210')) s.id}, {a.id, b.id});
+    expect(await repo.salesOfMobile('98765'), isEmpty);
+
+    final now = DateTime.now();
+    final page = await repo.readPurchases(now.subtract(const Duration(days: 1)), now.add(const Duration(days: 1)));
+    expect(page.items.map((p) => p.medicineId), ['dolo']);
+    expect((await repo.readPurchases(DateTime(2020), DateTime(2021))).items, isEmpty);
   });
 
   test('one bill, cancelled bills, edited bills and returns can each be followed live', () async {

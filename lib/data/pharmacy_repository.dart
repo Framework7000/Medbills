@@ -47,6 +47,13 @@ class OperationException implements Exception {
   String toString() => problems.join('\n');
 }
 
+/// An earlier try got through without its answer, and what is being saved
+/// now is not the same: the message says what is on record. Trying again
+/// can't change that.
+class AlreadySavedException extends OperationException {
+  AlreadySavedException(String saved) : super([saved]);
+}
+
 /// Everything the app reads and writes for one store. Implementations:
 /// [FirestorePharmacyRepository] (shared by every device, real-time) and
 /// [LocalPharmacyRepository] (in-memory demo, used by the web preview and tests).
@@ -68,6 +75,10 @@ abstract class PharmacyRepository {
   /// not be every bill.
   Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to);
 
+  /// Every bill made for a mobile number, however it was typed then
+  /// ("98765 43210", "+919876543210"), newest first.
+  Future<List<SaleInvoice>> salesOfMobile(String mobile);
+
   /// One bill, live, however old it is. Null if there is no such bill.
   Stream<SaleInvoice?> watchSale(String saleId);
 
@@ -82,6 +93,9 @@ abstract class PharmacyRepository {
   /// Every stock receipt of one medicine, however old, newest first.
   Future<List<PurchaseRecord>> purchasesOf(String medicineId);
 
+  /// Every stock receipt entered in [from, to), newest first.
+  Future<HistoryPage<PurchaseRecord>> readPurchases(DateTime from, DateTime to);
+
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200});
   Stream<List<CustomerCredit>> watchCustomers();
   Stream<List<CreditLedgerEntry>> watchLedger(String customerId);
@@ -89,6 +103,10 @@ abstract class PharmacyRepository {
   /// Atomically validates the bill against current stock, decrements the
   /// batches, issues the next invoice number, and records the sale (plus the
   /// credit-ledger entry for udhaar sales). Throws [CheckoutException].
+  ///
+  /// Asking again with the same [CheckoutRequest.saleId] returns the sale
+  /// that is on record. The same holds for a receipt's [StockReceipt.id] and
+  /// the `id` of a return: what was saved once is never saved twice.
   Future<SaleInvoice> checkout(CheckoutRequest request);
 
   /// Marks a sale cancelled with a reason, returns its stock, reverses any
@@ -117,6 +135,7 @@ abstract class PharmacyRepository {
     required Map<int, int> units,
     required RefundMode refundMode,
     String reason = '',
+    String? id,
   });
 
   /// Medicines brought back without their bill, or handed back while a new
@@ -131,6 +150,7 @@ abstract class PharmacyRepository {
     String invoiceNumber = '',
     String customerName = '',
     String reason = '',
+    String? id,
   });
 
   Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to);

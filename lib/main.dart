@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'firebase_options.dart';
 import 'presentation/app.dart';
+import 'presentation/scenery/scenery.dart';
 import 'presentation/theme.dart';
+import 'state/appearance.dart';
 import 'state/providers.dart';
 
 /// The installed apps (iPhone, Mac, Windows, Android) always use the shared
@@ -16,8 +18,14 @@ import 'state/providers.dart';
 /// unless built with `--dart-define=ENABLE_FIREBASE_WEB=true`.
 const _firebaseOnWeb = bool.fromEnvironment('ENABLE_FIREBASE_WEB');
 
+/// The look chosen on this device, read first: the app opens in its own
+/// colours instead of changing to them.
+Appearance _look = const Appearance();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _look = await AppearanceNotifier.load().timeout(const Duration(seconds: 2), onTimeout: () => _look);
+  SceneClock.instance.start();
   if (kIsWeb && !_firebaseOnWeb) {
     _run(cloud: false);
     return;
@@ -44,7 +52,10 @@ Future<void> _startCloud() async {
 
 void _run({required bool cloud}) {
   runApp(ProviderScope(
-    overrides: [cloudModeProvider.overrideWithValue(cloud)],
+    overrides: [
+      cloudModeProvider.overrideWithValue(cloud),
+      appearanceProvider.overrideWith((ref) => AppearanceNotifier(_look)),
+    ],
     child: const MedBillsApp(),
   ));
 }
@@ -58,7 +69,7 @@ class _StartupFailed extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
+      theme: buildThemeFor(_look.palette),
       home: Builder(
         builder: (context) => Scaffold(
           body: Center(
@@ -82,7 +93,7 @@ class _StartupFailed extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
                   const SizedBox(height: Space.l),
-                  FilledButton.icon(onPressed: onRetry, icon: const Icon(PhosphorIconsBold.arrowClockwise), label: const Text('Try again')),
+                  FilledButton(onPressed: onRetry, child: const Text('Try again')),
                 ]),
               ),
             ),

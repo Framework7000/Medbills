@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../data/pharmacy_repository.dart' show AlreadySavedException;
 import '../../domain/services/scanned_code.dart';
 import '../../domain/models/batch.dart';
 import '../../domain/models/bill_scan.dart';
@@ -23,6 +24,7 @@ import '../../platform/device_features.dart';
 import '../scan/barcode_scanner_screen.dart' show openContinuousScanner, ScanFeedback;
 import '../scan/smart_camera.dart' show smartCameraAvailable;
 import '../../state/providers.dart';
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'distributor_field.dart';
@@ -349,22 +351,11 @@ class _BillScanListState extends ConsumerState<BillScanList> {
         final scans = all.where((s) => _matches(s, q)).toList();
         final field = Padding(
           padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.s),
-          child: TextField(
+          child: SearchBox(
             key: const ValueKey('bill-scan-search'),
             controller: _search,
+            hint: 'Search supplier, bill no., medicine…',
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
-              hintText: 'Search supplier, bill no., medicine…',
-              isDense: true,
-              suffixIcon: q.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(PhosphorIconsBold.x),
-                      onPressed: () => setState(_search.clear),
-                    ),
-            ),
           ),
         );
         if (scans.isEmpty) {
@@ -454,12 +445,17 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     }
   }
 
-  StockReceipt? _receiptFor(BillDraftLine line, BillDraft draft, List<String> problems) {
+  /// [index]: the line's place on the bill, which also names its purchase
+  /// record. So one line is received once, whatever happens to the internet
+  /// and however many devices press Receive.
+  StockReceipt? _receiptFor(int index, BillDraft draft, List<String> problems) {
+    final line = draft.lines[index];
     final medicine = _resolveMedicine(ref, line.medicineId);
     if (medicine == null) problems.add('Choose the medicine.');
     if (line.expiryMonth == null || line.expiryYear == null) problems.add('Enter the expiry.');
     if (medicine == null || line.expiryMonth == null || line.expiryYear == null) return null;
     final receipt = StockReceipt(
+      id: '${widget.scanId}-${index + 1}',
       medicine: medicine,
       batchNumber: line.batchNumber,
       expiryMonth: line.expiryMonth!,
@@ -496,7 +492,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     final receipts = <int, StockReceipt>{};
     for (final i in todo) {
       final problems = <String>[];
-      final r = _receiptFor(draft.lines[i], draft, problems);
+      final r = _receiptFor(i, draft, problems);
       if (r == null) {
         _lineErrors[i] = problems.join(' ');
       } else {
@@ -556,7 +552,13 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
       draft = draft.withReceivedFrom(live?.draft);
       if (draft.lines[entry.key].received) continue;
       try {
-        if (!await repo.receiveStock(entry.value)) billRefused = true;
+        try {
+          if (!await repo.receiveStock(entry.value)) billRefused = true;
+        } on AlreadySavedException catch (e) {
+          // In stock from an earlier try, with other figures: it is received,
+          // and the line says as what.
+          _lineErrors[entry.key] = friendlyError(e);
+        }
         final lines = [...draft.lines];
         lines[entry.key] = lines[entry.key].copyWith(received: true);
         draft = draft.copyWith(lines: lines);
@@ -656,7 +658,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
     final scan = scans.valueOrNull?.where((s) => s.id == widget.scanId).firstOrNull;
     if (scan == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Supplier bill')),
+        appBar: const TopBar(title: Text('Supplier bill')),
         body: scans.hasError ? ErrorPanel(message: friendlyError(scans.error!)) : const Center(child: CircularProgressIndicator()),
       );
     }
@@ -827,7 +829,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: TopBar(
           title: Text(scan.status == BillScanStatus.draft ? 'Check supplier bill' : 'Supplier bill'),
           actions: [
             if (editable)
@@ -1018,13 +1020,7 @@ class _HeaderDialogState extends State<_HeaderDialog> {
             icon: const Icon(PhosphorIconsBold.calendar, size: 18),
             label: Text(_date == null ? 'Bill date' : DateFormat('d MMM yyyy').format(_date!)),
             onPressed: () async {
-              final now = DateTime.now();
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _date != null && !_date!.isAfter(now) ? _date! : now,
-                firstDate: DateTime(now.year - 2),
-                lastDate: now,
-              );
+              final picked = await pickDay(context, current: _date, first: DateTime(DateTime.now().year - 3));
               if (picked != null) setState(() => _date = picked);
             },
           ),
@@ -1045,6 +1041,7 @@ class _HeaderDialogState extends State<_HeaderDialog> {
           onPressed: () => Navigator.pop(
             context,
             BillDraft(
+              payment: widget.draft.payment,
               supplierName: _supplier.text.trim(),
               supplierGstin: _gstin.text.trim().toUpperCase(),
               supplierDrugLicence: _dl.text.trim(),

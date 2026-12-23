@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/medicine_sales.dart';
 import '../../domain/services/pack_units.dart';
 import '../inventory/inventory_screen.dart' show MedicineDetailScreen;
+import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -56,7 +56,7 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
     final profit = all.fold<int>(0, (s, r) => s + r.profitPaise);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Medicines sold')),
+      appBar: const TopBar(title: Text('Medicines sold')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 860),
@@ -71,23 +71,10 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
                 style: text.bodyMedium?.copyWith(color: AppColors.muted),
               ),
               const SizedBox(height: Space.m),
-              TextField(
+              SearchBox(
                 key: const ValueKey('sold-search'),
                 controller: _search,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
-                  hintText: 'Search a medicine',
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear',
-                          icon: const Icon(PhosphorIconsBold.x),
-                          onPressed: () => setState(() {
-                            _search.clear();
-                            _query = '';
-                          }),
-                        ),
-                ),
+                hint: 'Search a medicine',
                 onChanged: (v) => setState(() => _query = v),
               ),
               const SizedBox(height: Space.s),

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../data/pharmacy_repository.dart' show AlreadySavedException;
+import '../../domain/models/batch.dart';
 import '../../domain/models/date_value.dart';
 import '../../domain/models/medicine.dart';
 import '../../domain/models/purchase_record.dart';
@@ -15,6 +17,7 @@ import '../../domain/services/stock_summary.dart';
 import '../../state/providers.dart';
 import '../../platform/device_features.dart';
 import '../scan/scan_flows.dart';
+import '../scenery/top_bar.dart';
 import 'bill_scan_screen.dart';
 import 'distributor_field.dart';
 import 'medicine_picker.dart';
@@ -34,7 +37,7 @@ class PurchasesScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Purchases (stock in)')),
+      appBar: const TopBar(title: Text('Purchases (stock in)')),
       body: SupplierBillDropZone(
         child: context.isWide
             ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -92,6 +95,10 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
   final _rate = TextEditingController();
   final _mrp = TextEditingController();
   Medicine? _medicine;
+
+  /// The purchase record of the entry being typed, so that pressing Receive
+  /// again after the internet dropped never takes the same stock in twice.
+  String? _receiptId;
   late int _expiryYear;
   int? _expiryMonth;
   bool _busy = false;
@@ -111,8 +118,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
   }
 
   Future<void> _pickBillDate() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(context: context, firstDate: DateTime(now.year - 3), lastDate: now, initialDate: _billDate);
+    final d = await pickDay(context, current: _billDate, first: DateTime(DateTime.now().year - 3));
     if (d != null) setState(() => _billDate = d);
   }
 
@@ -130,11 +136,22 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
     super.dispose();
   }
 
+  /// The medicine of this line. A rate and MRP filled for another medicine
+  /// must not stay behind on this one.
+  void _use(Medicine m) {
+    if (_medicine != null && _medicine!.id != m.id) {
+      _rate.clear();
+      _mrp.clear();
+    }
+    _receiptId = null;
+    _medicine = m;
+  }
+
   Future<void> _chooseMedicine() async {
     final chosen = await pickMedicine(context);
     if (chosen == null || !mounted) return;
     setState(() {
-      _medicine = chosen.medicine;
+      _use(chosen.medicine);
       _prefillFromHistory(chosen.medicine);
       if (chosen.referenceMrpPaise > 0 && _mrp.text.isEmpty) {
         _mrp.text = formatRupees(chosen.referenceMrpPaise, symbol: false).replaceAll(',', '');
@@ -153,17 +170,23 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
     final scan = await scanPackPhoto(context, medicines: medicines);
     if (scan == null || !mounted) return;
     final info = scan.info;
+    final now = DateTime.now();
+    final expired = info.hasExpiry && Batch.endOfMonth(info.expiryYear!, info.expiryMonth!).isBefore(now);
     setState(() {
-      _medicine = scan.medicine;
+      _use(scan.medicine);
+      _prefillFromHistory(scan.medicine);
       if (info.batchNumber != null) _batch.text = info.batchNumber!;
-      if (info.hasExpiry) {
+      // Month and year together or not at all: a year that can't be right
+      // (or a pack already expired) is left for the person to look at.
+      _expiryMonth = null;
+      if (info.hasExpiry && !expired && info.expiryYear! <= now.year + 10) {
         _expiryMonth = info.expiryMonth;
-        final now = DateTime.now().year;
-        if (info.expiryYear! >= now && info.expiryYear! <= now + 10) _expiryYear = info.expiryYear!;
+        _expiryYear = info.expiryYear!;
       }
       final mrp = info.mrpPaise ?? ref.read(catalogueProvider).byId(scan.medicine.catalogueId ?? scan.medicine.id)?.referenceMrpPaise;
       if (mrp != null && mrp > 0) _mrp.text = formatRupees(mrp, symbol: false).replaceAll(',', '');
     });
+    if (expired) showMessage(context, 'This pack has expired. Don\'t take it into stock.', error: true);
   }
 
   Future<void> _submit() async {
@@ -173,7 +196,9 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+    final repo = ref.read(repositoryProvider)!;
     final receipt = StockReceipt(
+      id: _receiptId ??= repo.newId(),
       medicine: _medicine!,
       batchNumber: _batch.text,
       expiryMonth: _expiryMonth!,
@@ -195,7 +220,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
     }
     setState(() => _busy = true);
     try {
-      final onBill = await ref.read(repositoryProvider)!.receiveStock(receipt);
+      final onBill = await repo.receiveStock(receipt);
       if (!mounted) return;
       showMessage(
         context,
@@ -204,8 +229,22 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         '${onBill ? '' : '\nStock saved, but the supplier bill was not: the owner must publish the new database rules (see INSTALL).'}',
         error: !onBill,
       );
-      // Keep supplier + invoice for the next line of the same delivery.
-      setState(() {
+      _nextEntry();
+    } on AlreadySavedException catch (e) {
+      // In stock since the try before: this entry is done, as it was then.
+      if (!mounted) return;
+      showMessage(context, friendlyError(e), error: true);
+      _nextEntry();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Keeps supplier + invoice for the next line of the same delivery.
+  void _nextEntry() => setState(() {
+        _receiptId = null;
         _medicine = null;
         _expiryMonth = null;
         for (final c in [_batch, _packs, _rate, _mrp]) {
@@ -213,12 +252,6 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
         }
         _free.text = '0';
       });
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -279,9 +312,7 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
               : null,
         ),
         _RecentMedicines(onPick: (m) => setState(() {
-              _medicine = m;
-              _rate.clear();
-              _mrp.clear();
+              _use(m);
               _prefillFromHistory(m);
             })),
         Card(
@@ -359,8 +390,8 @@ class _ReceiveStockFormState extends ConsumerState<_ReceiveStockForm> {
           TextFormField(
             controller: _rate,
             decoration: InputDecoration(
-              labelText: 'Purchase rate ₹/${perPack > 1 ? 'pack' : 'unit'}',
-              helperText: 'Net of discount, incl. GST',
+              labelText: 'Rate ₹/${perPack > 1 ? 'pack' : 'unit'}',
+              helperText: 'After discount, with GST',
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (_) => setState(() {}),
