@@ -1,5 +1,6 @@
 import '../../state/appearance.dart';
 import 'art.dart';
+import 'christmas.dart';
 import 'forest.dart';
 import 'light.dart';
 import 'ocean.dart';
@@ -17,6 +18,7 @@ extension PlaceArt on Place {
         Place.ocean => OceanArt.words,
         Place.underwater => ReefArt.words,
         Place.space => SpaceArt.words,
+        Place.christmas => ChristmasArt.words,
       };
 
   /// The drawing for one size, made once and kept (a few sizes at a time).
@@ -28,6 +30,7 @@ extension PlaceArt on Place {
           Place.ocean => OceanArt(spec),
           Place.underwater => ReefArt(spec),
           Place.space => SpaceArt(spec),
+          Place.christmas => ChristmasArt(spec),
         };
     _kept[key] = art;
     if (_kept.length > 12) _kept.remove(_kept.keys.first);

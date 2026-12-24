@@ -3,6 +3,10 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 24 Dec 2026: 1.5.0 — Christmas theme
+
+- Settings → Appearance → Christmas (first in the list). See CLAUDE.md.
+
 ## 24 Dec 2026: 1.4.0 — four places, friends, counter help (see CLAUDE.md)
 
 - Themes with a place (forest, ocean, underwater, space) in the light of the

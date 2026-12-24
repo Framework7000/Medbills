@@ -1,0 +1,170 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../state/appearance.dart';
+import '../widgets/common.dart' show reduceMotion;
+import 'christmas.dart';
+import 'scenery.dart';
+
+/// A string of small coloured lights along the top of the window, in the
+/// Christmas theme. They hang above the title and never blink: each takes
+/// some seconds to come and go.
+class FairyLights extends ConsumerWidget {
+  const FairyLights({super.key, this.left = 0, this.still = false});
+
+  /// Where this piece of the string begins, seen from the window's left.
+  final double left;
+  final bool still;
+
+  static const height = 17.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final moves = !still &&
+        ref.watch(appearanceProvider.select((a) => a.motion)) &&
+        !reduceMotion(context) &&
+        TickerMode.valuesOf(context).enabled &&
+        Visibility.of(context);
+    final night = ref.watch(sceneLightProvider).night;
+    return RepaintBoundary(
+      child: CustomPaint(size: const Size(double.infinity, height), painter: _Lights(left: left, night: night, moves: moves)),
+    );
+  }
+}
+
+class _Lights extends CustomPainter {
+  _Lights({required this.left, required this.night, required this.moves}) : super(repaint: moves ? SceneClock.instance : null);
+  final double left;
+  final double night;
+  final bool moves;
+
+  /// From one hook to the next, and how many lamps hang between them.
+  static const _span = 126.0, _lamps = 6;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final wire = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0xFF123A2C).withValues(alpha: 0.75);
+    final t = SceneClock.instance.time;
+    canvas
+      ..save()
+      ..translate(-left, 0);
+    for (var i = (left / _span).floor(); i * _span < left + size.width; i++) {
+      final x = i * _span;
+      canvas.drawPath(Path()..moveTo(x, -1)..quadraticBezierTo(x + _span / 2, 13, x + _span, -1), wire);
+      for (var k = 0; k < _lamps; k++) {
+        final p = (k + 0.5) / _lamps, at = Offset(x + p * _span, -1 + 28 * p * (1 - p) + 2.6);
+        canvas.drawRect(Rect.fromCenter(center: at - const Offset(0, 2.6), width: 2, height: 2.2), Paint()..color = wire.color);
+        ChristmasArt.lamp(canvas, at, 2.5, i * _lamps + k, night, t);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Lights old) => old.left != left || old.night != night || old.moves != moves;
+}
+
+/// The shop's sign, in white on a picture. At Christmas it wears a hat.
+class ShopSign extends ConsumerWidget {
+  const ShopSign({super.key, this.size = 28});
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sign = Icon(PhosphorIconsBold.firstAidKit, color: Colors.white, size: size);
+    if (ref.watch(placeProvider) != Place.christmas) return sign;
+    return Stack(clipBehavior: Clip.none, children: [
+      sign,
+      Positioned(right: -size * 0.24, top: -size * 0.2, child: CustomPaint(size: Size.square(size * 0.62), painter: const _Hat())),
+    ]);
+  }
+}
+
+class _Hat extends CustomPainter {
+  const _Hat();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..scale(size.width / 20)
+      ..translate(10, 10)
+      ..rotate(0.42)
+      ..translate(-10, -10);
+    canvas
+      ..drawPath(
+          Path()
+            ..moveTo(1.6, 14.6)
+            ..quadraticBezierTo(3.2, 3.4, 10.4, 2.4)
+            ..quadraticBezierTo(16.6, 2, 19, 8.6)
+            ..quadraticBezierTo(16.2, 7.2, 14.6, 8)
+            ..quadraticBezierTo(16.8, 11, 17, 14.6)
+            ..close(),
+          Paint()..color = const Color(0xFFE2413C))
+      ..drawRRect(RRect.fromLTRBR(0, 13, 18.6, 17.8, const Radius.circular(2.4)), Paint()..color = Colors.white)
+      ..drawCircle(const Offset(19, 9.4), 2.7, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_Hat old) => false;
+}
+
+/// What to wish at this time of the year, or null on any other day.
+String? wishFor(DateTime day) => switch ((day.month, day.day)) {
+      (12, >= 24 && <= 26) => 'Merry Christmas',
+      (12, 31) || (1, <= 2) => 'Happy New Year',
+      _ => null,
+    };
+
+/// Something that stands outside: at Christmas a little snow lies on top of
+/// it, from [inset] on at either side.
+class SnowCapped extends ConsumerWidget {
+  const SnowCapped({super.key, required this.child, this.inset = 9, this.insetRight});
+  final Widget child;
+  final double inset;
+  final double? insetRight;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The same tree in every theme: what is typed in [child] stays.
+    return Stack(clipBehavior: Clip.none, children: [
+      child,
+      if (ref.watch(placeProvider) == Place.christmas)
+        Positioned(
+          left: inset,
+          right: insetRight ?? inset,
+          top: 0,
+          child: const IgnorePointer(child: CustomPaint(size: Size(double.infinity, 1), painter: _Settled())),
+        ),
+    ]);
+  }
+}
+
+class _Settled extends CustomPainter {
+  const _Settled();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const depth = 5.0;
+    final n = math.max(3, (size.width / 58).round()), step = size.width / n;
+    final path = Path()
+      ..moveTo(0, 1.4)
+      ..quadraticBezierTo(step * 0.16, -depth, step * 0.62, -depth * 0.9);
+    for (var i = 1; i < n; i++) {
+      final x = i * step, high = i.isEven ? 1.36 : 1.08;
+      path.quadraticBezierTo(x, -depth * high, x + step * 0.62, -depth * (i % 3 == 0 ? 0.7 : 0.94));
+    }
+    path
+      ..quadraticBezierTo(size.width - step * 0.1, -depth * 0.86, size.width, 1.4)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_Settled old) => false;
+}

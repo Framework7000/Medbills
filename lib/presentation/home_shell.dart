@@ -22,6 +22,7 @@ import 'scan/scan_screen.dart';
 import 'sales/bill_history_screen.dart';
 import 'sales/returns_screen.dart';
 import 'scenery/art.dart';
+import 'scenery/festive.dart';
 import 'scenery/scenery.dart';
 import 'scenery/top_bar.dart';
 import 'settings/settings_screen.dart';
@@ -284,7 +285,9 @@ class _RailTop extends StatelessWidget {
           Scenery(place: place, width: window.width, still: true, frame: (_) => SceneSpec.page(window, left: _railWidth, words: 1))
         else
           SceneStrip(place: place, edge: AppColors.surface, words: false),
-        const Center(child: Icon(PhosphorIconsBold.firstAidKit, color: Colors.white, size: 28)),
+        if (onPage && place == Place.christmas)
+          const Positioned(left: 0, right: 0, top: 0, child: FairyLights(still: true)),
+        const Center(child: ShopSign()),
       ]),
     );
   }

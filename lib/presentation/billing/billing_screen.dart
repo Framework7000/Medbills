@@ -30,6 +30,7 @@ import '../scan/scan_billing.dart';
 import '../scan/scan_flows.dart';
 import '../sales/invoice_view.dart';
 import '../sales/medicine_return_dialog.dart';
+import '../scenery/festive.dart';
 import '../scenery/scene_page.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
@@ -673,6 +674,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           words: bar + _CartList.wordsAt + MediaQuery.textScalerOf(context).scale(SkyWords.height),
           covered: bar + _CartList.reach(context, rows),
           panel: panel,
+          inset: MediaQuery.paddingOf(context).top,
           answers: _query.isEmpty,
           child: MediaQuery.removePadding(
             context: context,
@@ -698,7 +700,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveMark(-1, results.length),
             },
           },
-          child: searchField,
+          child: SnowCapped(child: searchField),
         );
         final held = widget.editMode ? const <HeldBill>[] : ref.watch(heldBillsProvider);
         final main = Column(key: _list, children: [
@@ -1410,7 +1412,11 @@ class _PanelSheet extends StatelessWidget {
         borderRadius: round,
         boxShadow: [BoxShadow(color: Color(0x33081420), blurRadius: 24)],
       ),
-      child: ClipRRect(borderRadius: round, child: Material(color: AppColors.scaffold, child: child)),
+      child: SnowCapped(
+        inset: 13,
+        insetRight: -20,
+        child: SizedBox.expand(child: ClipRRect(borderRadius: round, child: Material(color: AppColors.scaffold, child: child))),
+      ),
     );
   }
 }

@@ -170,7 +170,7 @@ class SettingsScreen extends ConsumerWidget {
                 style: text.bodySmall?.copyWith(color: AppColors.muted),
               ),
               const SizedBox(height: Space.s),
-              Text('MedBills 1.4.1', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+              Text('MedBills 1.5.0', style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ],
           ),
         ),
@@ -592,19 +592,24 @@ class _AppearancePanel extends ConsumerWidget {
     final look = ref.watch(appearanceProvider);
     final notifier = ref.read(appearanceProvider.notifier);
     final text = Theme.of(context).textTheme;
-    final places = [for (final p in AppPalette.values) if (p.place != null) p];
+    // Christmas first: on a phone it has a row of its own.
+    final places = [
+      AppPalette.christmas,
+      for (final p in AppPalette.values)
+        if (p.place != null && p != AppPalette.christmas) p,
+    ];
     return Padding(
       padding: const EdgeInsets.all(Space.l),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Theme', style: text.labelLarge),
         const SizedBox(height: Space.s),
         LayoutBuilder(builder: (context, box) {
-          final inRow = box.maxWidth >= 520 ? 4 : 2;
+          final inRow = box.maxWidth >= 520 ? 5 : 2;
           final width = (box.maxWidth - Space.m * (inRow - 1)) / inRow;
           return Wrap(spacing: Space.m, runSpacing: Space.m, children: [
             for (final p in places)
               SizedBox(
-                width: width.floorToDouble(),
+                width: inRow == 2 && p == places.first ? box.maxWidth : width.floorToDouble(),
                 child: _PlaceCard(
                   key: ValueKey('palette-${p.name}'),
                   palette: p,

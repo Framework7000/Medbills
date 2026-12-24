@@ -10,6 +10,7 @@ import 'package:nuskha_pms/domain/services/sky.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/billing/billing_screen.dart';
 import 'package:nuskha_pms/presentation/scenery/art.dart';
+import 'package:nuskha_pms/presentation/scenery/festive.dart';
 import 'package:nuskha_pms/presentation/scenery/friends.dart';
 import 'package:nuskha_pms/presentation/scenery/light.dart';
 import 'package:nuskha_pms/presentation/scenery/places.dart';
@@ -17,6 +18,7 @@ import 'package:nuskha_pms/presentation/scenery/scene_page.dart';
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
 import 'package:nuskha_pms/presentation/scenery/top_bar.dart';
 import 'package:nuskha_pms/presentation/theme.dart';
+import 'package:nuskha_pms/presentation/widgets/common.dart' show SectionHeader;
 import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -255,7 +257,7 @@ void main() {
       expect(friend.goal, places[1]);
     });
 
-    for (final place in const ['forest', 'sea', 'reef', 'space']) {
+    for (final place in const ['forest', 'sea', 'reef', 'space', 'christmas']) {
       testWidgets('answer a click on the open picture ($place)', (tester) async {
         final clock = SceneClock.instance;
         final app = await open(tester, const Size(1366, 768), {'appearance.palette': place});
@@ -300,6 +302,31 @@ void main() {
         clock.stop();
       });
     }
+
+    test('Christmas and the new year are wished on their days only', () {
+      expect(wishFor(DateTime(2026, 12, 23)), isNull);
+      for (final day in const [24, 25, 26]) {
+        expect(wishFor(DateTime(2026, 12, day, 22)), 'Merry Christmas');
+      }
+      expect(wishFor(DateTime(2026, 12, 27)), isNull);
+      expect(wishFor(DateTime(2026, 12, 31)), 'Happy New Year');
+      expect(wishFor(DateTime(2027, 1, 1)), 'Happy New Year');
+      expect(wishFor(DateTime(2027, 1, 3)), isNull);
+    });
+
+    testWidgets('Christmas brings lights, snow and a hat, and takes them along again', (tester) async {
+      final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'christmas'});
+      final hat = find.descendant(of: find.byType(ShopSign), matching: find.byType(CustomPaint));
+      expect(find.byType(FairyLights), findsWidgets);
+      expect(hat, findsOneWidget);
+      app.read(appearanceProvider.notifier).setPalette(AppPalette.forest);
+      await tester.pumpAndSettle();
+      expect(find.byType(FairyLights), findsNothing);
+      expect(hat, findsNothing);
+      expect(find.byType(ShopSign), findsOneWidget);
+      expect(find.textContaining('Merry Christmas'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('are pleased when a bill is done', (tester) async {
       final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'forest'});
@@ -363,9 +390,10 @@ void main() {
         expect(AppColors.primary, AppPalette.space.primary);
         expect(tester.getTopLeft(space), where, reason: 'the page is open where it was');
         // Everything has the new colour, also what reads it directly.
-        final heading = find.ancestor(
-            of: find.text('Appearance', skipOffstage: false), matching: find.byType(Row, skipOffstage: false));
-        final icon = find.descendant(of: heading.first, matching: find.byType(Icon, skipOffstage: false), skipOffstage: false);
+        final icon = find.descendant(
+            of: find.byType(SectionHeader, skipOffstage: false).first,
+            matching: find.byType(Icon, skipOffstage: false),
+            skipOffstage: false);
         expect(tester.widget<Icon>(icon).color, AppPalette.space.primary);
 
         await tester.tap(find.byKey(const ValueKey('palette-teal')));

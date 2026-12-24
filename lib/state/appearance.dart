@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// A place the app can stand in. Its picture runs behind the title bars, in
 /// the light the sun gives just then (see presentation/scenery).
-enum Place { forest, ocean, underwater, space }
+enum Place { forest, ocean, underwater, space, christmas }
 
 /// A theme for the whole app: the brand colour, its light shade (selected
 /// tabs, chips, highlights) and the "good" accent, with a place or without.
@@ -14,6 +14,7 @@ enum AppPalette {
   sea('Ocean', Color(0xFF15406B), Color(0xFFDCE8F5), Color(0xFF1F6FB8), Place.ocean),
   reef('Underwater', Color(0xFF0B4F6C), Color(0xFFD3EBF1), Color(0xFF0F7690), Place.underwater),
   space('Space', Color(0xFF322A6B), Color(0xFFE5E2F5), Color(0xFF5B4BB8), Place.space),
+  christmas('Christmas', Color(0xFF8E1B2E), Color(0xFFF8DFE1), Color(0xFF1F7A4D), Place.christmas),
   green('Green', Color(0xFF14493D), Color(0xFFD7EBE3), Color(0xFF1E8E5A)),
   ocean('Blue', Color(0xFF15406B), Color(0xFFDCE8F5), Color(0xFF1F6FB8)),
   teal('Teal', Color(0xFF0F4C5C), Color(0xFFD5ECEF), Color(0xFF13838F)),
@@ -27,6 +28,10 @@ enum AppPalette {
   final Color container;
   final Color accent;
   final Place? place;
+
+  /// The lighter end of a card in the brand colour. Red never runs into
+  /// green: that would be brown halfway.
+  Color get sheen => this == christmas ? const Color(0xFFBF3347) : Color.lerp(primary, accent, 0.7)!;
 
   static AppPalette fromName(String? name) =>
       AppPalette.values.firstWhere((p) => p.name == name, orElse: () => AppPalette.forest);

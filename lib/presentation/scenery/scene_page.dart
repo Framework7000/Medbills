@@ -8,6 +8,7 @@ import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'art.dart';
+import 'festive.dart';
 import 'friends.dart';
 import 'scenery.dart';
 import 'top_bar.dart';
@@ -27,7 +28,15 @@ final cheerProvider = StateProvider<int>((ref) => 0);
 /// picture brings one of them over; they have a look at what is new on the
 /// page, and turn to the mouse.
 class ScenePage extends ConsumerStatefulWidget {
-  const ScenePage({super.key, required this.child, required this.words, this.covered, this.panel = 0, this.answers = true});
+  const ScenePage({
+    super.key,
+    required this.child,
+    required this.words,
+    this.covered,
+    this.panel = 0,
+    this.inset = 0,
+    this.answers = true,
+  });
   final Widget child;
 
   /// Down to here words may stand in the sky.
@@ -39,6 +48,9 @@ class ScenePage extends ConsumerStatefulWidget {
 
   /// How wide a panel stands before the right end of the picture.
   final double panel;
+
+  /// How much of the top a phone keeps for its clock and signs.
+  final double inset;
 
   /// Whether the picture lies open, below [covered], to be clicked on.
   final bool answers;
@@ -94,6 +106,13 @@ class _ScenePageState extends ConsumerState<ScenePage> {
             right: 0,
             bottom: 0,
             child: LayoutBuilder(builder: (context, box) => _picture(context, place, box.biggest)),
+          ),
+        if (place == Place.christmas)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: widget.inset,
+            child: IgnorePointer(child: FairyLights(left: SceneWindow.maybeOf(context)?.left ?? 0)),
           ),
         widget.child,
       ]),
@@ -169,7 +188,8 @@ class SunNote extends ConsumerWidget {
     final now = ref.watch(clockProvider).valueOrNull ?? DateTime.now();
     final next = ref.watch(sceneLightProvider).sky.nextAfter(now);
     final name = ref.watch(currentUserProvider)?.name.trim().split(' ').first ?? '';
-    final hello = switch (now.hour) { >= 4 && < 12 => 'Good morning', >= 12 && < 17 => 'Good afternoon', _ => 'Good evening' };
+    final wish = ref.watch(placeProvider) == Place.christmas ? wishFor(now) : null;
+    final hello = wish ?? switch (now.hour) { >= 4 && < 12 => 'Good morning', >= 12 && < 17 => 'Good afternoon', _ => 'Good evening' };
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(next.sunrise ? PhosphorIconsBold.sunHorizon : PhosphorIconsBold.sun, size: 14, color: Colors.white, shadows: onSky.shadows),
       const SizedBox(width: Space.xs + 1),

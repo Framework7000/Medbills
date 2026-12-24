@@ -95,7 +95,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (429 tests, all must pass; run `test/domain test/data test/state` and
+  (434 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
@@ -194,8 +194,8 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   payments, charts, **Share summary** on WhatsApp.
 - **Settings**: store details, bill look (logo/signature/seal), Udhaar on/off
   (off by default; not used by this shop), **Appearance**: 6 colour themes
-  (green, ocean, teal, royal, maroon, graphite), 4 places (forest, sea, reef,
-  space: see "Places") and 3 text sizes; account.
+  (green, ocean, teal, royal, maroon, graphite), 5 places (forest, sea, reef,
+  space, christmas: see "Places") and 3 text sizes; account.
 - **Scan (phone)**: one Smart Scan camera, no modes: codes first (GS1,
   e-invoice QR, H2 QR), else read text, decide pack vs bill, send to counter.
 
@@ -233,6 +233,12 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   A click on the open picture brings one over; a new medicine gets a look; a
   finished bill pleases them. `ScenePage` only *listens* (`Listener`), so no
   button can lose its click.
+- **Christmas** (asked for on 24 Dec 2026): snowy village, tree with lights,
+  Santa's sleigh and a penguin. `festive.dart` adds what no other place has:
+  `FairyLights` along the top, the hat on the `ShopSign`, snow on the search
+  box and cards (`SnowCapped`), "Merry Christmas" on 24–26 Dec (`wishFor`).
+  It is chosen like any theme, never switched on by itself. Bills and PDFs
+  never change with a theme.
 - The clock stands still until `main()` starts it: tests never move. It rests
   after 5 minutes without a touch, while hidden, with "remove animations" or
   the Settings switch off, and slows down or stops on a slow machine.

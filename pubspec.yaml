@@ -1,7 +1,7 @@
 name: nuskha_pms
 description: MedBills (Nuskha PMS) — pharmacy billing, stock and compliance for Indian medical stores.
 publish_to: 'none'
-version: 1.4.1+6
+version: 1.5.0+7
 
 environment:
   sdk: ^3.11.4

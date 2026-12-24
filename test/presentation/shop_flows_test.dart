@@ -13,6 +13,7 @@ import 'package:nuskha_pms/domain/services/supplier_ledger.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart' show paymentsLabel;
 import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
+import 'package:nuskha_pms/presentation/settings/settings_screen.dart';
 import 'package:nuskha_pms/presentation/theme.dart';
 import 'package:nuskha_pms/presentation/widgets/common.dart' show facts;
 import 'package:nuskha_pms/state/appearance.dart';
@@ -465,7 +466,7 @@ void main() {
     testWidgets('a colour theme and a bigger text size are chosen in Settings and kept ($w wide)', (tester) async {
       await start(tester);
       await _open(tester, 'Settings');
-      Finder settingsList() => find.ancestor(of: find.text('Store'), matching: find.byType(Scrollable)).first;
+      Finder settingsList() => find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(find.byKey(const ValueKey('palette-ocean')), 300, scrollable: settingsList());
       await tester.ensureVisible(find.byKey(const ValueKey('palette-ocean')));
       await tester.pumpAndSettle();

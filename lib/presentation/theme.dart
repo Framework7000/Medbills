@@ -8,6 +8,7 @@ class AppColors {
   static Color primary = const Color(0xFF14493D);
   static Color primaryContainer = const Color(0xFFD7EBE3);
   static Color accent = const Color(0xFF1E8E5A);
+  static Color sheen = AppPalette.green.sheen;
   static const surface = Color(0xFFFFFFFF);
   static Color scaffold = const Color(0xFFF6F8F9);
   static const border = Color(0xFFDDE3E8);
@@ -48,6 +49,7 @@ ThemeData buildThemeFor(AppPalette palette) {
   AppColors.primary = palette.primary;
   AppColors.primaryContainer = palette.container;
   AppColors.accent = palette.accent;
+  AppColors.sheen = palette.sheen;
   // The page background: a whisper of the theme's colour on soft white.
   AppColors.scaffold = Color.lerp(const Color(0xFFF7F8FA), palette.container, 0.28)!;
   return buildTheme();

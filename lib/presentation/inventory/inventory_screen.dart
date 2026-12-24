@@ -187,7 +187,7 @@ class _StockValueBar extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
+          colors: [AppColors.primary, AppColors.sheen],
         ),
         boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.14), blurRadius: 24, offset: const Offset(0, 4))],
       ),

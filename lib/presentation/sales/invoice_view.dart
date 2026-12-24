@@ -161,7 +161,7 @@ class _SavedBanner extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.primary, Color.lerp(AppColors.primary, AppColors.accent, 0.7)!],
+            colors: [AppColors.primary, AppColors.sheen],
           ),
           boxShadow: [
             BoxShadow(color: AppColors.primary.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 4)),

@@ -6,6 +6,7 @@ import '../../domain/services/billing_calculator.dart';
 import '../../platform/device_features.dart';
 import '../../state/appearance.dart';
 import '../../state/providers.dart';
+import '../scenery/festive.dart';
 import '../scenery/scene_page.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
@@ -165,6 +166,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         actions: inPlace ? const [SunNote(), SizedBox(width: Space.l)] : null,
       ),
       body: ScenePage(
+        inset: MediaQuery.paddingOf(context).top,
         words: bar + (phone ? 190 : 330),
         covered: phone && sent > 0 ? bar + 250 + sent * 65 : null,
         child: Padding(
@@ -186,7 +188,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                       )),
                     ),
                   const Padding(padding: EdgeInsets.only(bottom: Space.m), child: NotDeliveredScans()),
-                  for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: Space.m), child: c),
+                  for (final (i, c) in cards.indexed)
+                  Padding(padding: const EdgeInsets.only(bottom: Space.m), child: i == 0 ? SnowCapped(inset: 11, child: c) : c),
                   if (phone) SentToday(onOnePiece: inPlace),
                 ],
               ),

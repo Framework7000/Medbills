@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/appearance.dart';
 import '../theme.dart';
 import 'art.dart';
+import 'festive.dart';
 import 'places.dart';
 import 'scenery.dart';
 
@@ -166,6 +167,13 @@ class SceneStrip extends ConsumerWidget {
               ),
             ),
           ),
+          if (place == Place.christmas)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: MediaQuery.viewPaddingOf(context).top,
+              child: FairyLights(left: from, still: !words),
+            ),
         ]),
       ),
     ]);
@@ -211,7 +219,7 @@ class _Quiet extends CustomPainter {
     if (!words) {
       canvas.drawRect((Offset.zero & size).inflate(over), Paint()..color = color.withValues(alpha: _strength));
     } else if (wide) {
-      veil(Rect.fromLTRB(-over, -over, math.min(380, size.width * 0.42), size.height + over), fromRight: false, even: 0.3);
+      veil(Rect.fromLTRB(-over, -over, math.min(380, size.width * 0.42), size.height + over), fromRight: false, even: 0.52);
       if (buttons > 0) {
         final room = math.min(buttons + 140, size.width * 0.58);
         veil(Rect.fromLTRB(size.width - room, -over, size.width + over, size.height + over),
