@@ -161,18 +161,21 @@ class SceneStrip extends ConsumerWidget {
                 color: light.tint(place.words),
                 wide: wide,
                 words: words,
+                // Snow is as white as the words are.
+                even: place == Place.christmas ? 0.52 : 0.3,
                 buttons: buttons,
                 edge: edge,
                 left: from,
               ),
             ),
           ),
-          if (place == Place.christmas)
+          // Without a title it is the rail's end, which hangs up its own.
+          if (place == Place.christmas && words)
             Positioned(
               left: 0,
               right: 0,
               top: MediaQuery.viewPaddingOf(context).top,
-              child: FairyLights(left: from, still: !words),
+              child: FairyLights(left: from, hook: from + bleed),
             ),
         ]),
       ),
@@ -187,6 +190,7 @@ class _Quiet extends CustomPainter {
     required this.color,
     required this.wide,
     required this.words,
+    required this.even,
     required this.buttons,
     required this.edge,
     required this.left,
@@ -194,6 +198,9 @@ class _Quiet extends CustomPainter {
   final Color color;
   final bool wide;
   final bool words;
+
+  /// How much of the room behind a title is as quiet as can be.
+  final double even;
   final double buttons;
   final Color edge;
   final double left;
@@ -219,7 +226,7 @@ class _Quiet extends CustomPainter {
     if (!words) {
       canvas.drawRect((Offset.zero & size).inflate(over), Paint()..color = color.withValues(alpha: _strength));
     } else if (wide) {
-      veil(Rect.fromLTRB(-over, -over, math.min(380, size.width * 0.42), size.height + over), fromRight: false, even: 0.52);
+      veil(Rect.fromLTRB(-over, -over, math.min(380, size.width * 0.42), size.height + over), fromRight: false, even: even);
       if (buttons > 0) {
         final room = math.min(buttons + 140, size.width * 0.58);
         veil(Rect.fromLTRB(size.width - room, -over, size.width + over, size.height + over),

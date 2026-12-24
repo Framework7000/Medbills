@@ -13,31 +13,35 @@ import 'scenery.dart';
 /// Christmas theme. They hang above the title and never blink: each takes
 /// some seconds to come and go.
 class FairyLights extends ConsumerWidget {
-  const FairyLights({super.key, this.left = 0, this.still = false});
+  const FairyLights({super.key, this.left = 0, this.hook = 0});
 
-  /// Where this piece of the string begins, seen from the window's left.
+  /// Where this piece of the string begins, seen from the window's left: the
+  /// one over the rail and the one beside it make a single string.
   final double left;
-  final bool still;
+
+  /// Where the two meet. The string is hung up there, so that no lamp is cut.
+  final double hook;
 
   static const height = 17.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final moves = !still &&
-        ref.watch(appearanceProvider.select((a) => a.motion)) &&
+    final moves = ref.watch(appearanceProvider.select((a) => a.motion)) &&
         !reduceMotion(context) &&
         TickerMode.valuesOf(context).enabled &&
         Visibility.of(context);
     final night = ref.watch(sceneLightProvider).night;
     return RepaintBoundary(
-      child: CustomPaint(size: const Size(double.infinity, height), painter: _Lights(left: left, night: night, moves: moves)),
+      child: CustomPaint(size: const Size(double.infinity, height), painter: _Lights(left: left, hook: hook, night: night, moves: moves)),
     );
   }
 }
 
 class _Lights extends CustomPainter {
-  _Lights({required this.left, required this.night, required this.moves}) : super(repaint: moves ? SceneClock.instance : null);
+  _Lights({required this.left, required this.hook, required this.night, required this.moves})
+      : super(repaint: moves ? SceneClock.instance : null);
   final double left;
+  final double hook;
   final double night;
   final bool moves;
 
@@ -51,10 +55,14 @@ class _Lights extends CustomPainter {
       ..strokeWidth = 1
       ..color = const Color(0xFF123A2C).withValues(alpha: 0.75);
     final t = SceneClock.instance.time;
+    // Only its own piece, with the glow of the lamps just beyond the ends.
+    const glow = 12.0;
     canvas
       ..save()
-      ..translate(-left, 0);
-    for (var i = (left / _span).floor(); i * _span < left + size.width; i++) {
+      ..clipRect(Rect.fromLTRB(0, -glow, size.width, size.height + glow))
+      ..translate(hook - left, 0);
+    final from = left - hook;
+    for (var i = ((from - glow) / _span).floor(); i * _span < from + size.width + glow; i++) {
       final x = i * _span;
       canvas.drawPath(Path()..moveTo(x, -1)..quadraticBezierTo(x + _span / 2, 13, x + _span, -1), wire);
       for (var k = 0; k < _lamps; k++) {
@@ -67,7 +75,7 @@ class _Lights extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Lights old) => old.left != left || old.night != night || old.moves != moves;
+  bool shouldRepaint(_Lights old) => old.left != left || old.hook != hook || old.night != night || old.moves != moves;
 }
 
 /// The shop's sign, in white on a picture. At Christmas it wears a hat.

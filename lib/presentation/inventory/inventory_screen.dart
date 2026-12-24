@@ -195,10 +195,20 @@ class _StockValueBar extends StatelessWidget {
         children: [
           const Icon(PhosphorIconsBold.coins, color: Colors.white, size: 28),
           const SizedBox(width: Space.l),
-          tile('Stock value (cost)', value.costPaise),
-          tile('At MRP', value.mrpPaise),
-          if (value.expiredCostPaise > 0)
-            tile('Expired', value.expiredCostPaise, color: const Color(0xFFFFC9C4)),
+          // The figures stand on one line, however many lines a label takes,
+          // and never run into each other on a narrow phone.
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: Space.m,
+              children: [
+                tile('Stock value (cost)', value.costPaise),
+                tile('At MRP', value.mrpPaise),
+                if (value.expiredCostPaise > 0)
+                  tile('Expired', value.expiredCostPaise, color: const Color(0xFFFFC9C4)),
+              ],
+            ),
+          ),
         ],
       ),
     );

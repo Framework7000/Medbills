@@ -91,6 +91,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
   @override
   Widget build(BuildContext context) {
     final place = ref.watch(placeProvider);
+    final window = SceneWindow.maybeOf(context), bleed = window?.bleed ?? 0;
     ref.listen(cheerProvider, (_, _) => _friends.cheer());
     ref.listen(placeProvider, (_, _) => _friends.forget());
     return Listener(
@@ -101,7 +102,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
       child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
         if (place != null)
           Positioned(
-            left: -(SceneWindow.maybeOf(context)?.bleed ?? 0),
+            left: -bleed,
             top: 0,
             right: 0,
             bottom: 0,
@@ -109,10 +110,10 @@ class _ScenePageState extends ConsumerState<ScenePage> {
           ),
         if (place == Place.christmas)
           Positioned(
-            left: 0,
+            left: -bleed,
             right: 0,
             top: widget.inset,
-            child: IgnorePointer(child: FairyLights(left: SceneWindow.maybeOf(context)?.left ?? 0)),
+            child: IgnorePointer(child: FairyLights(left: (window?.left ?? 0) - bleed, hook: window?.left ?? 0)),
           ),
         widget.child,
       ]),

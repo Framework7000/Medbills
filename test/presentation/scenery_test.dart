@@ -222,6 +222,54 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
   }
 
+  group('the end of the picture over the rail', () {
+    for (final text in const ['normal', 'extraLarge']) {
+      testWidgets('goes on in the screen beside it, however wide the rail is ($text text)', (tester) async {
+        final hour = StateProvider<int>((_) => 0);
+        final key = GlobalKey();
+        for (final palette in AppPalette.values.where((p) => p.place != null)) {
+          SharedPreferences.setMockInitialValues({'appearance.palette': palette.name, 'appearance.textSize': text});
+          tester.view.physicalSize = const Size(1366, 768);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(RepaintBoundary(
+            key: key,
+            child: ProviderScope(
+              key: ValueKey(palette),
+              overrides: [sceneLightProvider.overrideWith((ref) => at(ref.watch(hour)))],
+              child: const MedBillsApp(),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          final app = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+          final edge = tester.getRect(find.byType(BillingScreen)).left;
+          for (final h in const [1, 7, 12, 17, 21]) {
+            app.read(hour.notifier).state = h;
+            await tester.pumpAndSettle();
+            final pixels = await tester.runAsync(() async {
+              final image = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+              return image.toByteData();
+            });
+            // The colour just before the edge and just after it, row by row.
+            int step(int y) {
+              int at(double x, int channel) => pixels!.getUint8((y * 1366 + x.round()) * 4 + channel);
+              return [for (var c = 0; c < 3; c++) (at(edge - 5, c) - at(edge + 3, c)).abs()].reduce(math.max);
+            }
+
+            final steps = [for (var y = 26; y < 54; y++) step(y)]..sort();
+            expect(steps[21], lessThanOrEqualTo(3), reason: '${palette.name} at $h');
+          }
+          if (palette == AppPalette.christmas) {
+            final lights = tester.widgetList<FairyLights>(find.byType(FairyLights));
+            expect(lights, hasLength(2));
+            expect({for (final piece in lights) piece.hook}, {edge}, reason: 'one string of lights, hung up where the two meet');
+          }
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('those who live in a place', () {
     const places = [Offset(50, 300), Offset(200, 340), Offset(400, 310)];
 
@@ -270,18 +318,17 @@ void main() {
 
         clock.start();
         await pass(1);
-        // Into the sky, then on the ground: in the picture's own places,
-        // which start at the rail.
+        // Into the sky, then on the ground: they come to the very spot,
+        // however wide the rail is.
         await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Billing')));
         await pass(1);
-        final shift = 89 - tester.getTopLeft(find.byType(BillingScreen)).dx;
         await tester.tapAt(const Offset(480, 430));
         await pass(0.3);
-        expect((friends.air.goal - Offset(480 + shift, 430)).distance, lessThan(1));
+        expect((friends.air.goal - const Offset(480, 430)).distance, lessThan(1));
         await pass(9);
         await tester.tapAt(const Offset(700, 745));
         await pass(0.3);
-        expect(friends.ground.goal.dx, closeTo(700 + shift, 1));
+        expect(friends.ground.goal.dx, closeTo(700, 1));
         await pass(9);
 
         // Buttons, fields and medicines keep their clicks to themselves.

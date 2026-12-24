@@ -95,7 +95,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (434 tests, all must pass; run `test/domain test/data test/state` and
+  (436 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
@@ -239,6 +239,14 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   box and cards (`SnowCapped`), "Merry Christmas" on 24–26 Dec (`wishFor`).
   It is chosen like any theme, never switched on by itself. Bills and PDFs
   never change with a theme.
+- The rail is as wide as its longest word (wider with large text): a screen
+  learns where it begins from `SceneWindow.left`, never from a fixed number.
+  The picture over the rail (`_RailTop`) must be the same sky as beside it;
+  `scenery_test.dart` measures the step at that edge (it must be ≤ 3).
+- After changing `pubspec.yaml`, run one test file alone before the others:
+  tests started side by side then spoil `build/unit_test_assets`, and the
+  first test of every file fails with "ink_sparkle.frag". Cure: remove
+  `build/unit_test_assets`.
 - The clock stands still until `main()` starts it: tests never move. It rests
   after 5 minutes without a touch, while hidden, with "remove animations" or
   the Settings switch off, and slows down or stops on a slow machine.

@@ -159,6 +159,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       final place = ref.watch(placeProvider);
       final head = place == null ? 0.0 : kToolbarHeight;
       final onPage = const {'Billing', 'Scan'}.contains(destinations[_index].label);
+      final room = context.screenWidth - MediaQuery.paddingOf(context).horizontal;
       return Scaffold(
         // On a phone held sideways the clock stands on the page itself.
         body: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -205,22 +206,24 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 ),
                 if (place != null)
                   // A little under the screen beside it, so no seam shows.
-                  Positioned(left: 0, right: -3, top: 0, height: head, child: _RailTop(place: place, onPage: onPage)),
+                  Positioned(left: 0, right: -_RailTop.under, top: 0, height: head, child: _RailTop(place: place, onPage: onPage)),
               ]),
               Padding(
                 padding: EdgeInsets.only(top: place == null ? 0 : head + (onPage ? 0 : SceneStrip.overhang)),
                 child: const VerticalDivider(width: 1),
               ),
               Expanded(
-                child: SceneWindow(
-                  left: _railWidth,
-                  width: context.screenWidth,
-                  // A soft fade between sections; each keeps its place and state.
-                  child: FadeOnChange(
-                    trigger: _index,
-                    child: IndexedStack(
-                      index: _index,
-                      children: [for (final d in destinations) d.builder()],
+                child: LayoutBuilder(
+                  builder: (context, box) => SceneWindow(
+                    left: room - box.maxWidth,
+                    width: context.screenWidth,
+                    // A soft fade between sections; each keeps its place and state.
+                    child: FadeOnChange(
+                      trigger: _index,
+                      child: IndexedStack(
+                        index: _index,
+                        children: [for (final d in destinations) d.builder()],
+                      ),
                     ),
                   ),
                 ),
@@ -263,9 +266,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// The rail and the line beside it, at the normal text size.
-const _railWidth = 89.0;
-
 /// The rail's end of the picture, with the shop's sign on it.
 class _RailTop extends StatelessWidget {
   const _RailTop({required this.place, required this.onPage});
@@ -274,21 +274,33 @@ class _RailTop extends StatelessWidget {
   /// Whether the open screen stands in the place as a whole (see ScenePage).
   final bool onPage;
 
+  /// How far it goes on below the screen beside it.
+  static const under = 3.0;
+
   @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
     return SceneWindow(
       left: 0,
       width: window.width,
-      child: Stack(fit: StackFit.expand, children: [
-        if (onPage)
-          Scenery(place: place, width: window.width, still: true, frame: (_) => SceneSpec.page(window, left: _railWidth, words: 1))
-        else
-          SceneStrip(place: place, edge: AppColors.surface, words: false),
-        if (onPage && place == Place.christmas)
-          const Positioned(left: 0, right: 0, top: 0, child: FairyLights(still: true)),
-        const Center(child: ShopSign()),
-      ]),
+      child: LayoutBuilder(builder: (context, box) {
+        // Where the screen begins: after the rail and the line beside it.
+        final screen = box.maxWidth - under + 1;
+        return Stack(fit: StackFit.expand, children: [
+          if (onPage)
+            Scenery(
+              place: place,
+              width: window.width,
+              still: true,
+              // The same quiet sky as behind the words of the screen.
+              frame: (_) => SceneSpec.page(window, left: screen, words: window.height * 0.3),
+            )
+          else
+            SceneStrip(place: place, edge: AppColors.surface, words: false),
+          if (place == Place.christmas) Positioned(left: 0, right: 0, top: 0, child: FairyLights(hook: screen)),
+          const Padding(padding: EdgeInsets.only(right: under), child: Center(child: ShopSign())),
+        ]);
+      }),
     );
   }
 }
