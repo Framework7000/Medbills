@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show protected;
 
+import 'friends.dart';
 import 'light.dart';
 
 /// Where a scene is drawn.
@@ -132,14 +133,78 @@ abstract class SceneArt {
   double up(double p) => lerpDouble(math.min(_covered, horizon * 0.72), horizon, p)!;
 
   /// Puts the picture down in the light of the moment, as it is at [t]
-  /// seconds, with something over its sky down to [covered].
-  void paint(Canvas canvas, SceneLight light, double t, {double covered = 0}) {
+  /// seconds, with something over its sky down to [covered], and [friends]
+  /// that live in it.
+  void paint(Canvas canvas, SceneLight light, double t, {double covered = 0, Friends? friends}) {
     _covered = spec.clear == 0 ? 0 : math.max(covered, spec.clear);
-    draw(canvas, light, t);
+    draw(canvas, light, t, friends);
+    if (friends == null) return;
+    friends.meet(
+      t,
+      onGround: (at) => at.dy > floor,
+      within: (at, ground) => Offset(
+        at.dx.clamp(spec.sunLeft - 10 * u, spec.sunRight + 10 * u),
+        ground ? at.dy.clamp(low.first.dy, h - 6 * u) : at.dy.clamp(math.min(_covered + 12 * u, floor - 1), floor),
+      ),
+      peekAt: Offset(lerpDouble(spec.sunLeft, spec.sunRight, 0.22)!, math.min(_covered + 20 * u, floor)),
+    );
+    company(canvas, light, t, friends);
   }
 
   @protected
-  void draw(Canvas canvas, SceneLight light, double t);
+  void draw(Canvas canvas, SceneLight light, double t, Friends? friends);
+
+  // ── Company ─────────────────────────────────────────────────────────────
+
+  /// Where the one that flies (or swims) may rest, and the one on the ground.
+  @protected
+  List<Offset> get high;
+  @protected
+  List<Offset> get low;
+
+  /// The sky is open from here on down.
+  @protected
+  double get open => _covered + 6 * u;
+
+  /// Above it the one in the air is at home, below it the one on the ground.
+  @protected
+  double get floor => horizon + 15 * u;
+
+  /// Lets the friends go about and draws them.
+  @protected
+  void company(Canvas canvas, SceneLight light, double t, Friends friends);
+
+  /// A place on the canvas for one of them, looking its way.
+  @protected
+  void stand(Canvas canvas, Offset at, double size, bool right, void Function() draw, {double turn = 0}) {
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(right ? size : -size, size)
+      ..rotate(turn);
+    draw();
+    canvas.restore();
+  }
+
+  /// Small hearts going up from one that is pleased; [p] goes from 0 to 1.
+  @protected
+  void hearts(Canvas canvas, Offset at, double? p) {
+    if (p == null) return;
+    for (final (i, (dx, size)) in const [(-5.0, 1.0), (4.5, 0.72), (-0.5, 1.2)].indexed) {
+      final q = (p * 1.5 - i * 0.22).clamp(0.0, 1.0);
+      if (q <= 0 || q >= 1) continue;
+      final s = size * u * (0.6 + 0.4 * math.min(1, q * 4));
+      final c = at + Offset((dx + math.sin(q * 7 + i * 2) * 1.6) * u, -(4 + q * 17) * u);
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx, c.dy + 2.7 * s)
+          ..cubicTo(c.dx - 5 * s, c.dy - 0.8 * s, c.dx - 2.3 * s, c.dy - 3.9 * s, c.dx, c.dy - 1.3 * s)
+          ..cubicTo(c.dx + 2.3 * s, c.dy - 3.9 * s, c.dx + 5 * s, c.dy - 0.8 * s, c.dx, c.dy + 2.7 * s)
+          ..close(),
+        Paint()..color = const Color(0xFFFF6F86).withValues(alpha: math.min(1, (1 - q) * 2.2)),
+      );
+    }
+  }
 
   // ── Sky ─────────────────────────────────────────────────────────────────
 

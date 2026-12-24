@@ -94,15 +94,17 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (≈295 tests, all must pass; run `test/domain test/data test/state` and
+  (415 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
-  (98/98).
+  (107/107).
 - Screenshots for looking at the UI: a scratch test `test/_shots/` (kept
   out of git via `.git/info/exclude`, like `test/_e2e/`) pumps screens at
   phone and desktop sizes and writes PNGs; load the Phosphor and Poppins
-  fonts in it or icons/text render as boxes.
+  fonts in it or icons/text render as boxes. Run them with
+  `TZ=Asia/Kolkata`; also look at `devicePixelRatio` 1.25 (Windows laptops):
+  edges between two pixels show seams there.
 - Nothing is ever tested on the real phone/laptop from the cloud: say so.
 
 ## Architecture (lib/)
@@ -185,9 +187,49 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   payments, charts, **Share summary** on WhatsApp.
 - **Settings**: store details, bill look (logo/signature/seal), Udhaar on/off
   (off by default; not used by this shop), **Appearance**: 6 colour themes
-  (green, ocean, teal, royal, maroon, graphite) and 3 text sizes; account.
+  (green, ocean, teal, royal, maroon, graphite), 4 places (forest, sea, reef,
+  space: see "Places") and 3 text sizes; account.
 - **Scan (phone)**: one Smart Scan camera, no modes: codes first (GS1,
   e-invoice QR, H2 QR), else read text, decide pack vs bill, send to counter.
+
+## Counter help (Dec 2026)
+
+- **Hold** (F4) and take up again; an unfinished bill comes back after a
+  restart (`counter_bills.dart`, kept on the device by `device_notes`).
+- **Bill again** on an old bill; a known mobile fills the name and offers
+  "Add same medicines"; cash to give back; known doctors for H1; "Sent today"
+  on the phone; bills grouped by day; 80 mm receipt print.
+- **One id per save**: a sale, return, receipt or payment gets its record id
+  before the first try and keeps it for the next (`startSaving`, `newId`,
+  `saved_once.dart`). Never make a new id on a retry: that is how a bill was
+  saved twice when the internet dropped before the answer.
+- Messages come up through `_front` / `MessageArea` / `messageMargin`, never
+  over the main button. Payable and the button stay fixed at the bottom.
+
+## Places (themes with a living picture)
+
+- `lib/presentation/scenery/`: `art.dart` (`SceneSpec`, `SceneArt`), one file
+  per place, `friends.dart` (two who live there), `scenery.dart` (`SceneClock`,
+  `Scenery`), `top_bar.dart` (`TopBar` = the title bar of **every** screen),
+  `scene_page.dart` (`ScenePage`, behind Billing, Scan, login). The sky is
+  worked out from the clock alone (`domain/services/sky.dart`, Jabalpur).
+- A new device opens in the forest; a colour chosen before stays plain, and in
+  a plain colour there is no picture at all.
+- Aryan's rule: on Billing the land lies along the **bottom** and fills the
+  empty page (no box around it); medicines come from the top, over it.
+- **Friends** (Aryan: "so user don't feel alone"): forest bird (doodhraj) +
+  hare, ocean gull + dolphin, reef clownfish + crab, space astronaut + rover.
+  A click on the open picture brings one over; a new medicine gets a look; a
+  finished bill pleases them. `ScenePage` only *listens* (`Listener`), so no
+  button can lose its click.
+- The clock stands still until `main()` starts it: tests never move. It rests
+  after 5 minutes without a touch, while hidden, with "remove animations" or
+  the Settings switch off, and slows down or stops on a slow machine.
+- White words on a picture need 4.5:1 at every hour: `scenery_test.dart`
+  measures the pixels for all places and 24 hours. Nothing dark is written
+  straight on a picture; lists over it lie on cards.
+- A theme changes **in place** (`app.dart`): keep the widget tree the same with
+  and without a place, or typed words and open pages are lost.
 
 ## Supplier-bill reading (the part that keeps needing work)
 
@@ -242,7 +284,8 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   needed (e.g. "Complete sale", no tick/icon inside main buttons).
 - Icons: Phosphor **Bold** line icons (Fill only for a selected nav tab and
   the sale-complete tick). **No coloured boxes/circles/backgrounds behind
-  icons**, no busy page backgrounds or background animations.
+  icons**, no busy page backgrounds. The only moving background is the
+  picture of a place (above), slow and quiet; working lists stay plain.
 - Font: **Poppins** (bundled in `assets/fonts`, OFL licence).
 - Buttons: rounded corners (12), soft shadow, gentle press animation, theme
   colour. Quantity steppers are a slim pill, not solid circles. Delete is a

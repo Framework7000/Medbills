@@ -640,8 +640,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         return;
       }
       await showInvoice(context, sale, justCompleted: true);
+      if (!mounted) return;
+      ref.read(cheerProvider.notifier).state++;
       // Back from the bill: ready to type the next customer's medicine.
-      if (mounted && context.isWide) _searchFocus.requestFocus();
+      if (context.isWide) _searchFocus.requestFocus();
     } catch (e) {
       _savingFailed();
       if (mounted) showMessage(_front, friendlyError(e), error: true);
@@ -671,6 +673,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           words: bar + _CartList.wordsAt + MediaQuery.textScalerOf(context).scale(SkyWords.height),
           covered: bar + _CartList.reach(context, rows),
           panel: panel,
+          answers: _query.isEmpty,
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,

@@ -54,6 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         value: ref.watch(placeProvider) == null ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
         child: ScenePage(
           words: 1,
+          answers: false,
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(

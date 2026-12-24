@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'art.dart';
+import 'friends.dart';
 import 'light.dart';
 
 /// The open sea: islands in the haze, a lighthouse that burns at night, a
@@ -48,7 +49,7 @@ class OceanArt extends SceneArt {
   }();
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t) {
+  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
     sky(canvas, light, _top, words, _low);
     stars(canvas, light.night, t);
     sunAndMoon(canvas, light);
@@ -71,6 +72,12 @@ class OceanArt extends SceneArt {
     _lighthouse(canvas, light, t);
     _boat(canvas, light, t);
     if (!calm) _dolphin(canvas, light, t);
+
+    // Called, the dolphin comes up right there.
+    final called = friends?.ground;
+    if (called != null && called.sinceCalled(t) < _leap) {
+      _dolphinAt(canvas, light, called.sinceCalled(t) / _leap, called.goal.dx - (called.right ? 23 : -23) * u, called.right);
+    }
 
     under(canvas, _swell, blend(middle, deep, 0.45), deep, -t * 3.2 * u);
     under(canvas, _front, blend(middle, deep, 0.85), blend(deep, const Color(0xFF041426), 0.25), t * 4.4 * u);
@@ -193,21 +200,28 @@ class OceanArt extends SceneArt {
     glow(canvas, _lamp, 15 * u, const Color(0xFFFFE6A0), (calm ? 0.3 : 0.75) * light.night);
   }
 
+  /// How long the dolphin is out of the water.
+  static const _leap = 2.6;
+
+  /// By itself it comes now and then, by daylight.
   void _dolphin(Canvas canvas, SceneLight light, double t) {
-    const every = 47.0, lasts = 2.6;
+    const every = 47.0;
     final now = (t + 4) % every;
-    if (now > lasts || light.day < 0.2) return;
-    final p = now / lasts, turn = ((t + 4) ~/ every) % 3;
-    final from = lerpDouble(spec.sunLeft, spec.sunRight, 0.14 + 0.27 * turn)!;
-    final y = h - _sea * 0.34;
+    if (now > _leap || light.day < 0.2) return;
+    final turn = ((t + 4) ~/ every) % 3;
+    _dolphinAt(canvas, light, now / _leap, lerpDouble(spec.sunLeft, spec.sunRight, 0.14 + 0.27 * turn)!, true);
+  }
+
+  void _dolphinAt(Canvas canvas, SceneLight light, double p, double from, bool right) {
+    final y = h - _sea * 0.34, ahead = right ? 1.0 : -1.0;
     // Up out of the swell and down again, nose first.
-    final at = Offset(from + p * 46 * u, y + 7 * u - math.sin(math.pi * p) * 27 * u);
+    final at = Offset(from + ahead * p * 46 * u, y + 7 * u - math.sin(math.pi * p) * 27 * u);
     canvas
       ..save()
       ..clipRect(Rect.fromLTRB(0, 0, w, y + 2 * u))
       ..translate(at.dx, at.dy)
-      ..rotate(-0.95 + 1.9 * p)
-      ..scale(u * 0.86);
+      ..scale(ahead * u * 0.86, u * 0.86)
+      ..rotate(-0.95 + 1.9 * p);
     canvas
       ..drawPath(
           Path()
@@ -238,7 +252,7 @@ class OceanArt extends SceneArt {
       ..drawCircle(const Offset(10, -0.6), 0.6, Paint()..color = const Color(0xFF14283C));
     canvas.restore();
     final drop = Paint()..color = const Color(0xFFEAF8FF);
-    for (final (i, (start, x)) in [(0.10, from + 5 * u), (0.90, from + 42 * u)].indexed) {
+    for (final (i, (start, x)) in [(0.10, from + ahead * 5 * u), (0.90, from + ahead * 42 * u)].indexed) {
       final q = (p - start + 0.10) / 0.34;
       if (q < 0 || q > 1) continue;
       for (final (j, dx) in const [-6.0, -2.4, 1.8, 6.4].indexed) {
@@ -247,6 +261,148 @@ class OceanArt extends SceneArt {
             drop..color = const Color(0xFFEAF8FF).withValues(alpha: 0.85 * (1 - q)));
       }
     }
+  }
+
+  @override
+  late final List<Offset> high = [
+    // On the lighthouse, on its rock, and on the water.
+    Offset(_lamp.dx, _lamp.dy - 5.2 * u),
+    Offset(_lamp.dx - 19 * u, horizon - 3.4 * u),
+    for (final (x, y) in const [(0.12, 0.22), (0.34, 0.3), (0.55, 0.2), (0.7, 0.34)])
+      Offset(lerpDouble(spec.sunLeft, spec.sunRight, x)!, horizon + _sea * y),
+  ];
+
+  @override
+  late final List<Offset> low = [Offset(w / 2, h - _sea * 0.34)];
+
+  @override
+  double get floor => horizon + _sea * 0.38;
+
+  @override
+  void company(Canvas canvas, SceneLight light, double t, Friends friends) {
+    friends.ground.live(t, low, pace: 400 * u, stay: 1e6);
+    final gull = friends.air;
+    final at = gull.live(t, high, pace: 54 * u, stay: 12, bend: 0.16, below: open);
+    final resting = !gull.moves(t) && high.any((p) => (p - at).distance < 1);
+    final glad = gull.pleased(t);
+    if (resting) {
+      final afloat = at.dy > horizon;
+      final bob = afloat ? wave(t, 4.7) * 0.9 * u : 0.0;
+      if (afloat) {
+        canvas.drawOval(Rect.fromCenter(center: at + Offset(0, bob + 0.7 * u), width: 15 * u, height: 2.4 * u),
+            Paint()..color = const Color(0xFF04182C).withValues(alpha: 0.2));
+      }
+      stand(canvas, at + Offset(0, bob), u * 0.92, gull.right, () => _gull(canvas, light, t, afloat: afloat));
+    } else {
+      stand(canvas, at - Offset(0, 3 * u), u * 0.92, gull.right, () => _gliding(canvas, light, t, gull.moves(t) ? 1 : 0.5));
+    }
+    hearts(canvas, at - Offset(0, 9 * u), glad);
+    final dolphin = friends.ground.pleased(t);
+    if (dolphin != null) hearts(canvas, Offset(friends.ground.goal.dx, h - _sea * 0.34 - 22 * u), dolphin);
+  }
+
+  (Paint, Paint, Paint, Paint) _plumage(SceneLight light) => (
+        Paint()..color = light.land(0xFFB9C4E2, 0xFFFFFFFF, warmth: 0.6),
+        Paint()..color = light.land(0xFF7F8DB6, 0xFFC3D1DE, warmth: 0.6),
+        Paint()..color = light.land(0xFF1A2344, 0xFF39465C, warmth: 0.4),
+        Paint()..color = light.land(0xFFC79A5C, 0xFFFFB22E, warmth: 0.3),
+      );
+
+  /// A gull at rest, about 14 long; its feet only show on land.
+  void _gull(Canvas canvas, SceneLight light, double t, {required bool afloat}) {
+    final (white, grey, dark, yellow) = _plumage(light);
+    final low = afloat ? 1.6 : -2.2;
+    if (!afloat) {
+      final leg = Paint()
+        ..strokeWidth = 0.7
+        ..color = yellow.color;
+      canvas
+        ..drawLine(const Offset(-0.8, -2.4), const Offset(-0.8, 0), leg)
+        ..drawLine(const Offset(0.9, -2.4), const Offset(0.9, 0), leg);
+    }
+    canvas
+      ..save()
+      ..translate(0, low)
+      ..drawPath(
+          Path()
+            ..moveTo(-7.4, -4.6)
+            ..quadraticBezierTo(-3.4, -4.4, -0.6, -4.8)
+            ..cubicTo(2.2, -5.4, 2.6, -8.6, 5, -8.6)
+            ..cubicTo(7.4, -8.6, 7.4, -5.4, 6.4, -3.6)
+            ..cubicTo(5.2, -0.6, 1.8, 0.2, -1.2, 0)
+            ..cubicTo(-4.4, -0.2, -6.2, -2, -7.4, -4.6)
+            ..close(),
+          white)
+      ..drawPath(
+          Path()
+            ..moveTo(-8.8, -4.9)
+            ..quadraticBezierTo(-3, -5.8, 1.6, -4.4)
+            ..quadraticBezierTo(1.4, -1.4, -2, -1.5)
+            ..quadraticBezierTo(-5.6, -1.9, -8.8, -4.9)
+            ..close(),
+          grey)
+      ..drawPath(
+          Path()
+            ..moveTo(-8.8, -4.9)
+            ..lineTo(-5.6, -5.3)
+            ..lineTo(-5.4, -2.8)
+            ..close(),
+          dark)
+      ..drawPath(
+          Path()
+            ..moveTo(6.7, -7.5)
+            ..lineTo(9.9, -6.3)
+            ..lineTo(6.6, -5.7)
+            ..close(),
+          yellow)
+      ..drawCircle(const Offset(5.5, -7.2), 0.55, Paint()..color = const Color(0xFF18223A))
+      ..restore();
+  }
+
+  void _gliding(Canvas canvas, SceneLight light, double t, double hurry) {
+    final (white, grey, dark, yellow) = _plumage(light);
+    // A few beats, then a glide.
+    final rest = 0.5 + 0.5 * wave(t, 4.4);
+    final beat = lerpDouble(0.45, math.sin(t * 2 * math.pi * 1.5), hurry * rest)!;
+    void wing(double lift, double back, Paint paint) {
+      final tip = Offset(-4.6 - back, -10.8 * lift);
+      canvas
+        ..drawPath(
+            Path()
+              ..moveTo(3, -1.2)
+              ..quadraticBezierTo(2 - back, -7.6 * lift - 0.8, tip.dx, tip.dy)
+              ..quadraticBezierTo(-4.2 - back, -4 * lift, -2.6, -0.6)
+              ..close(),
+            paint)
+        ..drawPath(
+            Path()
+              ..moveTo(tip.dx, tip.dy)
+              ..lineTo(tip.dx + 2.9, tip.dy + 2.0 * lift.sign * lift.abs() + 0.2)
+              ..lineTo(tip.dx + 0.4, tip.dy + 3.8 * lift)
+              ..close(),
+            dark);
+    }
+
+    wing(beat * 0.86 + 0.16, 1.6, grey);
+    canvas
+      ..drawPath(
+          Path()
+            ..moveTo(7.4, -2.2)
+            ..cubicTo(6.6, -4.4, 3.6, -3.4, 1, -2.4)
+            ..cubicTo(-2, -2, -5.4, -1.8, -8.6, -1.6)
+            ..quadraticBezierTo(-6.4, 0.2, -4.6, 0.9)
+            ..cubicTo(-1, 2.2, 5, 1.8, 7.4, -2.2)
+            ..close(),
+          white)
+      ..drawPath(
+          Path()
+            ..moveTo(7, -2.9)
+            ..lineTo(10, -1.7)
+            ..lineTo(6.9, -1.2)
+            ..close(),
+          yellow)
+      ..drawCircle(const Offset(5.6, -2.5), 0.5, Paint()..color = const Color(0xFF18223A));
+    wing(beat, 0, grey);
   }
 
   void _boat(Canvas canvas, SceneLight light, double t) {

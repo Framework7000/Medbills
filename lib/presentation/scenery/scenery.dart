@@ -11,6 +11,7 @@ import '../../state/appearance.dart';
 import '../../state/providers.dart';
 import '../widgets/common.dart' show reduceMotion;
 import 'art.dart';
+import 'friends.dart';
 import 'light.dart';
 import 'places.dart';
 
@@ -28,10 +29,17 @@ class SceneClock extends ChangeNotifier {
 
   static const rest = Duration(minutes: 5);
 
-  /// About 16 pictures a second: enough for things that drift.
-  Duration get step => _step;
+  /// About 16 pictures a second: enough for things that drift. Something
+  /// that comes over gets twice as many for as long as it takes.
+  Duration get step => _step == _normal && _time < _quickTill ? _quick : _step;
   Duration _step = _normal;
-  static const _normal = Duration(milliseconds: 60), _calmer = Duration(milliseconds: 125);
+  static const _normal = Duration(milliseconds: 60),
+      _quick = Duration(milliseconds: 32),
+      _calmer = Duration(milliseconds: 125);
+  double _quickTill = 0;
+
+  /// Asks for more pictures a second for a moment.
+  void hurry() => _quickTill = _time + 0.3;
 
   /// What the last frames took to draw, in milliseconds.
   final _took = <double>[];
@@ -54,8 +62,6 @@ class SceneClock extends ChangeNotifier {
     _took.clear();
     if (usual < 20) return;
     _step == _normal ? _step = _calmer : _tooSlow = true;
-    _timer?.cancel();
-    _timer = null;
     _turn();
   }
 
@@ -65,6 +71,7 @@ class SceneClock extends ChangeNotifier {
 
   bool get isMoving => _timer != null;
   Timer? _timer;
+  Duration? _running;
   bool _started = false;
   bool _shown = true;
   Duration _still = Duration.zero;
@@ -95,6 +102,7 @@ class SceneClock extends ChangeNotifier {
     _still = Duration.zero;
     _step = _normal;
     _tooSlow = false;
+    _quickTill = 0;
     _took.clear();
     _turn();
   }
@@ -113,16 +121,19 @@ class SceneClock extends ChangeNotifier {
 
   void _turn() {
     final go = _started && _shown && !_tooSlow && hasListeners && _still < rest;
-    if (go == isMoving) return;
+    final pace = go ? step : null;
+    if (pace == _running) return;
+    _running = pace;
     _timer?.cancel();
-    _timer = go ? Timer.periodic(step, (_) => _tick()) : null;
+    _timer = pace == null ? null : Timer.periodic(pace, (_) => _tick(pace));
   }
 
-  void _tick() {
-    _still += step;
+  void _tick(Duration passed) {
+    _still += passed;
     if (_still >= rest) return _turn();
-    _time += step.inMilliseconds / 1000;
+    _time += passed.inMilliseconds / 1000;
     notifyListeners();
+    _turn();
   }
 
   @override
@@ -147,6 +158,7 @@ class Scenery extends ConsumerWidget {
     this.left = 0,
     this.width,
     this.covered = 0,
+    this.friends,
     this.still = false,
   });
 
@@ -162,6 +174,9 @@ class Scenery extends ConsumerWidget {
 
   /// How far down something lies over the sky (see [SceneArt.paint]).
   final double covered;
+
+  /// Who lives in it, if anyone.
+  final Friends? friends;
 
   /// Only the light changes, nothing moves.
   final bool still;
@@ -185,6 +200,7 @@ class Scenery extends ConsumerWidget {
           left: left,
           width: width,
           covered: covered,
+          friends: friends,
           moves: moves,
         ),
       ),
@@ -200,6 +216,7 @@ class _ScenePainter extends CustomPainter {
     required this.left,
     required this.width,
     required this.covered,
+    required this.friends,
     required this.moves,
   }) : super(repaint: moves ? SceneClock.instance : null);
 
@@ -209,6 +226,7 @@ class _ScenePainter extends CustomPainter {
   final double left;
   final double? width;
   final double covered;
+  final Friends? friends;
   final bool moves;
 
   @override
@@ -219,7 +237,9 @@ class _ScenePainter extends CustomPainter {
       ..save()
       ..clipRect(Offset.zero & size)
       ..translate(-left, 0);
-    art.paint(canvas, light, SceneClock.instance.time, covered: covered);
+    final clock = SceneClock.instance;
+    art.paint(canvas, light, clock.time, covered: covered, friends: friends);
+    if (moves && (friends?.busy(clock.time) ?? false)) clock.hurry();
     canvas.restore();
   }
 
@@ -231,5 +251,6 @@ class _ScenePainter extends CustomPainter {
       old.left != left ||
       old.width != width ||
       old.covered != covered ||
+      old.friends != friends ||
       old.moves != moves;
 }

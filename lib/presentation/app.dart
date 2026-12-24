@@ -136,6 +136,7 @@ class _Opening extends ConsumerWidget {
         value: inPlace ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: ScenePage(
           words: 1,
+          answers: false,
           child: Align(
             alignment: Alignment(0, inPlace ? -0.4 : 0),
             child: FadeSlideIn(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'art.dart';
+import 'friends.dart';
 import 'light.dart';
 
 /// Under the sea: the sun comes down through the water, kelp sways, and a few
@@ -89,7 +90,7 @@ class ReefArt extends SceneArt {
   }
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t) {
+  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
     sky(canvas, light, _top, words, _low, bottom: h);
     _sunbeams(canvas, light, t);
 
@@ -220,6 +221,202 @@ class ReefArt extends SceneArt {
       ..drawPath(_domeLines, line
         ..strokeWidth = 1.1 * u
         ..color = light.land(0xFF4C3340, 0xFFDD8A3E, warmth: 0.4));
+  }
+
+  @override
+  late final List<Offset> high = [
+    for (final (x, y) in const [(0.12, 0.62), (0.26, 0.3), (0.4, 0.74), (0.55, 0.42), (0.68, 0.7), (0.8, 0.24), (0.9, 0.58)])
+      Offset(lerpDouble(spec.sunLeft, spec.sunRight, x)!, lerpDouble(math.min(spec.clear + 24 * u, horizon * 0.6), horizon - 10 * u, y)!),
+  ];
+
+  @override
+  late final List<Offset> low = [
+    for (final (x, y) in const [(0.08, 0.2), (0.3, 0.9), (0.47, 0.5), (0.7, 0.15), (0.88, 0.8)])
+      Offset(lerpDouble(spec.sunLeft, spec.sunRight, x)!, lerpDouble(horizon + 19 * u, h - 6 * u, y)!),
+  ]..sort((a, b) => a.dy.compareTo(b.dy));
+
+  @override
+  void company(Canvas canvas, SceneLight light, double t, Friends friends) {
+    final crab = friends.ground;
+    final on = crab.live(t, low, pace: 17 * u, stay: 9);
+    final glad = crab.pleased(t);
+    canvas.drawOval(Rect.fromCenter(center: on, width: 17 * u, height: 2.8 * u),
+        Paint()..color = const Color(0xFF0A2438).withValues(alpha: 0.2));
+    stand(canvas, on - Offset(0, glad == null ? 0 : math.sin(glad * math.pi * 5).abs() * 2.2 * u), u * 0.9, true,
+        () => _crab(canvas, light, t, crab.moves(t) ? 1 : 0, glad != null, friends.look == null ? Offset.zero : friends.look! - on));
+    hearts(canvas, on - Offset(0, 12 * u), glad);
+
+    final fish = friends.air;
+    final at = fish.live(t, high, pace: 34 * u, stay: 3.6, bend: 0.06, below: open + 10 * u);
+    final swims = fish.moves(t);
+    final way = fish.goal - fish.at;
+    final p = fish.pleased(t);
+    stand(
+      canvas,
+      at + Offset(0, wave(t, 3.9) * 1.4 * u),
+      u,
+      fish.right,
+      () => _clown(canvas, light, t, swims ? 1 : 0.35),
+      // It swims nose first, and turns a somersault when it is pleased.
+      turn: (swims ? (math.atan2(way.dy, way.dx.abs()) * 0.5).clamp(-0.5, 0.5) * (1 - fish.way(t)) : 0) +
+          (p == null || p > 0.5 ? 0 : -2 * math.pi * p * p * (3 - 4 * p) * 4),
+    );
+    if (p != null) _ringlets(canvas, at + Offset((fish.right ? 11 : -11) * u, 0), p);
+    hearts(canvas, at - Offset(0, 8 * u), p);
+  }
+
+  /// Bubbles out of a pleased fish's mouth.
+  void _ringlets(Canvas canvas, Offset from, double p) {
+    for (final (i, r) in const [1.6, 1.0, 1.3].indexed) {
+      final q = (p * 1.4 - i * 0.18).clamp(0.0, 1.0);
+      if (q <= 0 || q >= 1) continue;
+      canvas.drawCircle(
+        from + Offset(math.sin(q * 8 + i) * 2 * u, -q * 26 * u),
+        r * u,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8 * u
+          ..color = const Color(0xFFE6FAFF).withValues(alpha: 0.85 * (1 - q)),
+      );
+    }
+  }
+
+  /// An orange clownfish with its white bands, about 18 long.
+  void _clown(Canvas canvas, SceneLight light, double t, double hurry) {
+    final wag = math.sin(t * 2 * math.pi * (0.8 + 1.5 * hurry)) * (0.6 + hurry);
+    final orange = Paint()..color = light.land(0xFFB0605A, 0xFFFF8433, warmth: 0.3);
+    final deep = Paint()..color = light.land(0xFF8C4450, 0xFFEE6A1F, warmth: 0.3);
+    final white = Paint()..color = light.land(0xFFAFBEDD, 0xFFFFFFFF, warmth: 0.4);
+    final dark = Paint()..color = light.land(0xFF1C2142, 0xFF33304A, warmth: 0.3);
+    final body = Path()
+      ..moveTo(9, 0.2)
+      ..cubicTo(7.4, -5, 0.4, -6.4, -6.4, -1.5)
+      ..lineTo(-6.4, 1.6)
+      ..cubicTo(0.4, 6.4, 7.4, 5, 9, 0.2)
+      ..close();
+    canvas
+      // Tail, back fin and belly fin, all with a dark hem.
+      ..drawPath(
+          Path()
+            ..moveTo(-5.4, 0)
+            ..quadraticBezierTo(-8.4, -3.8 + wag, -11.6, -4.2 + wag * 1.7)
+            ..quadraticBezierTo(-10.4, 0 + wag, -11.6, 4.2 + wag * 1.7)
+            ..quadraticBezierTo(-8.4, 3.8 + wag, -5.4, 0)
+            ..close(),
+          dark)
+      ..drawPath(
+          Path()
+            ..moveTo(-5, 0)
+            ..quadraticBezierTo(-8.2, -3 + wag, -10.6, -3.2 + wag * 1.6)
+            ..quadraticBezierTo(-9.6, 0 + wag, -10.6, 3.2 + wag * 1.6)
+            ..quadraticBezierTo(-8.2, 3 + wag, -5, 0)
+            ..close(),
+          orange)
+      ..drawPath(
+          Path()
+            ..moveTo(4.4, -4)
+            ..quadraticBezierTo(1.6, -7.9, -1.6, -6.2)
+            ..quadraticBezierTo(-4, -6.6, -5, -2.6)
+            ..close(),
+          deep)
+      ..drawPath(
+          Path()
+            ..moveTo(1.2, 4.2)
+            ..quadraticBezierTo(-0.8, 7.6, -3.4, 6)
+            ..lineTo(-3.4, 2.8)
+            ..close(),
+          deep)
+      ..drawPath(body, orange)
+      ..save()
+      ..clipPath(body);
+    for (final (x, half, bend) in const [(3.4, 1.35, 1.3), (-1.6, 1.55, 1.7), (-5.9, 0.9, 0.6)]) {
+      Path band(double grow) => Path()
+        ..moveTo(x - half - grow, -8)
+        ..quadraticBezierTo(x - half - grow + bend, 0, x - half - grow, 8)
+        ..lineTo(x + half + grow, 8)
+        ..quadraticBezierTo(x + half + grow + bend, 0, x + half + grow, -8)
+        ..close();
+      canvas
+        ..drawPath(band(0.55), dark)
+        ..drawPath(band(0), white);
+    }
+    canvas
+      ..restore()
+      ..save()
+      ..translate(0.8, 1.2)
+      ..rotate(0.35 + 0.35 * math.sin(t * 2 * math.pi * 1.1))
+      ..drawOval(const Rect.fromLTRB(-3.8, -1.5, 0.4, 1.6), dark)
+      ..drawOval(const Rect.fromLTRB(-3.2, -1.1, 0.4, 1.2), deep)
+      ..restore()
+      ..drawCircle(const Offset(6.2, -1.3), 1.35, white)
+      ..drawCircle(const Offset(6.5, -1.3), 0.8, Paint()..color = const Color(0xFF14172E))
+      ..drawCircle(const Offset(6.8, -1.6), 0.26, Paint()..color = const Color(0xFFFFFFFF))
+      ..drawArc(const Rect.fromLTRB(6.2, -0.6, 8.6, 1.8), 0.35, 1.1, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 0.5
+        ..color = dark.color);
+  }
+
+  /// A small red crab, about 18 wide with its claws up. [look] is where its
+  /// eyes go.
+  void _crab(Canvas canvas, SceneLight light, double t, double walks, bool glad, Offset look) {
+    final red = Paint()..color = light.land(0xFF8A4256, 0xFFF36B50, warmth: 0.3);
+    final deep = Paint()..color = light.land(0xFF6C3049, 0xFFD24C38, warmth: 0.3);
+    final limb = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.05
+      ..color = deep.color;
+    for (final side in const [-1.0, 1.0]) {
+      for (var i = 0; i < 3; i++) {
+        final step = walks * math.sin(t * 2 * math.pi * 2.4 + i * 2.1 + (side < 0 ? 1.6 : 0));
+        canvas.drawPath(
+          Path()
+            ..moveTo(side * (3.6 + i * 0.6), -2.6)
+            ..quadraticBezierTo(side * (6.2 + i * 1.1), -4.4 + i * 0.9, side * (6.8 + i * 1.3 + step * 0.9), -0.2 - math.max(0, step) * 0.9),
+          limb,
+        );
+      }
+      // The claw opens and shuts, faster when it is pleased.
+      final snap = 0.35 + 0.3 * math.sin(t * 2 * math.pi * (glad ? 2.2 : 0.23) + side);
+      final claw = Offset(side * 8.4, -8.6 - (glad ? 1.6 : 0));
+      canvas
+        ..drawPath(Path()
+          ..moveTo(side * 5, -4)
+          ..quadraticBezierTo(side * 8.6, -4.6, claw.dx, claw.dy + 1.4), limb..strokeWidth = 1.5)
+        ..drawArc(Rect.fromCircle(center: claw, radius: 2.75), -math.pi / 2 + snap, 2 * math.pi - 2 * snap, true, red);
+      limb.strokeWidth = 1.05;
+      canvas.drawLine(Offset(side * 1.9, -6.4), Offset(side * 2.1, -9), limb..color = red.color);
+      limb.color = deep.color;
+    }
+    canvas
+      ..drawPath(
+          Path()
+            ..moveTo(-6.4, -3.6)
+            ..cubicTo(-6, -8.2, 6, -8.2, 6.4, -3.6)
+            ..cubicTo(5, -0.6, -5, -0.6, -6.4, -3.6)
+            ..close(),
+          red)
+      ..drawPath(
+          Path()
+            ..moveTo(-6.2, -3.4)
+            ..cubicTo(-4, -2, 4, -2, 6.2, -3.4)
+            ..cubicTo(4.8, -0.7, -4.8, -0.7, -6.2, -3.4)
+            ..close(),
+          deep);
+    final eye = Paint()..color = const Color(0xFFFFFFFF), pupil = Paint()..color = const Color(0xFF14172E);
+    final to = look == Offset.zero ? const Offset(0.1, 0.1) : look / look.distance * 0.5;
+    for (final side in const [-1.0, 1.0]) {
+      canvas
+        ..drawCircle(Offset(side * 2.1, -9.6), 1.35, eye)
+        ..drawCircle(Offset(side * 2.1, -9.6) + to, 0.72, pupil);
+    }
+    canvas.drawArc(const Rect.fromLTRB(-1.5, -5.6, 1.5, -3.5), 0.3, math.pi - 0.6, false, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 0.55
+      ..color = const Color(0xFF5A1F2A));
   }
 
   /// One fish, nose to the right, about 20 long.

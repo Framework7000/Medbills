@@ -3,6 +3,15 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 24 Dec 2026: 1.4.0 — four places, friends, counter help (see CLAUDE.md)
+
+- Themes with a place (forest, ocean, underwater, space) in the light of the
+  hour; two small friends in each answer a click. Plain colours unchanged.
+- Hold bill (F4), unfinished bill comes back, Bill again, known customer,
+  cash change, Sent today, bills by day, 80 mm receipt, new app icon.
+- One id per save: nothing is saved twice when the internet drops.
+- Not tried on the real laptop, phone or a real printer yet.
+
 ## 22 Dec 2026: full check — bugs, security, look (details in CLAUDE.md)
 
 - Counter: scans during saving or before stock loads are no longer lost; undo

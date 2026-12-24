@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'art.dart';
+import 'friends.dart';
 import 'light.dart';
 
 /// A forest clearing: two rows of trees in the haze, a chital by the pond, and
@@ -29,8 +30,10 @@ class ForestArt extends SceneArt {
         if (r.nextDouble() < 0.6) {
           _trunks.addRect(Rect.fromLTRB(x - 0.03 * tall, foot - 0.12 * tall, x + 0.03 * tall, foot));
           _fir(_near, _nearShade, x, foot - 0.03 * tall, tall);
+          _tops.add(Offset(x, foot - tall * 1.02));
         } else {
           _leafy(_leaves, _leavesLit, _trunks, x, foot, tall * 0.86);
+          _tops.add(Offset(x + tall * 0.03, foot - tall * 0.99));
         }
         x += (11 + r.nextDouble() * 10) * u;
       }
@@ -61,6 +64,7 @@ class ForestArt extends SceneArt {
 
   final _far = Path(), _near = Path(), _nearShade = Path(), _trunks = Path();
   final _leaves = Path(), _leavesLit = Path(), _grass = Path();
+  final _tops = <Offset>[];
 
   /// Trees stand taller towards the sides: the middle is the clearing.
   double _side(double x) => 0.74 + 0.42 * math.pow((x / w - 0.5).abs() * 2, 1.4);
@@ -106,7 +110,7 @@ class ForestArt extends SceneArt {
   }
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t) {
+  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
     sky(canvas, light, _top, words, _low);
     stars(canvas, light.night, t);
     sunAndMoon(canvas, light);
@@ -147,13 +151,175 @@ class ForestArt extends SceneArt {
           ..color = light.land(0xFF2A6B4B, 0xFF84CC70).withValues(alpha: 0.75),
       );
     }
-    if (!calm) _chital(canvas, light, t);
+    if (!calm) _chital(canvas, light, t, friends?.look);
     _fireflies(canvas, light, t);
+  }
+
+  @override
+  late final List<Offset> high = () {
+    final seen = [for (final p in _tops) if (p.dx > spec.sunLeft - 12 * u && p.dx < spec.sunRight + 12 * u) p];
+    return seen.isEmpty ? [Offset(w / 2, horizon)] : seen;
+  }();
+
+  @override
+  late final List<Offset> low = [
+    for (final (x, y) in const [(0.1, 0.1), (0.3, 0.75), (0.52, 0.4), (0.74, 0.9), (0.9, 0.3)])
+      Offset(lerpDouble(spec.sunLeft, spec.sunRight, x)!, lerpDouble(horizon + 33 * u, h - 6 * u, y)!),
+  ]..sort((a, b) => a.dy.compareTo(b.dy));
+
+  @override
+  void company(Canvas canvas, SceneLight light, double t, Friends friends) {
+    final hare = friends.ground;
+    final on = hare.live(t, low, pace: 27 * u, stay: 8);
+    // It goes in hops of about its own length.
+    final hops = math.max(1, (hare.length / (13 * u)).round());
+    final hop = hare.moves(t) ? (hare.way(t) * hops) % 1.0 : 0.0;
+    final glad = hare.pleased(t);
+    final jump = glad == null ? 0.0 : math.sin(math.pi * ((glad * 3) % 1.0)).abs() * (glad < 0.67 ? 1 : 0);
+    final near = lerpDouble(0.86, 1.12, ((on.dy - horizon) / (h - horizon)).clamp(0.0, 1.0))!;
+    canvas.drawOval(Rect.fromCenter(center: on, width: 13 * u * near, height: 2.6 * u * near),
+        Paint()..color = const Color(0xFF0B2A1C).withValues(alpha: 0.22));
+    stand(canvas, on - Offset(0, (math.sin(math.pi * hop) * 4.2 + jump * 4.6) * u), u * near, hare.right,
+        () => _hare(canvas, light, t, math.sin(math.pi * hop)),
+        turn: hare.moves(t) ? -0.16 * math.cos(math.pi * hop) : 0);
+    hearts(canvas, on - Offset(0, 13 * u), glad);
+
+    final bird = friends.air;
+    final at = bird.live(t, high, pace: 66 * u, stay: 11, bend: 0.12, below: open);
+    final flying = bird.moves(t) || !high.any((p) => (p - at).distance < 1);
+    if (flying) {
+      stand(canvas, at - Offset(0, 4 * u), u * 0.94, bird.right, () => _flying(canvas, light, t, bird.moves(t) ? 1 : 0.4));
+    } else {
+      stand(canvas, at + Offset(0, 0.6 * u), u * 0.94, bird.right, () => _perched(canvas, light, t));
+    }
+    hearts(canvas, at - Offset(0, 11 * u), bird.pleased(t));
+  }
+
+  /// A brown hare, about 13 long. [up] is how far it is off the ground.
+  void _hare(Canvas canvas, SceneLight light, double t, double up) {
+    final coat = Paint()..color = light.land(0xFF6B5A66, 0xFFD8AE80);
+    final dark = Paint()..color = light.land(0xFF54465A, 0xFFB98A5C);
+    final pale = Paint()..color = light.land(0xFF9A90A6, 0xFFFFF6E8);
+    final ear = 0.10 * wave(t, 3.7) * wave(t, 11, 1);
+    void leg(double x, double y, double long, double turn, Paint paint) => canvas
+      ..save()
+      ..translate(x, y)
+      ..rotate(turn)
+      ..drawRRect(RRect.fromLTRBR(-0.75, 0, 0.75, long, const Radius.circular(0.7)), paint)
+      ..restore();
+    leg(2.6, -3.0, 3.0, -0.5 * up, dark);
+    canvas.drawCircle(const Offset(-6.6, -4.4), 1.55, pale);
+    canvas.drawOval(const Rect.fromLTRB(-6.6, -7.6, 3.6, -0.7), coat);
+    leg(3.4, -3.2, 3.2, -0.7 * up, coat);
+    canvas
+      ..drawCircle(const Offset(-3.4, -3.3), 2.9, coat)
+      ..save()
+      ..translate(-3.6, -1)
+      ..rotate(0.75 * up)
+      ..drawOval(const Rect.fromLTRB(-2.9, -0.5, 2.7, 1), dark)
+      ..restore();
+    for (final (turn, paint) in [(-0.62 + ear, dark), (-0.3 - ear, coat)]) {
+      canvas
+        ..save()
+        ..translate(3.2, -8.4)
+        ..rotate(turn)
+        ..drawOval(const Rect.fromLTRB(-0.95, -7, 0.95, 0.8), paint)
+        ..restore();
+    }
+    canvas
+      ..drawOval(const Rect.fromLTRB(1.4, -9.8, 7, -4.8), coat)
+      ..drawOval(const Rect.fromLTRB(-1.6, -2.6, 2.8, -0.9), pale)
+      ..drawCircle(const Offset(4.9, -7.9), 0.62, Paint()..color = const Color(0xFF2A1C1A))
+      ..drawCircle(const Offset(5.1, -8.1), 0.2, Paint()..color = const Color(0xFFFFFFFF))
+      ..drawCircle(const Offset(6.9, -7.0), 0.42, Paint()..color = light.land(0xFF8A5A70, 0xFFE58B8B));
+  }
+
+  (Paint, Paint, Paint) _feathers(SceneLight light) => (
+        Paint()..color = light.land(0xFFB4BEDC, 0xFFFFFFFF, warmth: 0.6),
+        Paint()..color = light.land(0xFF8C97BC, 0xFFDDE6EE, warmth: 0.6),
+        Paint()..color = light.land(0xFF10162E, 0xFF1D2740, warmth: 0.3),
+      );
+
+  /// Its two long tail feathers, from [from] on, about 20 long.
+  void _train(Canvas canvas, SceneLight light, double t, Offset from, Offset way) {
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 0.85
+      ..color = light.land(0xFFB4BEDC, 0xFFFFFFFF, warmth: 0.6);
+    for (final (i, spread) in const [0.55, -0.55].indexed) {
+      // Side by side at first, then a little apart, both swaying as one.
+      final sway = wave(t, 3.1) * 1.6, aside = Offset(-way.dy, way.dx);
+      Offset point(double long, double off) => from + way * long + aside * off;
+      final a = point(7, spread * 1.6 - sway * 0.5), b = point(14, spread * 2.6 + sway * 0.9), c = point(21.0 - i * 3.2, spread * 5.2 + sway * 1.7);
+      canvas.drawPath(Path()..moveTo(from.dx, from.dy)..cubicTo(a.dx, a.dy, b.dx, b.dy, c.dx, c.dy), line);
+    }
+  }
+
+  void _head(Canvas canvas, Paint black, Offset at) {
+    canvas
+      ..drawPath(
+          Path()
+            ..moveTo(at.dx + 1.4, at.dy - 2.1)
+            ..quadraticBezierTo(at.dx - 1.6, at.dy - 3.4, at.dx - 4.4, at.dy - 3.5)
+            ..quadraticBezierTo(at.dx - 2.8, at.dy - 1.6, at.dx - 1.8, at.dy + 0.4)
+            ..close(),
+          black)
+      ..drawCircle(at, 2.45, black)
+      ..drawPath(
+          Path()
+            ..moveTo(at.dx + 2, at.dy - 0.9)
+            ..lineTo(at.dx + 5, at.dy + 0.3)
+            ..lineTo(at.dx + 2, at.dy + 1)
+            ..close(),
+          Paint()..color = const Color(0xFF6C93B4))
+      ..drawCircle(at + const Offset(0.9, -0.4), 0.95, Paint()..color = const Color(0xFF7CC4EA))
+      ..drawCircle(at + const Offset(0.95, -0.4), 0.5, Paint()..color = const Color(0xFF0C1222));
+  }
+
+  /// The paradise flycatcher of these forests, "doodhraj", sitting.
+  void _perched(Canvas canvas, SceneLight light, double t) {
+    final (white, grey, black) = _feathers(light);
+    final nod = wave(t, 5.3) > 0.86 ? 0.5 : 0.0;
+    _train(canvas, light, t, const Offset(-3.6, -3), const Offset(-0.52, 0.85));
+    final leg = Paint()
+      ..strokeWidth = 0.6
+      ..color = const Color(0xFF55627A);
+    canvas
+      ..drawLine(const Offset(-0.4, -2.4), const Offset(-0.2, 0), leg)
+      ..drawLine(const Offset(0.9, -2.6), const Offset(1.2, 0), leg)
+      ..save()
+      ..translate(-0.4, -5.4)
+      ..rotate(-0.72)
+      ..drawOval(const Rect.fromLTRB(-5.2, -2.9, 5, 2.9), white)
+      ..drawOval(const Rect.fromLTRB(-5.6, -1.7, 2.4, 1.3), grey)
+      ..restore();
+    _head(canvas, black, Offset(3.2, -10.2 + nod));
+  }
+
+  /// The same bird on the wing; [hurry] is how strongly it beats.
+  void _flying(Canvas canvas, SceneLight light, double t, double hurry) {
+    final (white, grey, black) = _feathers(light);
+    final beat = math.sin(t * 2 * math.pi * (1.7 + 1.5 * hurry));
+    Path wing(double lift, double back) => Path()
+      ..moveTo(2.6, -1)
+      ..quadraticBezierTo(1.4 - back, -6 * lift - 1, -3 - back, -10.5 * lift)
+      ..quadraticBezierTo(-5 - back, -4.5 * lift, -3, -0.4)
+      ..close();
+    canvas.drawPath(wing(beat * 0.9 + 0.12, 1.4), grey);
+    _train(canvas, light, t, const Offset(-4.6, 0.2), const Offset(-0.98, 0.17));
+    canvas
+      ..save()
+      ..rotate(-0.12)
+      ..drawOval(const Rect.fromLTRB(-5.4, -2.4, 4.8, 2.4), white)
+      ..restore()
+      ..drawPath(wing(beat + 0.05, 0), white);
+    _head(canvas, black, const Offset(5.6, -2));
   }
 
   /// The spotted deer of these forests, about 30 tall. It stands still and
   /// only looks around now and then.
-  void _chital(Canvas canvas, SceneLight light, double t) {
+  void _chital(Canvas canvas, SceneLight light, double t, [Offset? look]) {
     final coat = Paint()..color = light.land(0xFF5A4452, 0xFFC9824A);
     final dark = Paint()..color = light.land(0xFF43333F, 0xFFA5653A);
     final pale = Paint()..color = light.land(0xFF8A7C8C, 0xFFFFF1DC);
@@ -198,7 +364,9 @@ class ForestArt extends SceneArt {
     // Neck, head and antlers turn a little as it looks around.
     canvas
       ..translate(7.2, -15.4)
-      ..rotate(0.09 * wave(t, 17) + 0.05 * wave(t, 7.3, 1))
+      ..rotate(look == null
+          ? 0.09 * wave(t, 17) + 0.05 * wave(t, 7.3, 1)
+          : ((look.dy - (_pond.center.dy - 24 * u)) / (260 * u)).clamp(-0.26, 0.2) + 0.02 * wave(t, 7.3, 1))
       ..translate(-7.2, 15.4);
     final antler = Paint()
       ..style = PaintingStyle.stroke

@@ -157,50 +157,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       // window: the rail's end of it here, the rest behind the screen's title.
       final place = ref.watch(placeProvider);
       final head = place == null ? 0.0 : kToolbarHeight;
-      final rail = Row(children: [
-        // A short window (resized small, or a laptop split-view) must never
-        // overflow the rail — scroll it instead of clipping, below its head.
-        Padding(
-          padding: EdgeInsets.only(top: head),
-          child: SingleChildScrollView(
-            child: SizedBox(
-              // Header plus about 80 px per destination (icon, two-line
-              // label room, spacing), or the full window if taller.
-              height: math.max(
-                MediaQuery.sizeOf(context).height - head,
-                (place == null ? 160.0 : 128.0) + destinations.length * 80,
-              ),
-              child: Builder(
-                builder: (context) => NavigationRail(
-                  selectedIndex: _index,
-                  labelType: NavigationRailLabelType.all,
-                  leading: _RailHeader(user: user, onPicture: place != null),
-                  onDestinationSelected: _select,
-                  destinations: [
-                    for (final d in destinations)
-                      NavigationRailDestination(
-                        icon: icon(d, d.icon),
-                        selectedIcon: icon(d, d.selectedIcon),
-                        label: Text(d.label == paymentsLabel ? 'Payments' : d.label),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        const VerticalDivider(width: 1),
-        Expanded(
-          // A soft fade between sections; each keeps its place and state.
-          child: FadeOnChange(
-            trigger: _index,
-            child: IndexedStack(
-              index: _index,
-              children: [for (final d in destinations) d.builder()],
-            ),
-          ),
-        ),
-      ]);
+      final onPage = const {'Billing', 'Scan'}.contains(destinations[_index].label);
       return Scaffold(
         // On a phone held sideways the clock stands on the page itself.
         body: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -208,16 +165,65 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           child: SafeArea(
             // Built the same way in every theme: changing it must not start
             // the screens anew, with what is typed on them.
-            child: Stack(children: [
-              SceneWindow(left: _railWidth, width: context.screenWidth, child: rail),
-              if (place != null)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: _railWidth,
-                  height: kToolbarHeight,
-                  child: _RailTop(place: place, onPage: const {'Billing', 'Scan'}.contains(destinations[_index].label)),
+            child: Row(children: [
+              // As wide as its longest word (more with large text), and its
+              // head with it.
+              Stack(clipBehavior: Clip.none, children: [
+                // A short window (resized small, or a laptop split-view) must
+                // never overflow the rail — scroll it instead of clipping,
+                // below its head.
+                Padding(
+                  padding: EdgeInsets.only(top: head),
+                  child: SingleChildScrollView(
+                    child: SizedBox(
+                      // Header plus about 80 px per destination (icon,
+                      // two-line label room, spacing), or the full window if
+                      // taller.
+                      height: math.max(
+                        MediaQuery.sizeOf(context).height - head,
+                        (place == null ? 160.0 : 128.0) + destinations.length * 80,
+                      ),
+                      child: Builder(
+                        builder: (context) => NavigationRail(
+                          selectedIndex: _index,
+                          labelType: NavigationRailLabelType.all,
+                          leading: _RailHeader(user: user, onPicture: place != null),
+                          onDestinationSelected: _select,
+                          destinations: [
+                            for (final d in destinations)
+                              NavigationRailDestination(
+                                icon: icon(d, d.icon),
+                                selectedIcon: icon(d, d.selectedIcon),
+                                label: Text(d.label == paymentsLabel ? 'Payments' : d.label),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+                if (place != null)
+                  // A little under the screen beside it, so no seam shows.
+                  Positioned(left: 0, right: -3, top: 0, height: head, child: _RailTop(place: place, onPage: onPage)),
+              ]),
+              Padding(
+                padding: EdgeInsets.only(top: place == null ? 0 : head + (onPage ? 0 : SceneStrip.overhang)),
+                child: const VerticalDivider(width: 1),
+              ),
+              Expanded(
+                child: SceneWindow(
+                  left: _railWidth,
+                  width: context.screenWidth,
+                  // A soft fade between sections; each keeps its place and state.
+                  child: FadeOnChange(
+                    trigger: _index,
+                    child: IndexedStack(
+                      index: _index,
+                      children: [for (final d in destinations) d.builder()],
+                    ),
+                  ),
+                ),
+              ),
             ]),
           ),
         ),
@@ -256,7 +262,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// The rail and the line beside it.
+/// The rail and the line beside it, at the normal text size.
 const _railWidth = 89.0;
 
 /// The rail's end of the picture, with the shop's sign on it.

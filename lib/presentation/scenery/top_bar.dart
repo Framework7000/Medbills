@@ -99,6 +99,10 @@ class SceneWindow extends InheritedWidget {
   final double left;
   final double width;
 
+  /// How far a screen's picture goes on under its left edge, over the
+  /// rail's: where that edge falls between two pixels no seam may show.
+  double get bleed => left > 0 ? 2 : 0;
+
   static SceneWindow? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SceneWindow>();
 
   @override
@@ -137,17 +141,19 @@ class SceneStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final window = SceneWindow.maybeOf(context);
+    final bleed = window?.bleed ?? 0;
+    final from = (window?.left ?? 0) - bleed;
     final wide = context.usesRail;
     final frame = wide ? SceneSpec.bar : SceneSpec.phoneBar;
     final light = ref.watch(sceneLightProvider);
     return Stack(clipBehavior: Clip.none, children: [
       Positioned(
-        left: 0,
+        left: -bleed,
         right: 0,
         top: 0,
         bottom: hang ? -overhang : 0,
         child: Stack(fit: StackFit.expand, children: [
-          Scenery(place: place, frame: frame, left: window?.left ?? 0, width: window?.width, still: !words),
+          Scenery(place: place, frame: frame, left: from, width: window?.width, still: !words),
           RepaintBoundary(
             child: CustomPaint(
               painter: _Quiet(
@@ -156,7 +162,7 @@ class SceneStrip extends ConsumerWidget {
                 words: words,
                 buttons: buttons,
                 edge: edge,
-                left: window?.left ?? 0,
+                left: from,
               ),
             ),
           ),
@@ -188,6 +194,9 @@ class _Quiet extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Each layer goes a little over the ends of the one below it: where those
+    // fall between two pixels, no line of it may stay to be seen.
+    const over = 1.0, edgeOver = 2.5;
     // Even where the words are, then fading out towards the open picture.
     void veil(Rect rect, {required bool fromRight, required double even}) => canvas.drawRect(
           rect,
@@ -200,22 +209,24 @@ class _Quiet extends CustomPainter {
             ).createShader(rect),
         );
     if (!words) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = color.withValues(alpha: _strength));
+      canvas.drawRect((Offset.zero & size).inflate(over), Paint()..color = color.withValues(alpha: _strength));
     } else if (wide) {
-      veil(Rect.fromLTWH(0, 0, math.min(380, size.width * 0.42), size.height), fromRight: false, even: 0.3);
+      veil(Rect.fromLTRB(-over, -over, math.min(380, size.width * 0.42), size.height + over), fromRight: false, even: 0.3);
       if (buttons > 0) {
         final room = math.min(buttons + 140, size.width * 0.58);
-        veil(Rect.fromLTWH(size.width - room, 0, room, size.height), fromRight: true, even: math.max(0, 1 - 140 / room));
+        veil(Rect.fromLTRB(size.width - room, -over, size.width + over, size.height + over),
+            fromRight: true, even: math.max(0, 1 - 140 / room));
       }
     } else {
-      canvas.drawRect(Offset.zero & size, Paint()..color = color.withValues(alpha: 0.3));
+      canvas.drawRect((Offset.zero & size).inflate(over), Paint()..color = color.withValues(alpha: 0.3));
     }
-    final path = Path()..moveTo(0, size.height + 1);
+    final path = Path()..moveTo(-edgeOver, size.height + edgeOver);
     final depth = wide ? 2.6 : 3.4, length = wide ? 420.0 : size.width * 0.92;
-    for (var x = 0.0; x <= size.width + 6; x += 6) {
+    for (var x = -edgeOver; ; x = math.min(x + 6, size.width + edgeOver)) {
       path.lineTo(x, size.height - depth - depth * math.sin((x + left) / length * 2 * math.pi + 0.8));
+      if (x >= size.width + edgeOver) break;
     }
-    canvas.drawPath(path..lineTo(size.width + 6, size.height + 1)..close(), Paint()..color = edge);
+    canvas.drawPath(path..lineTo(size.width + edgeOver, size.height + edgeOver)..close(), Paint()..color = edge);
   }
 
   @override

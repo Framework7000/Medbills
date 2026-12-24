@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'art.dart';
+import 'friends.dart';
 import 'light.dart';
 
 /// A small world far out: ridges and craters, a rocket and a dome with its
@@ -47,7 +48,7 @@ class SpaceArt extends SceneArt {
   late final double _domes = math.min(_x(0.42), _x(0.61) - 42 * u);
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t) {
+  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
     sky(canvas, light, _top, words, _low);
     _nebula(canvas, light, t);
     final shown = 0.55 + 0.45 * light.night;
@@ -248,6 +249,148 @@ class SpaceArt extends SceneArt {
       ..drawRRect(RRect.fromLTRBR(-3.6, -4, 3.6, 4, const Radius.circular(1.4)), frame)
       ..drawCircle(const Offset(0, 5.4), 1.9, Paint()..color = const Color(0xFFFFC86E).withValues(alpha: a));
     canvas.restore();
+  }
+
+  @override
+  late final List<Offset> high = [
+    for (final (x, y) in const [(0.24, 0.72), (0.36, 0.3), (0.5, 0.62), (0.6, 0.26), (0.88, 0.74), (0.08, 0.76)])
+      Offset(_x(x), lerpDouble(math.min(spec.clear + 22 * u, horizon * 0.6), horizon - 34 * u, y)!),
+  ];
+
+  @override
+  late final List<Offset> low = [
+    for (final (x, y) in const [(0.06, 0.4), (0.22, 0.9), (0.48, 0.6), (0.72, 0.2), (0.9, 0.8)])
+      Offset(_x(x), lerpDouble(horizon + 26 * u, h - 6 * u, y)!),
+  ]..sort((a, b) => a.dy.compareTo(b.dy));
+
+  @override
+  void company(Canvas canvas, SceneLight light, double t, Friends friends) {
+    final rover = friends.ground;
+    final on = rover.live(t, low, pace: 15 * u, stay: 9);
+    final done = rover.pleased(t);
+    canvas.drawOval(Rect.fromCenter(center: on, width: 20 * u, height: 2.8 * u),
+        Paint()..color = const Color(0xFF0C0824).withValues(alpha: 0.3));
+    stand(canvas, on, u * 0.95, rover.right,
+        () => _drive(canvas, light, t, rover.moves(t) ? rover.way(t) * rover.length / u : 0, done));
+    hearts(canvas, on - Offset(0, 17 * u), done);
+
+    final one = friends.air;
+    final at = one.live(t, high, pace: 24 * u, stay: 5, bend: 0.05, below: open + 12 * u);
+    final p = one.pleased(t);
+    if (one.moves(t)) {
+      // Small puffs from the pack behind it.
+      final back = one.right ? -1.0 : 1.0;
+      for (var i = 0; i < 5; i++) {
+        final q = (t * 1.6 + i / 5) % 1.0;
+        canvas.drawCircle(at + Offset(back * (7 + q * 15) * u, (2 + q * 5) * u), (0.7 + q * 2.1) * u,
+            Paint()..color = const Color(0xFFDCE6FF).withValues(alpha: 0.42 * (1 - q)));
+      }
+    }
+    stand(canvas, at + Offset(0, wave(t, 7.6) * 2 * u), u * 0.98, one.right, () => _astronaut(canvas, light, t, p != null),
+        turn: one.moves(t) ? 0.2 : 0.1 * wave(t, 12.4));
+    hearts(canvas, at - Offset(0, 16 * u), p);
+  }
+
+  /// An astronaut out for a walk, about 28 tall, who waves back.
+  void _astronaut(Canvas canvas, SceneLight light, double t, bool waves) {
+    final white = light.land(0xFFB4B6DE, 0xFFFDFDFF, warmth: 0.5), grey = light.land(0xFF7E7FB4, 0xFFCDD2E8, warmth: 0.5);
+    final suit = Paint()..color = white, shade = Paint()..color = grey;
+    void limb(Offset a, Offset b, Offset c, double wide, Color color) => canvas.drawPath(
+          Path()
+            ..moveTo(a.dx, a.dy)
+            ..quadraticBezierTo(b.dx, b.dy, c.dx, c.dy),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = wide
+            ..color = color,
+        );
+    final swing = wave(t, 6.2);
+    limb(const Offset(-1.6, 5), const Offset(-2.6, 8), Offset(-4.4 + swing * 0.5, 11), 3.3, grey);
+    limb(const Offset(-2.2, -1.6), const Offset(-6, 0), Offset(-6.6, 3.8 + swing * 0.4), 2.6, grey);
+    canvas.drawRRect(RRect.fromLTRBR(-6.6, -4.6, -1.6, 5, const Radius.circular(1.6)), shade);
+    limb(const Offset(1.4, 5), const Offset(2.4, 8), Offset(1.8 - swing * 0.6, 11.6), 3.4, white);
+    canvas.drawRRect(RRect.fromLTRBR(-4, -4.8, 4, 6, const Radius.circular(3.2)), suit);
+    // The three colours of the flag, on the chest.
+    for (final (i, color) in const [Color(0xFFFF9A3C), Color(0xFFFFFFFF), Color(0xFF2FA24F)].indexed) {
+      canvas.drawRect(Rect.fromLTWH(-2.6, -1.4 + i * 0.9, 2.8, 0.9), Paint()..color = blend(color, white, 0.18 + 0.2 * light.night));
+    }
+    // Its near arm hangs, or waves.
+    waves
+        ? limb(const Offset(2.4, -2.2), const Offset(6.6, -2.6), Offset(8.2 + math.sin(t * 9) * 1.8, -8.6), 2.7, white)
+        : limb(const Offset(2.4, -2), const Offset(5.6, -0.4), Offset(7.2, 2.4 - swing * 0.5), 2.7, white);
+    canvas
+      ..drawCircle(const Offset(0.4, -9.4), 5.5, suit)
+      ..drawOval(const Rect.fromLTRB(-2.4, -12.9, 5.5, -5.8), Paint()..color = light.land(0xFF2A2B5E, 0xFF2C3E70, warmth: 0.3))
+      ..drawOval(const Rect.fromLTRB(-1.9, -12.4, 5, -6.3), Paint()
+        ..shader = Gradient.linear(const Offset(0, -12.4), const Offset(3, -6.3), [
+          light.land(0xFFB98C5E, 0xFFFFD27A, warmth: 0.3),
+          light.land(0xFF6B4A78, 0xFFE8895C, warmth: 0.3),
+        ]))
+      ..drawOval(const Rect.fromLTRB(-0.9, -11.6, 1.5, -9.8), Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.6));
+  }
+
+  /// A small rover like the one India sent to the moon. [gone] is how far it
+  /// has driven, for its wheels.
+  void _drive(Canvas canvas, SceneLight light, double t, double gone, double? done) {
+    final gold = light.land(0xFF9A7650, 0xFFF0BE5E, warmth: 0.4), dark = light.land(0xFF2A2450, 0xFF3C3F66, warmth: 0.4);
+    final pale = light.land(0xFFA7A7D4, 0xFFF4F5FD, warmth: 0.5), blue = light.land(0xFF38508E, 0xFF3F7BD0, warmth: 0.3);
+    final arm = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 0.9
+      ..color = dark;
+    // Its sail of solar cells.
+    canvas
+      ..drawLine(const Offset(-3.6, -7), const Offset(-3.6, -9), arm)
+      ..drawRRect(RRect.fromLTRBR(-8.2, -15, 1, -8.6, const Radius.circular(0.6)), Paint()..color = pale)
+      ..drawRect(const Rect.fromLTRB(-7.6, -14.4, 0.4, -9.2), Paint()..color = blue);
+    final grid = Paint()
+      ..strokeWidth = 0.35
+      ..color = const Color(0xFFCFE2FF).withValues(alpha: 0.7);
+    for (final x in const [-5.6, -3.6, -1.6]) {
+      canvas.drawLine(Offset(x, -14.4), Offset(x, -9.2), grid);
+    }
+    canvas
+      ..drawLine(const Offset(-7.6, -11.8), const Offset(0.4, -11.8), grid)
+      ..drawPath(
+          Path()
+            ..moveTo(-6, -2)
+            ..lineTo(-3, -4.4)
+            ..lineTo(0, -2)
+            ..moveTo(-3, -4.4)
+            ..lineTo(3, -4.8)
+            ..lineTo(6, -2),
+          arm)
+      ..drawRRect(RRect.fromLTRBR(-7.4, -8.4, 6.6, -4, const Radius.circular(1)), Paint()..color = gold);
+    for (final (i, color) in const [Color(0xFFFF9A3C), Color(0xFFFFFFFF), Color(0xFF2FA24F)].indexed) {
+      canvas.drawRect(Rect.fromLTWH(-5.8, -7.4 + i * 0.85, 3.2, 0.85), Paint()..color = blend(color, pale, 0.2 * light.night));
+    }
+    // Its head looks about, and nods when it is pleased.
+    canvas
+      ..drawLine(const Offset(4.8, -8), const Offset(4.8, -12.6), arm..strokeWidth = 1.1)
+      ..save()
+      ..translate(4.8, -13)
+      ..rotate(done != null ? math.sin(done * math.pi * 6) * 0.28 : 0.1 * wave(t, 8.6))
+      ..drawRRect(RRect.fromLTRBR(-2.8, -2.6, 3.4, 1.2, const Radius.circular(1.3)), Paint()..color = pale);
+    for (final x in const [-0.9, 1.7]) {
+      canvas
+        ..drawCircle(Offset(x, -0.8), 1.05, Paint()..color = const Color(0xFF17193A))
+        ..drawCircle(Offset(x + 0.3, -1.1), 0.36, Paint()..color = const Color(0xFF9FE8FF));
+    }
+    canvas.restore();
+    if (light.night > 0.05) glow(canvas, const Offset(8.4, -13.8), 5, const Color(0xFFCFF3FF), 0.7 * light.night);
+    for (final x in const [-6.0, 0.0, 6.0]) {
+      canvas
+        ..save()
+        ..translate(x, -2)
+        ..rotate(gone / 2)
+        ..drawCircle(Offset.zero, 2.1, Paint()..color = dark)
+        ..drawCircle(Offset.zero, 1.05, Paint()..color = pale)
+        ..drawLine(const Offset(0, -1.9), const Offset(0, 1.9), arm..strokeWidth = 0.6)
+        ..drawLine(const Offset(-1.9, 0), const Offset(1.9, 0), arm)
+        ..restore();
+    }
   }
 
   void _surface(Canvas canvas, SceneLight light) {

@@ -8,9 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuskha_pms/domain/services/sky.dart';
 import 'package:nuskha_pms/presentation/app.dart';
+import 'package:nuskha_pms/presentation/billing/billing_screen.dart';
 import 'package:nuskha_pms/presentation/scenery/art.dart';
+import 'package:nuskha_pms/presentation/scenery/friends.dart';
 import 'package:nuskha_pms/presentation/scenery/light.dart';
 import 'package:nuskha_pms/presentation/scenery/places.dart';
+import 'package:nuskha_pms/presentation/scenery/scene_page.dart';
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
 import 'package:nuskha_pms/presentation/scenery/top_bar.dart';
 import 'package:nuskha_pms/presentation/theme.dart';
@@ -207,17 +210,118 @@ void main() {
     });
   });
 
-  group('the theme', () {
-    Future<ProviderContainer> open(WidgetTester tester, Size size, Map<String, Object> saved) async {
-      SharedPreferences.setMockInitialValues(saved);
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(const ProviderScope(child: MedBillsApp()));
-      await tester.pumpAndSettle();
-      return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+  Future<ProviderContainer> open(WidgetTester tester, Size size, Map<String, Object> saved) async {
+    SharedPreferences.setMockInitialValues(saved);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: MedBillsApp()));
+    await tester.pumpAndSettle();
+    return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+  }
+
+  group('those who live in a place', () {
+    const places = [Offset(50, 300), Offset(200, 340), Offset(400, 310)];
+
+    test('rest at their places, come when called, and go on afterwards', () {
+      final friend = Friend(math.Random(3));
+      Offset live(double t) => friend.live(t, places, pace: 100, stay: 6);
+      expect(places, contains(live(0)));
+      friend.come(const Offset(300, 200), 1);
+      expect(friend.moves(1.2), isTrue);
+      var last = live(1);
+      var there = 1.0;
+      for (var t = 1.05; t < 6; t += 0.05) {
+        final now = live(t);
+        expect((now - last).distance, lessThan(14), reason: 'it never jumps');
+        last = now;
+        there = t;
+        if (!friend.moves(t)) break;
+      }
+      expect(last, const Offset(300, 200));
+      expect(friend.pleased(there + 0.5), isNotNull);
+      for (var t = there; t < 30; t += 0.1) {
+        last = live(t);
+      }
+      expect(last.dy, greaterThanOrEqualTo(200));
+      expect(places.any((p) => (p - friend.goal).distance < 1), isTrue, reason: 'back among its own places');
+    });
+
+    test('leave a place that something else covers', () {
+      final friend = Friend(math.Random(1));
+      for (var t = 0.0; t < 40; t += 0.1) {
+        friend.live(t, places, pace: 100, stay: 6, below: t > 20 ? 330 : 0);
+      }
+      expect(friend.goal, places[1]);
+    });
+
+    for (final place in const ['forest', 'sea', 'reef', 'space']) {
+      testWidgets('answer a click on the open picture ($place)', (tester) async {
+        final clock = SceneClock.instance;
+        final app = await open(tester, const Size(1366, 768), {'appearance.palette': place});
+        final friends = tester.widgetList<Scenery>(find.byType(Scenery)).firstWhere((s) => s.friends != null).friends!;
+        Future<void> pass(double seconds) async {
+          for (var i = 0; i < seconds * 10; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+        }
+
+        clock.start();
+        await pass(1);
+        // Into the sky, then on the ground: in the picture's own places,
+        // which start at the rail.
+        await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Billing')));
+        await pass(1);
+        final shift = 89 - tester.getTopLeft(find.byType(BillingScreen)).dx;
+        await tester.tapAt(const Offset(480, 430));
+        await pass(0.3);
+        expect((friends.air.goal - Offset(480 + shift, 430)).distance, lessThan(1));
+        await pass(9);
+        await tester.tapAt(const Offset(700, 745));
+        await pass(0.3);
+        expect(friends.ground.goal.dx, closeTo(700 + shift, 1));
+        await pass(9);
+
+        // Buttons, fields and medicines keep their clicks to themselves.
+        final stock = app.read(stockIndexProvider).value!.values.where((s) => s.sellableUnits > 40).take(5).toList();
+        for (final s in stock) {
+          app.read(cartProvider.notifier).addMedicine(s.medicine, s.batches, 1);
+        }
+        await pass(1);
+        await pass(12);
+        await tester.tap(find.byTooltip('Remove line').first);
+        await pass(0.4);
+        expect(app.read(cartProvider).lines, hasLength(4));
+        await tester.tap(find.text('UPI'));
+        await pass(0.4);
+        expect(app.read(cartProvider).paymentMode.name, 'upi');
+        expect(math.min(friends.air.sinceCalled(clock.time), friends.ground.sinceCalled(clock.time)), greaterThan(1));
+        expect(tester.takeException(), isNull);
+        clock.stop();
+      });
     }
 
+    testWidgets('are pleased when a bill is done', (tester) async {
+      final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'forest'});
+      final s = app.read(stockIndexProvider).value!.values.firstWhere(
+          (s) => s.sellableUnits > 20 && s.medicine.scheduleType.isSellable && !s.medicine.scheduleType.requiresRegisterEntry);
+      app.read(cartProvider.notifier).addMedicine(s.medicine, s.batches, 1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Complete sale'));
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Sale complete'), findsOneWidget);
+      expect(app.read(cheerProvider), 0);
+      await tester.tap(find.byKey(const ValueKey('next-bill')));
+      await tester.pumpAndSettle();
+      expect(app.read(cheerProvider), 1);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the theme', () {
     testWidgets('a colour chosen before stays as it was; a new device opens in the forest', (tester) async {
       var app = await open(tester, const Size(1366, 768), {'appearance.palette': 'maroon'});
       expect(app.read(placeProvider), isNull);
