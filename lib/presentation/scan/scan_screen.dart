@@ -189,7 +189,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                     ),
                   const Padding(padding: EdgeInsets.only(bottom: Space.m), child: NotDeliveredScans()),
                   for (final (i, c) in cards.indexed)
-                  Padding(padding: const EdgeInsets.only(bottom: Space.m), child: i == 0 ? SnowCapped(inset: 11, child: c) : c),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.m),
+                      child: i == 0 ? SnowCapped(inset: 11, child: c) : c,
+                    ),
                   if (phone) SentToday(onOnePiece: inPlace),
                 ],
               ),
