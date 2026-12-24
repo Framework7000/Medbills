@@ -970,13 +970,26 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
-  Future<void> saveMedicine(Medicine medicine) async {
+  Future<void> saveMedicine(Medicine medicine, {Medicine? was}) async {
     requireManager(actor, 'edit the medicine master');
+    Map<String, dynamic> entry(Medicine m) => _auditEntry('medicine_saved', m.id,
+        '${m.name}: ${m.scheduleType.label}, GST ${m.gstRate}%, HSN ${m.hsnCode}');
+    if (was != null) {
+      final ref = _medicines.doc(medicine.id);
+      await _transact<void>((tx) async {
+        final snap = await tx.get(ref); // read first (Rule 3)
+        final record = (snap.exists ? medicine.over(was, Medicine.fromMap(_read(snap))) : medicine)
+            .copyWith(storeId: storeId, updatedAt: DateTime.now());
+        tx
+          ..set(ref, record.toMap())
+          ..set(_audit.doc(), entry(record));
+      });
+      return;
+    }
     final record = medicine.copyWith(storeId: storeId, updatedAt: DateTime.now());
     final batch = _db.batch()
       ..set(_medicines.doc(record.id), record.toMap())
-      ..set(_audit.doc(), _auditEntry('medicine_saved', record.id,
-          '${record.name}: ${record.scheduleType.label}, GST ${record.gstRate}%, HSN ${record.hsnCode}'));
+      ..set(_audit.doc(), entry(record));
     await batch.commit();
   }
 

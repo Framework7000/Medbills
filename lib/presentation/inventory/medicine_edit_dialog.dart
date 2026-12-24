@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/medicine.dart';
 import '../../domain/models/schedule_type.dart';
 import '../../domain/services/gs1_parser.dart';
+import '../../domain/services/master_corrections.dart' show convertPackUnits;
 import '../../domain/services/pack_units.dart';
 import '../../platform/device_features.dart';
 import '../../state/providers.dart';
@@ -44,8 +45,9 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
   late final _pack = TextEditingController(text: widget.initial.packSizeLabel);
   late final _units = TextEditingController(text: '${widget.initial.unitsPerPack}');
   late final _hsn = TextEditingController(text: widget.initial.hsnCode);
-  late final _minStock = TextEditingController(
-      text: '${(widget.initial.minStock / (widget.initial.unitsPerPack < 1 ? 1 : widget.initial.unitsPerPack)).ceil()}');
+  late final String _minPacks =
+      '${(widget.initial.minStock / (widget.initial.unitsPerPack < 1 ? 1 : widget.initial.unitsPerPack)).ceil()}';
+  late final _minStock = TextEditingController(text: _minPacks);
   late final _shelf = TextEditingController(text: widget.initial.shelfLocation);
   late final _barcode = TextEditingController(text: widget.initial.barcode ?? '');
   late double _gst = gstRates.contains(widget.initial.gstRate) || widget.initial.gstRate == 12.0 ? widget.initial.gstRate : 5.0;
@@ -65,7 +67,18 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final units = int.parse(_units.text);
-    final medicine = widget.initial.copyWith(
+    final was = widget.initial;
+    final repacked = widget.save && !widget.isNew && units != was.unitsPerPack;
+    // The stock is counted in tablets: with another pack size it must be
+    // clear whether the packs on the shelf are right, or the tablets.
+    var samePacks = false;
+    final stock = ref.read(stockIndexProvider).valueOrNull?[was.id]?.batches.fold(0, (sum, b) => sum + b.quantity) ?? 0;
+    if (repacked && stock > 0) {
+      final answer = await _askStock(stock, units);
+      if (answer == null || !mounted) return;
+      samePacks = answer;
+    }
+    final medicine = was.copyWith(
       name: _name.text.trim(),
       genericName: _generic.text.trim(),
       manufacturer: _manufacturer.text.trim(),
@@ -76,7 +89,9 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
       gstRate: _gst,
       scheduleType: _schedule,
       barcode: _barcode.text.trim(),
-      minStock: (int.tryParse(_minStock.text) ?? 0) * units,
+      // Left as it is on record when nobody touched it: it may not be a
+      // round number of packs.
+      minStock: units == was.unitsPerPack && _minStock.text == _minPacks ? was.minStock : (int.tryParse(_minStock.text) ?? 0) * units,
       shelfLocation: _shelf.text.trim(),
     );
     if (!widget.save) {
@@ -85,13 +100,45 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
     }
     setState(() => _busy = true);
     try {
-      await ref.read(repositoryProvider)!.saveMedicine(medicine);
+      final repo = ref.read(repositoryProvider)!;
+      if (samePacks) await repo.changeUnitsPerPack(was.id, units);
+      await repo.saveMedicine(medicine, was: widget.isNew ? null : was);
       if (mounted) Navigator.pop(context, medicine);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Whether the packs in stock stay as many (true) or the tablets (false);
+  /// null to go back.
+  Future<bool?> _askStock(int stock, int units) {
+    final from = widget.initial.unitsPerPack;
+    Widget choice(BuildContext context, bool packs, String title, int quantity) => ListTile(
+          key: ValueKey(packs ? 'same-packs' : 'same-units'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(title),
+          subtitle: Text('Stock becomes ${PackUnits.describe(quantity, units)}'),
+          trailing: rowArrow,
+          onTap: () => Navigator.pop(context, packs),
+        );
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Pack of $units, not $from'),
+        content: DialogBody(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('In stock: ${PackUnits.describe(stock, from)}. What is right on the shelf?'),
+            const SizedBox(height: Space.s),
+            choice(context, true, 'Packs are right', convertPackUnits(stock, from, units)),
+            const Divider(),
+            choice(context, false, 'Units are right', stock),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+      ),
+    );
   }
 
   @override

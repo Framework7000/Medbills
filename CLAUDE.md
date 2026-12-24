@@ -94,7 +94,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (415 tests, all must pass; run `test/domain test/data test/state` and
+  (427 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
@@ -203,6 +203,10 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   before the first try and keeps it for the next (`startSaving`, `newId`,
   `saved_once.dart`). Never make a new id on a retry: that is how a bill was
   saved twice when the internet dropped before the answer.
+- `saveMedicine(m, was: opened)` writes only what was changed: two people can
+  edit one medicine at once. Another "Units per pack" with stock on the shelf
+  asks which is right, the packs or the units (`_askStock`); never convert
+  stock without that answer.
 - Messages come up through `_front` / `MessageArea` / `messageMargin`, never
   over the main button. Payable and the button stay fixed at the bottom.
 

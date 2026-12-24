@@ -170,7 +170,7 @@ class SettingsScreen extends ConsumerWidget {
                 style: text.bodySmall?.copyWith(color: AppColors.muted),
               ),
               const SizedBox(height: Space.s),
-              Text('MedBills 1.4.0', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+              Text('MedBills 1.4.1', style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ],
           ),
         ),
@@ -570,7 +570,7 @@ class _MasterCorrectionsTileState extends ConsumerState<_MasterCorrectionsTile> 
     var done = 0;
     try {
       for (final f in fixes) {
-        await repo.saveMedicine(f.corrected);
+        await repo.saveMedicine(f.corrected, was: f.current);
         done++;
       }
       if (mounted) showMessage(context, 'Updated $done. Past bills are unchanged.');

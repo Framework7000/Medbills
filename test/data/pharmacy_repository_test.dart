@@ -9,6 +9,7 @@ import 'package:nuskha_pms/data/pharmacy_repository.dart';
 import 'package:nuskha_pms/domain/models/app_user.dart';
 import 'package:nuskha_pms/domain/models/bill_scan.dart';
 import 'package:nuskha_pms/domain/models/customer_credit.dart';
+import 'package:nuskha_pms/domain/models/medicine.dart';
 import 'package:nuskha_pms/domain/models/sale_invoice.dart';
 import 'package:nuskha_pms/domain/models/scan_link.dart';
 import 'package:nuskha_pms/domain/models/schedule_type.dart';
@@ -919,6 +920,35 @@ void contract(RepoFactory create, {required RepoFactory as}) {
     ));
     expect(await syrupStock(), 3);
     expect((await asOwner.watchRecentSales().first).first.lines.single.lineTotalPaise, 4500);
+  });
+
+  test('two people correct the same medicine at once: both corrections stay', () async {
+    final asOwner = as(owner);
+    Future<Medicine> onRecord() async => (await asOwner.watchMedicines().first).firstWhere((m) => m.id == 'dolo');
+    final opened = await onRecord(); // on both screens
+    await asOwner.saveMedicine(opened.copyWith(shelfLocation: 'A-7', barcode: '8901234567890'), was: opened);
+    await asOwner.saveMedicine(opened.copyWith(minStock: 45, barcode: ''), was: opened);
+    final now = await onRecord();
+    expect(now.shelfLocation, 'A-7');
+    expect(now.barcode, '8901234567890', reason: 'an empty box is no change');
+    expect(now.minStock, 45);
+    expect(now.name, opened.name);
+    // The same thing changed twice: the later one counts, as ever.
+    await asOwner.saveMedicine(opened.copyWith(shelfLocation: 'B-1'), was: opened);
+    expect((await onRecord()).shelfLocation, 'B-1');
+  });
+
+  test('a pack size corrected while someone else edits the medicine stays corrected', () async {
+    final asOwner = as(owner);
+    Future<Medicine> onRecord() async => (await asOwner.watchMedicines().first).firstWhere((m) => m.id == 'dolo');
+    final opened = await onRecord();
+    final stock = (await asOwner.watchBatches().first).firstWhere((b) => b.id == doloBatchId).quantity;
+    await asOwner.changeUnitsPerPack('dolo', opened.unitsPerPack * 2);
+    await asOwner.saveMedicine(opened.copyWith(hsnCode: '30049099'), was: opened);
+    final now = await onRecord();
+    expect(now.unitsPerPack, opened.unitsPerPack * 2);
+    expect(now.hsnCode, '30049099');
+    expect((await asOwner.watchBatches().first).firstWhere((b) => b.id == doloBatchId).quantity, stock * 2);
   });
 
   test('blocked batches cannot be sold until unblocked', () async {

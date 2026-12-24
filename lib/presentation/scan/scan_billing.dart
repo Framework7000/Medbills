@@ -333,7 +333,9 @@ Future<void> linkBarcode(BuildContext context, WidgetRef ref, String raw) async 
   final picked = await pickMedicine(context);
   if (picked == null || !context.mounted) return;
   try {
-    await ref.read(repositoryProvider)!.saveMedicine(picked.medicine.copyWith(barcode: linkableCode(raw)));
+    await ref
+        .read(repositoryProvider)!
+        .saveMedicine(picked.medicine.copyWith(barcode: linkableCode(raw)), was: picked.medicine);
     if (context.mounted) showMessage(context, 'Barcode linked to ${picked.medicine.name}. Scan it again to add it.');
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true);

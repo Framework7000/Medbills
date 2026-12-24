@@ -182,8 +182,10 @@ abstract class PharmacyRepository {
   /// Adds or edits a payment to a distributor or MR. Managers only.
   Future<void> saveSupplierPayment(SupplierPayment payment);
 
-  /// Creates or updates a medicine master record. Managers only.
-  Future<void> saveMedicine(Medicine medicine);
+  /// Creates or updates a medicine master record. Managers only. Given what
+  /// it [was] when it was opened, only what changed since is written, so two
+  /// people can correct the same medicine at once.
+  Future<void> saveMedicine(Medicine medicine, {Medicine? was});
 
   /// A fresh id for a medicine that isn't in the master catalogue.
   String newMedicineId();

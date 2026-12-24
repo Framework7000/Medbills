@@ -96,6 +96,16 @@ class Medicine {
     );
   }
 
+  /// What was changed here since [was], put over [now]: what someone else
+  /// changed on the same medicine in the meantime stays.
+  Medicine over(Medicine was, Medicine now) {
+    bool same(Object? a, Object? b) => a == b || ((a ?? '') == '' && (b ?? '') == '');
+    final before = was.toMap(), mine = toMap(), there = now.toMap();
+    return Medicine.fromMap({
+      for (final key in {...there.keys, ...mine.keys}) key: same(mine[key], before[key]) ? there[key] : mine[key],
+    });
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,

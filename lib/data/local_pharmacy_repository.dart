@@ -623,9 +623,11 @@ class LocalPharmacyRepository implements PharmacyRepository {
   }
 
   @override
-  Future<void> saveMedicine(Medicine medicine) async {
+  Future<void> saveMedicine(Medicine medicine, {Medicine? was}) async {
     requireManager(actor, 'edit the medicine master');
-    _medicines[medicine.id] = medicine.copyWith(storeId: storeId, updatedAt: DateTime.now());
+    final now = _medicines[medicine.id];
+    final record = was == null || now == null ? medicine : medicine.over(was, now);
+    _medicines[medicine.id] = record.copyWith(storeId: storeId, updatedAt: DateTime.now());
     _notify();
   }
 
