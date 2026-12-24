@@ -94,11 +94,17 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (427 tests, all must pass; run `test/domain test/data test/state` and
+  (429 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
   (107/107).
+- **The whole app for real**: `e2e/run.sh [rules file]` builds the web app
+  against local Firebase emulators (project `demo-medbills`, can't reach the
+  live store) and works it in Chromium by its buttons: two counters at once,
+  internet off while completing, return, edit, cancel, receive stock, pack
+  size (~3 min). Run it with the repo's rules and with the ones published now
+  (`git show 08670ba:firestore.rules`) before a release that touches saving.
 - Screenshots for looking at the UI: a scratch test `test/_shots/` (kept
   out of git via `.git/info/exclude`, like `test/_e2e/`) pumps screens at
   phone and desktop sizes and writes PNGs; load the Phosphor and Poppins

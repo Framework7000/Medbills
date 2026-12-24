@@ -17,6 +17,12 @@ import '../../domain/services/fefo_selector.dart';
 import '../../domain/services/stock_summary.dart';
 import '../theme.dart';
 
+/// The store's own word for what went wrong. It may come wrapped in another
+/// error, as text (from inside a transaction, in a browser).
+String? _codeOf(Object error) => error is FirebaseException
+    ? error.code
+    : RegExp(r'\[(?:cloud_firestore|firebase_\w+)/([\w-]+)\]').firstMatch(error.toString())?.group(1);
+
 /// Turns any failure into a sentence a store employee can act on.
 String friendlyError(Object error) {
   if (error is CheckoutException) return error.problems.join('\n');
@@ -27,8 +33,9 @@ String friendlyError(Object error) {
   if (error is InsufficientStockException) {
     return error.available == 0 ? 'Out of stock.' : 'Only ${error.available} in stock.';
   }
-  if (error is FirebaseException) {
-    switch (error.code) {
+  final code = _codeOf(error);
+  if (code != null) {
+    switch (code) {
       case 'permission-denied':
         return 'Your account isn\'t allowed to do that.';
       case 'unavailable':
@@ -42,10 +49,10 @@ String friendlyError(Object error) {
       case 'failed-precondition':
         return 'Someone else changed this at the same moment. Please try again.';
       default:
-        return error.message ?? 'Server error (${error.code}).';
+        return (error is FirebaseException ? error.message : null) ?? 'Server error ($code).';
     }
   }
-  return error.toString().replaceFirst('Exception: ', '');
+  return error.toString().replaceFirst(RegExp(r'^(?:Error: )?(?:Dart exception: )?(?:Exception: )?'), '');
 }
 
 /// The store said no, so trying the same again will not help. After any other
@@ -54,7 +61,7 @@ bool wasRefused(Object error) =>
     error is OperationException ||
     error is CheckoutException ||
     error is NotPermittedException ||
-    (error is FirebaseException && error.code == 'permission-denied');
+    _codeOf(error) == 'permission-denied';
 
 /// Runs [save]; when the store can't be reached, offers to try again, so
 /// nothing has to be typed a second time. [save] must save under one record

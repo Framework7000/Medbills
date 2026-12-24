@@ -1,0 +1,45 @@
+import { seed, all } from './store.mjs';
+import { Device, browser, sleep } from './device.mjs';
+let bad = 0;
+const ok = (what, yes, extra = '') => { if (!yes) bad++; console.log(yes ? '  ok  ' : 'FAIL  ', what, yes ? '' : extra); };
+const stock = async (id) => (await all('batches')).filter((b) => b.medicineId === id).reduce((s, b) => s + b.quantity, 0);
+const step = async (name, fn) => { const t = Date.now(); try { await fn(); } catch (e) { ok(name, false, String(e).split('\n').slice(0, 3).join(' ').slice(0, 300)); await pc.shot(`fail-${name.replace(/\W+/g, '-')}`); for (let i = 0; i < 3; i++) await pc.key('Escape'); } console.log(`        (${name}: ${((Date.now() - t) / 1000).toFixed(1)} s)`); };
+await seed();
+const pc = await Device.open('counter', 'yash@test.local', { width: 1366, height: 800 });
+await pc.page.addStyleTag({ content: '.firebase-emulator-warning{display:none!important}' });
+const fill = async (x, y, text) => { await pc.page.mouse.click(x, y); await sleep(250); await pc.page.keyboard.press('Control+A'); await pc.page.keyboard.type(text, { delay: 10 }); await sleep(200); };
+const add = async (name) => { await pc.key('F2'); await pc.type('Medicine, generic or barcode', name); await sleep(300); await pc.key('Enter'); await sleep(500); if (await pc.at('Add', 'button').count()) await pc.tap('Add'); await sleep(300); };
+await step('receive stock by hand, on credit', async () => {
+  await pc.tap(/^Purchases/); await sleep(1000);
+  await fill(270, 218, 'Ankur Distributors'); await pc.key('Escape'); await fill(180, 270, 'A-101'); await pc.tap(/Udhaar/);
+  await pc.tap(/Choose medicine/); await sleep(900); await pc.page.keyboard.type('dolo', { delay: 25 }); await sleep(1200);
+  await pc.tap(/Dolo 650/); await sleep(900);
+  await fill(300, 515, 'NEW7'); await pc.tap(/Expiry month/); await sleep(500);
+  await pc.page.keyboard.press('ArrowDown'); await pc.page.keyboard.press('ArrowDown'); await pc.page.keyboard.press('Enter'); await sleep(600);
+  await fill(180, 615, '10'); await fill(180, 691, '23');
+  await pc.tap(/^Receive stock$/); await sleep(3000);
+  ok('300 + 150', (await stock('dolo')) === 450, `${await stock('dolo')}`);
+  ok('the bill is owed', (await all('supplierBills')).length === 1 || (await all('purchases')).length === 1, 'none');
+});
+await step('another pack size', async () => {
+  await pc.tap(/^Stock/); await sleep(800); await pc.tap(/Pantocid/); await sleep(1000);
+  await pc.tap(/^Edit/); await sleep(800);
+  await pc.type('Units per pack', '15'); await pc.tap(/^Save$/); await sleep(800);
+  await pc.tap(/Packs are right/); await sleep(2500);
+  const m = (await all('medicines')).find((x) => x._id === 'pan');
+  ok('20 × 10 is now 20 × 15', m.unitsPerPack === 15 && (await stock('pan')) === 300, `${m.unitsPerPack} ${await stock('pan')}`);
+  ok('and nothing else changed', m.name === 'Pantocid 40' && m.gstRate === 5 && m.hsnCode === '30049099' && m.minStock === 30, JSON.stringify(m));
+  for (let i = 0; i < 2; i++) await pc.key('Escape');
+});
+await step('no internet: said in plain words, nothing lost', async () => {
+  const back = pc.page.getByRole('button', { name: /^Back$/ }); if (await back.count()) await pc.tap(/^Back$/);
+  await pc.tap(/^Billing/); await sleep(700); await add('ascoril');
+  await pc.context.setOffline(true); await sleep(400); await pc.tap('Complete sale'); await sleep(4000);
+  ok('nothing on record yet', (await all('sales')).length === 0);
+  await pc.context.setOffline(false); await sleep(2500);
+  if (!(await pc.at(/Collect/).count())) await pc.tap('Complete sale');
+  await pc.see(/Collect/, 25000); await sleep(800);
+  ok('one bill, one bottle', (await all('sales')).length === 1 && (await stock('asc')) === 19, `${(await all('sales')).length} ${await stock('asc')}`);
+});
+console.log(pc.errors.filter((e) => !/DISCONNECTED/.test(e)).slice(0, 6));
+await browser.close(); process.exit(bad ? 1 : 0);
