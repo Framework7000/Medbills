@@ -773,33 +773,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ? 'Edit bill ${ref.watch(cartProvider.select((c) => c.editing?.invoiceNumber)) ?? ''}'
                 : 'Billing'),
             bottom: widget.editMode
-                ? PreferredSize(
-                    preferredSize: const Size.fromHeight(32),
-                    child: Container(
-                      height: 32,
-                      color: AppColors.primaryContainer,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: Space.l),
-                      child: const Text('Change, add or remove medicines, then Save changes. Same bill number.',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
+                ? _strip('Change, add or remove medicines, then Save changes. Same bill number.', inPlace)
                 : _station == null
-                ? null
-                : PreferredSize(
-                    preferredSize: const Size.fromHeight(32),
-                    child: Container(
-                      height: 32,
-                      color: AppColors.primaryContainer,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: Space.l),
-                      child: Text(
-                          _linkLost
-                              ? 'Phone scans are not coming in. Trying again…'
-                              : 'Receiving phone scans as "${_station!.name}"',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
+                    ? null
+                    : _strip(
+                        _linkLost
+                            ? 'Phone scans are not coming in. Trying again…'
+                            : 'Receiving phone scans as "${_station!.name}"',
+                        inPlace),
             actions: widget.editMode ? null : [
               if (DeviceFeatures.isPhone)
                 IconButton(tooltip: 'Smart Scan', icon: const Icon(PhosphorIconsBold.scanSmiley), onPressed: _openSmartScan)
@@ -894,6 +875,22 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ),
     );
   }
+
+  /// One line under the title: what is going on here.
+  PreferredSizeWidget _strip(String words, bool inPlace) => PreferredSize(
+        preferredSize: const Size.fromHeight(32),
+        child: Container(
+          height: 32,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: Space.l),
+          decoration: BoxDecoration(
+            color: AppColors.primaryContainer,
+            // Also over the picture's edge beside the rail.
+            boxShadow: [if (inPlace) BoxShadow(color: AppColors.primaryContainer, offset: const Offset(-2, 0))],
+          ),
+          child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      );
 
   Future<void> _clearBill() async {
     if (_saving) return;
