@@ -70,8 +70,9 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   from outside GitHub are pinned to a commit; jobs are read-only unless they
   ask for more.
 - `ios-testflight.yml`: needs a paid Apple account; not in use.
-- The release needs tests, Windows, Android and the Android emulator check to
-  pass. Mac/iOS may fail (22 Dec 2026: GitHub had no Mac free, both jobs were
+- The release goes out as soon as tests, Windows, Android and the Android
+  emulator check have passed; the Mac and iPhone files are added later by
+  `release-apple`, if a Mac is free. They may fail (22 Dec 2026: GitHub had no Mac free, both jobs were
   "cancelled" after 15 min and the release was skipped); their files then
   stay the earlier ones. 28 Nov 2026: Windows failed with `C2220 warning treated as
   error` (C4238 in firebase_auth's C++) on code that built on 14 Nov,
