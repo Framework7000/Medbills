@@ -1,0 +1,71 @@
+name: Speed on Windows
+
+# Works the real app on a Windows machine without a graphics card and writes
+# down what every step took (see speed/README.md). Changes nothing and
+# publishes nothing.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["speed/**", ".github/workflows/speed.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.4"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: now
+            ref: ""
+            runs: "--skia --impeller"
+          # Version 1.5.0, for comparison.
+          - version: before
+            ref: 86df7e5b
+            runs: "--as-it-was"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Go back to that version, with today's measure
+        if: matrix.ref != ''
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse speed $env:RUNNER_TEMP\speed
+          git checkout ${{ matrix.ref }}
+          New-Item -ItemType Directory -Force speed | Out-Null
+          Copy-Item $env:RUNNER_TEMP\speed\measure.dart speed\measure.dart
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter build windows --release -t speed/measure.dart
+      - name: Measure
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "build/windows/x64/runner/Release/*.exe" | Select-Object -First 1
+          foreach ($how in "${{ matrix.runs }}".Split(" ")) {
+            foreach ($place in "christmas", "green") {
+              foreach ($steps in "", "standing") {
+                $env:PLACE = $place
+                $env:STEPS = $steps
+                $env:SPEED_OUT = Join-Path $env:RUNNER_TEMP "speed-$how-$place-$steps.txt"
+                $run = Start-Process $exe -ArgumentList $how -PassThru
+                if (-not $run.WaitForExit(240000)) { Stop-Process -Id $run.Id -Force; Write-Host "(stopped after 4 minutes)" }
+                Write-Host "=== ${{ matrix.version }} $how $place $steps"
+                if (Test-Path $env:SPEED_OUT) { Get-Content $env:SPEED_OUT | Write-Host } else { Write-Host "nothing measured, exit code $($run.ExitCode)" }
+              }
+            }
+          }
