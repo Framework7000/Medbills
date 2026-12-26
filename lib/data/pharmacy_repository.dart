@@ -255,6 +255,11 @@ abstract class PharmacyRepository {
 /// time the app opens.
 const recentScans = Duration(days: 2);
 
+/// Lists that are followed live begin with a whole day: opened again on the
+/// same day the app then asks the store for just the same as before, and
+/// only what is new has to come.
+DateTime startOfDay(DateTime t) => DateTime(t.year, t.month, t.day);
+
 /// Part of a list read from the store, and whether it is surely all of it.
 typedef HistoryPage<T> = ({List<T> items, bool fromServer});
 

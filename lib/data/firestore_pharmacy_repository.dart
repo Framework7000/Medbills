@@ -24,6 +24,7 @@ import '../domain/services/invoice_number.dart';
 import '../domain/services/known_customer.dart';
 import '../domain/services/master_corrections.dart';
 import '../domain/services/stock_receipt.dart';
+import 'direct_transactions.dart';
 import 'live_parts.dart';
 import 'pharmacy_repository.dart';
 
@@ -37,9 +38,12 @@ import 'pharmacy_repository.dart';
 /// before writing anything (Rule 3), so two counters selling the last strip
 /// at the same moment cannot both succeed.
 class FirestorePharmacyRepository implements PharmacyRepository {
-  FirestorePharmacyRepository(this._db, {required this.storeId, required this.actor, this.cuts});
+  FirestorePharmacyRepository(this._db, {required this.storeId, required this.actor, this.cuts, this.direct});
 
   final FirebaseFirestore _db;
+
+  /// Another way to save, where the SDK's own holds the whole app up (Windows).
+  final DirectTransactions? direct;
 
   /// Where this device remembers how the list of batches was cut last time.
   final PartsMemory? cuts;
@@ -77,12 +81,56 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   Future<T> _transact<T>(Future<T> Function(Transaction tx) body, {int tries = 4}) async {
     for (var left = tries - 1;; left--) {
       try {
-        return await _db.runTransaction<T>(body);
+        return await _runOnce(body, last: left <= 0);
       } on FirebaseException catch (e) {
         if (e.code != 'permission-denied' || left <= 0) rethrow;
         // Not all at once again.
         await Future<void>.delayed(Duration(milliseconds: 80 + Random().nextInt(240)));
       }
+    }
+  }
+
+  /// The direct way where there is one, and the SDK's whenever that one
+  /// doesn't work: a bill must never depend on the newer of the two. Whoever
+  /// saves finds what is on record already, so nothing is saved twice.
+  Future<T> _runOnce<T>(Future<T> Function(Transaction tx) body, {required bool last}) async {
+    final way = direct;
+    if (way == null || !way.usable) return _db.runTransaction<T>(body);
+    // Refused to the last: the SDK is asked too, before that is believed.
+    if (last) {
+      final result = await _db.runTransaction<T>(body);
+      way.rest();
+      return result;
+    }
+    try {
+      return await way.run(body);
+    } on NotThisWay {
+      way.rest();
+    } on FirebaseException catch (e) {
+      if (!const {'unavailable', 'deadline-exceeded'}.contains(e.code) || !await _sdkReachesStore()) rethrow;
+      way.rest();
+    }
+    return _db.runTransaction<T>(body);
+  }
+
+  Future<bool> _sdkReachesStore() async {
+    try {
+      await _store.get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 3));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Fetches in one trip what [tx] is going to read next, where that can be
+  /// done. Only for speed: a save still asks for each record itself.
+  static Future<void> _ahead(Transaction tx, Iterable<DocumentReference<Map<String, dynamic>>?> refs) async {
+    if (tx is! DirectTransaction) return;
+    try {
+      await tx.ahead(refs.nonNulls);
+    } on FirebaseException catch (e) {
+      // One of them may not be read: it shows which when each is asked for.
+      if (e.code != 'permission-denied') rethrow;
     }
   }
 
@@ -176,38 +224,45 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     return at;
   }
 
-  /// The latest [limit] of a list that grows at one end: what has come since
-  /// [LiveParts] looked last in one part, all before that in another, which
-  /// hardly ever changes.
+  /// The latest [limit] of a list that grows at one end: today's in one
+  /// part, all before that in another, which hardly ever changes. Opened
+  /// again on the same day it asks for just the same, so that Firestore only
+  /// has to send what is new. On a very busy day the first part begins with
+  /// the hour.
   static LiveParts<T> _latest<T>(
     CollectionReference<Map<String, dynamic>> all,
     T Function(Map<String, dynamic> data) make, {
+    required DateTime Function(T item) dateOf,
     String field = 'createdAt',
     int? limit,
     DateTime Function()? since,
-  }) =>
-      LiveParts<T>(
-        parts: (_) {
-          // Another device's clock may be a little behind.
-          final now = DateTime.now().subtract(const Duration(minutes: 10));
-          var before = all.where(field, isLessThan: now);
-          if (since != null) before = before.where(field, isGreaterThanOrEqualTo: since());
-          before = before.orderBy(field, descending: true);
-          return [
-            all.where(field, isGreaterThanOrEqualTo: now).orderBy(field, descending: true),
-            limit == null ? before : before.limit(limit),
-          ];
-        },
-        make: (d) => make(_read(d)),
-        tooUneven: (lengths) => lengths.first > 40,
-        limit: limit,
-      );
+  }) {
+    const many = 100;
+    late DateTime from;
+    return LiveParts<T>(
+      parts: (known) {
+        final now = DateTime.now(), today = startOfDay(now);
+        final busy = known.where((x) => !dateOf(x).isBefore(today)).length > many;
+        from = busy ? today.add(Duration(hours: now.hour)) : today;
+        var before = all.where(field, isLessThan: from);
+        if (since != null) before = before.where(field, isGreaterThanOrEqualTo: since());
+        before = before.orderBy(field, descending: true);
+        return [
+          all.where(field, isGreaterThanOrEqualTo: from).orderBy(field, descending: true),
+          limit == null ? before : before.limit(limit),
+        ];
+      },
+      make: (d) => make(_read(d)),
+      tooUneven: (lengths) => lengths.first > many || DateTime.now().day != from.day,
+      limit: limit,
+    );
+  }
 
   final _latestSales = <int, LiveParts<SaleInvoice>>{};
 
   @override
   Stream<List<SaleInvoice>> watchRecentSales({int limit = 300}) =>
-      (_latestSales[limit] ??= _latest(_sales, SaleInvoice.fromMap, limit: limit)).watch();
+      (_latestSales[limit] ??= _latest(_sales, SaleInvoice.fromMap, dateOf: (s) => s.createdAt, limit: limit)).watch();
 
   @override
   Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to) async => (await readSales(from, to)).items;
@@ -283,7 +338,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
 
   @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
-      (_latestPurchases[limit] ??= _latest(_purchases, PurchaseRecord.fromMap, limit: limit)).watch();
+      (_latestPurchases[limit] ??= _latest(_purchases, PurchaseRecord.fromMap, dateOf: (p) => p.createdAt, limit: limit)).watch();
   final _latestPurchases = <int, LiveParts<PurchaseRecord>>{};
 
   @override
@@ -313,6 +368,12 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       final counterRef = _store.collection('counters').doc(InvoiceNumber.financialYear(now));
 
       // ---- reads (all before any write) ----
+      await _ahead(tx, [
+        firstRef,
+        counterRef,
+        for (final l in request.lines) ...[_batches.doc(l.batchId), _medicines.doc(l.medicineId)],
+        if (request.paymentMode == PaymentMode.credit && request.customerId != null) _customers.doc(request.customerId),
+      ]);
       // On record already, and only the answer was lost: Firestore repeats a
       // transaction by itself when the internet drops, and so does the
       // counter. The medicines must not be sold a second time.
@@ -425,6 +486,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       if (sale.hasReturns) {
         throw const OperationException(['Items from this bill were returned. Return the rest instead of cancelling.']);
       }
+      await _ahead(tx, _recordsOf(sale));
 
       final medicines = <String, Medicine>{};
       for (final id in sale.lines.map((l) => l.medicineId).toSet()) {
@@ -490,6 +552,11 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     return _transact<SaleInvoice>((tx) async {
       final now = DateTime.now();
       // ---- reads (all before any write) ----
+      await _ahead(tx, [
+        newRef,
+        _sales.doc(saleId),
+        for (final l in request.lines) ...[_batches.doc(l.batchId), _medicines.doc(l.medicineId)],
+      ]);
       final saved = await tx.get(newRef); // corrected already: see checkout
       if (saved.exists) return SaleInvoice.fromMap(_read(saved));
       final oldSnap = await tx.get(_sales.doc(saleId));
@@ -497,6 +564,10 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       final old = SaleInvoice.fromMap(_read(oldSnap));
       final refusal = SaleEdit.refusal(old);
       if (refusal != null) throw OperationException([refusal]);
+      await _ahead(tx, [
+        ..._recordsOf(old),
+        if (request.paymentMode == PaymentMode.credit && request.customerId != null) _customers.doc(request.customerId),
+      ]);
 
       final batchIds = {...old.lines.map((l) => l.batchId), ...request.lines.map((l) => l.batchId)};
       final batches = <String, Batch>{};
@@ -634,6 +705,10 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     // asked twice is enough to know.
     await _transact<void>(tries: withAccounts ? 2 : 4, (tx) async {
       final now = DateTime.now();
+      final hasSupplier = withAccounts && receipt.distributorId.isNotEmpty;
+      final billRef = hasSupplier ? _supplierBills.doc(receipt.supplierBillId(now)) : null;
+      final distRef = hasSupplier ? _distributors.doc(receipt.distributorId) : null;
+      await _ahead(tx, [purchaseRef, medicineRef, batchRef, billRef, distRef]);
       final saved = await tx.get(purchaseRef); // in stock already: see checkout
       if (saved.exists) {
         final problem = SavedOnce.receiptProblem(PurchaseRecord.fromMap(_read(saved)), receipt);
@@ -643,9 +718,6 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       final medicineSnap = await tx.get(medicineRef);
       final batchSnap = await tx.get(batchRef);
       final existing = batchSnap.exists ? Batch.fromMap(_read(batchSnap)) : null;
-      final hasSupplier = withAccounts && receipt.distributorId.isNotEmpty;
-      final billRef = hasSupplier ? _supplierBills.doc(receipt.supplierBillId(now)) : null;
-      final distRef = hasSupplier ? _distributors.doc(receipt.distributorId) : null;
       final billSnap = billRef == null ? null : await tx.get(billRef);
       final distSnap = distRef == null ? null : await tx.get(distRef);
 
@@ -719,6 +791,12 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     });
   }
 
+  /// What a change of [sale] looks at: its medicines, batches and customer.
+  Iterable<DocumentReference<Map<String, dynamic>>> _recordsOf(SaleInvoice sale) => [
+        for (final l in sale.lines) ...[_batches.doc(l.batchId), _medicines.doc(l.medicineId)],
+        if (sale.customerId != null) _customers.doc(sale.customerId),
+      ];
+
   /// The return that is on record under [ref] already (see [checkout]).
   Future<SaleReturn?> _savedReturn(Transaction tx, DocumentReference<Map<String, dynamic>> ref,
       String? Function(SaleReturn before) problemOf) async {
@@ -741,6 +819,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     requireManager(actor, 'take back a return');
     final returnRef = _recordIn(_returns, id);
     return _transact<SaleReturn>((tx) async {
+      await _ahead(tx, [returnRef, _sales.doc(saleId)]);
       final saved = await _savedReturn(tx, returnRef, (before) => SavedOnce.returnProblem(before, units, refundMode));
       if (saved != null) return saved;
       final saleSnap = await tx.get(_sales.doc(saleId));
@@ -752,6 +831,10 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       } on ReturnException catch (e) {
         throw OperationException(e.problems);
       }
+      await _ahead(tx, [
+        for (final l in plan.lines) ...[_batches.doc(l.batchId), _medicines.doc(l.medicineId)],
+        if (refundMode == RefundMode.udhaar && sale.customerId != null) _customers.doc(sale.customerId),
+      ]);
       final medicines = <String, Medicine>{};
       for (final id in plan.lines.map((l) => l.medicineId).toSet()) {
         final snap = await tx.get(_medicines.doc(id));
@@ -844,6 +927,11 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final returnRef = _recordIn(_returns, id);
     return _transact<SaleReturn>((tx) async {
       // All reads first (a Firestore transaction rule), then the writes.
+      await _ahead(tx, [
+        returnRef,
+        for (final l in lines) _batches.doc(l.batchId),
+        if (saleId.isNotEmpty) _sales.doc(saleId),
+      ]);
       final saved = await _savedReturn(tx, returnRef, (before) => SavedOnce.looseReturnProblem(before, lines, refundMode));
       if (saved != null) return saved;
       final back = <String, int>{};
@@ -993,6 +1081,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final distRef = _distributors.doc(bill.distributorId);
     await _transact<void>((tx) async {
       final ref = _supplierBills.doc(bill.id);
+      await _ahead(tx, [ref, distRef]);
       final snap = await tx.get(ref);
       final distSnap = await tx.get(distRef);
       final data = bill.toMap()..['storeId'] = storeId;
@@ -1030,6 +1119,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final distRef = _distributors.doc(payment.distributorId);
     await _transact<void>((tx) async {
       final ref = _supplierPayments.doc(payment.id);
+      await _ahead(tx, [ref, distRef]);
       final snap = await tx.get(ref);
       final distSnap = await tx.get(distRef);
       final data = payment.toMap()..['storeId'] = storeId;
@@ -1101,6 +1191,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     // inside the transaction before writing (Rule 3).
     final ids = (await _batches.where('medicineId', isEqualTo: medicineId).get()).docs.map((d) => d.id).toList();
     await _transact<void>((tx) async {
+      await _ahead(tx, [_medicines.doc(medicineId), ...ids.map(_batches.doc)]);
       final medSnap = await tx.get(_medicines.doc(medicineId));
       if (!medSnap.exists) throw const OperationException(['Medicine not found.']);
       final medicine = Medicine.fromMap(_read(medSnap));
@@ -1184,6 +1275,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
     final customerRef = _customers.doc(customerId);
     final entryRef = customerRef.collection('ledger').doc();
     await _transact<void>((tx) async {
+      await _ahead(tx, [entryRef, customerRef]);
       if ((await tx.get(entryRef)).exists) return; // repeated by itself: see checkout
       final snap = await tx.get(customerRef);
       if (!snap.exists) throw const OperationException(['Customer not found.']);
@@ -1230,7 +1322,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
 
   @override
   Stream<List<BillScan>> watchBillScans({int limit = 60}) =>
-      (_latestBillScans[limit] ??= _latest(_billScans, BillScan.fromMap, limit: limit)).watch();
+      (_latestBillScans[limit] ??= _latest(_billScans, BillScan.fromMap, dateOf: (b) => b.createdAt, limit: limit)).watch();
   final _latestBillScans = <int, LiveParts<BillScan>>{};
 
   @override
@@ -1302,7 +1394,7 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   /// The oldest first.
   Stream<List<ScanEvent>> _scansLately() => _lateScans.watch().map((all) => all.reversed.toList());
   late final _lateScans = _latest(_scanEvents, ScanEvent.fromMap,
-      field: 'scannedAt', since: () => DateTime.now().subtract(recentScans));
+      dateOf: (e) => e.scannedAt, field: 'scannedAt', since: () => startOfDay(DateTime.now().subtract(recentScans)));
 
   @override
   Stream<List<ScanEvent>> watchSentScans(String uid) =>

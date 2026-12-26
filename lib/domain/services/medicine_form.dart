@@ -3,7 +3,12 @@
 /// to it everywhere.
 enum MedicineForm { tablet, liquid, drops, injection, topical, inhaler, device, other }
 
-MedicineForm medicineFormOf(String name, String packLabel) {
+MedicineForm medicineFormOf(String name, String packLabel) => _known['$name\n$packLabel'] ??= _formOf(name, packLabel);
+
+/// Every row of every list asks for it: each medicine is looked at once.
+final _known = <String, MedicineForm>{};
+
+MedicineForm _formOf(String name, String packLabel) {
   final t = ' ${'$name $packLabel'.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), ' ')} ';
   bool any(List<String> words) => words.any((w) => t.contains(' $w '));
   if (any(['INJ', 'INJECTION', 'VIAL', 'AMP', 'AMPOULE', 'PFS', 'IV', 'INFUSION'])) return MedicineForm.injection;

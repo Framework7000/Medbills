@@ -195,18 +195,26 @@ class _Part<T> {
   void follow(void Function() heard, void Function(Object e, StackTrace s) broke) {
     if (_closed) return;
     _sub = _query.snapshots().listen((q) {
-      if (list != null) {
-        for (final c in q.docChanges) {
-          _kept.remove(c.doc.id); // read again below, if it is still there
-        }
+      try {
+        _take(q);
+      } catch (e, s) {
+        return broke(e, s); // a record that can't be read: said, not hidden
       }
-      final before = Map.of(_kept);
-      _kept.clear();
-      list = [
-        for (final d in q.docs) _kept[d.id] = before[d.id] ?? _make(d),
-      ];
       heard();
     }, onError: broke);
+  }
+
+  void _take(QuerySnapshot<Map<String, dynamic>> q) {
+    if (list != null) {
+      for (final c in q.docChanges) {
+        _kept.remove(c.doc.id); // read again below, if it is still there
+      }
+    }
+    final before = Map.of(_kept);
+    _kept.clear();
+    list = [
+      for (final d in q.docs) _kept[d.id] = before[d.id] ?? _make(d),
+    ];
   }
 
   void close() {

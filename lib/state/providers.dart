@@ -2,10 +2,13 @@ import 'dart:async' show Timer, unawaited;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart' show Firebase;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
+import '../data/direct_transactions.dart';
 import '../data/firestore_pharmacy_repository.dart';
 import '../data/live_parts.dart' show PartsMemory;
 import '../data/local_pharmacy_repository.dart';
@@ -53,6 +56,19 @@ final currentUserProvider = Provider<AppUser?>((ref) {
   return session is SignedIn ? session.user : null;
 });
 
+/// Where saving through the SDK would hold the app up: on Windows. The other
+/// devices save through the SDK.
+final directTransactionsProvider = Provider<DirectTransactions?>((ref) {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return null;
+  ref.watch(currentUserProvider.select((user) => user?.uid)); // another user, another proof
+  final way = DirectTransactions(
+    project: Firebase.app().options.projectId,
+    token: (fresh) async => FirebaseAuth.instance.currentUser?.getIdToken(fresh),
+  );
+  ref.onDispose(way.close);
+  return way;
+});
+
 /// The backend for the signed-in user's store; null while signed out.
 final repositoryProvider = Provider<PharmacyRepository?>((ref) {
   final user = ref.watch(currentUserProvider);
@@ -60,7 +76,8 @@ final repositoryProvider = Provider<PharmacyRepository?>((ref) {
   final actor = Actor.of(user);
   final PharmacyRepository repo;
   if (ref.watch(cloudModeProvider)) {
-    repo = FirestorePharmacyRepository(FirebaseFirestore.instance, storeId: user.storeId, actor: actor, cuts: const PartsMemory());
+    repo = FirestorePharmacyRepository(FirebaseFirestore.instance,
+        storeId: user.storeId, actor: actor, cuts: const PartsMemory(), direct: ref.watch(directTransactionsProvider));
   } else {
     // Keep one demo store across role switches so the demo data persists.
     final demo = ref.watch(_demoRepositoryProvider);
@@ -116,12 +133,12 @@ final _editedSalesProvider = StreamProvider<List<SaleInvoice>>((ref) => _repo(re
 
 /// Returns of the last 30 days, live, newest first.
 final recentReturnsProvider = StreamProvider<List<SaleReturn>>(
-    (ref) => _repo(ref).watchReturnsSince(DateTime.now().subtract(const Duration(days: returnsShownDays))));
+    (ref) => _repo(ref).watchReturnsSince(startOfDay(DateTime.now().subtract(const Duration(days: returnsShownDays)))));
 
 const returnsShownDays = 30;
 
 /// A day before the app opened, in case another device's clock is behind.
-DateTime _liveFrom() => DateTime.now().subtract(const Duration(days: 1));
+DateTime _liveFrom() => startOfDay(DateTime.now().subtract(const Duration(days: 1)));
 
 /// Bills and returns read so far, each stretch of time read once and kept
 /// while this user is signed in. Whatever changes live is put in as well.

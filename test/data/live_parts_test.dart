@@ -149,6 +149,24 @@ void main() {
     await sub.cancel();
   });
 
+  test('a record that cannot be read is an error, not a list that never comes', () async {
+    await put(some(1, 1));
+    final parts = LiveParts<int>(
+      parts: (_) => [batches],
+      make: (d) => d.data()['quantity'] as int,
+      tooUneven: (_) => false,
+    );
+    final errors = <Object>[];
+    var closed = false;
+    parts.watch().listen((_) {}, onError: errors.add, onDone: () => closed = true);
+    await settle();
+    expect(errors, isEmpty);
+    await batches.doc('broken').set({'quantity': 'many'});
+    await settle();
+    expect(errors, hasLength(1));
+    expect(closed, isTrue);
+  });
+
   test('all who listen share the parts; the last to go closes them', () async {
     await put(some(1, 1));
     final repo = shop();
@@ -249,5 +267,48 @@ void main() {
         expect(read[i].createdAt.isAfter(read[i - 1].createdAt), isFalse);
       }
     }
+  });
+
+  test('the latest bills: today in one part, the days before in another, and always the latest 300', () async {
+    final sales = db.collection('stores').doc(storeId).collection('sales');
+    final now = DateTime.now(), midnight = DateTime(now.year, now.month, now.day);
+    Future<void> sell(String id, DateTime at, {int paise = 100}) => sales.doc(id).set(SaleInvoice(
+          id: id,
+          storeId: storeId,
+          invoiceNumber: 'INV/$id',
+          createdAt: at,
+          createdBy: 'o',
+          createdByName: 'Yash',
+          customerName: SaleInvoice.walkIn,
+          customerPhone: '',
+          paymentMode: PaymentMode.cash,
+          lines: const [],
+          slabs: const [],
+          grossPaise: paise,
+          payablePaise: paise,
+        ).toMap());
+    for (var i = 0; i < 320; i++) {
+      await sell('old$i', midnight.subtract(Duration(minutes: 7 * i + 1)));
+    }
+    List<SaleInvoice>? all;
+    final sub = shop().watchRecentSales().listen((s) => all = s);
+    await settle();
+    expect(all, hasLength(300));
+    expect(all!.first.id, 'old0');
+    final before = {for (final s in all!) s.id: s};
+
+    await sell('new1', midnight.add(const Duration(seconds: 1)));
+    await sell('new2', midnight.add(const Duration(seconds: 2)));
+    await settle();
+    expect(all, hasLength(300));
+    expect(all!.take(3).map((s) => s.id), ['new2', 'new1', 'old0']);
+    expect(all!.skip(2).every((s) => identical(s, before[s.id])), isTrue, reason: 'nothing old is read again');
+
+    // One of last week is corrected on another counter.
+    await sales.doc('old200').update({'payablePaise': 5500});
+    await settle();
+    expect(all!.firstWhere((s) => s.id == 'old200').payablePaise, 5500);
+    expect(all!.take(2).map((s) => s.id), ['new2', 'new1']);
+    await sub.cancel();
   });
 }
