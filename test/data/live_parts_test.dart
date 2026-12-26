@@ -8,6 +8,7 @@ import 'package:nuskha_pms/data/live_parts.dart';
 import 'package:nuskha_pms/data/pharmacy_repository.dart';
 import 'package:nuskha_pms/domain/models/app_user.dart';
 import 'package:nuskha_pms/domain/models/batch.dart';
+import 'package:nuskha_pms/domain/models/sale_invoice.dart';
 
 import '../support/fixtures.dart';
 
@@ -210,5 +211,43 @@ void main() {
       await same();
       await sub.cancel();
     });
+  });
+
+  test('a long history is read page by page, each record once', () async {
+    final sales = db.collection('stores').doc(storeId).collection('sales');
+    final day = DateTime(2026, 11, 3, 9);
+    // 40 at the very same moment lie across the end of a page.
+    DateTime at(int i) => day.add(Duration(minutes: i >= 280 && i < 320 ? 280 : i));
+    for (var i = 0; i < 700; i++) {
+      await sales.doc('s$i').set(SaleInvoice(
+        id: 's$i',
+        storeId: storeId,
+        invoiceNumber: 'INV/$i',
+        createdAt: at(i),
+        createdBy: 'o',
+        createdByName: 'Yash',
+        customerName: SaleInvoice.walkIn,
+        customerPhone: '',
+        paymentMode: PaymentMode.cash,
+        lines: const [],
+        slabs: const [],
+        grossPaise: i,
+        payablePaise: i,
+      ).toMap());
+    }
+    final repo = shop();
+    for (final (from, to) in [(0, 700), (5, 690), (690, 700), (300, 301), (800, 900)]) {
+      final a = day.add(Duration(minutes: from)), b = day.add(Duration(minutes: to));
+      final read = (await repo.readSales(a, b)).items;
+      final expected = {
+        for (var i = 0; i < 700; i++)
+          if (!at(i).isBefore(a) && at(i).isBefore(b)) 's$i',
+      };
+      expect(read.map((s) => s.id).toSet(), expected, reason: '$from to $to');
+      expect(read, hasLength(expected.length));
+      for (var i = 1; i < read.length; i++) {
+        expect(read[i].createdAt.isAfter(read[i - 1].createdAt), isFalse);
+      }
+    }
   });
 }

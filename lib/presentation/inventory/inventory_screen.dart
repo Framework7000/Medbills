@@ -516,6 +516,9 @@ class _StockStoryState extends ConsumerState<_StockStory> {
   StockSummary get stock => widget.stock;
   bool get manager => widget.manager;
 
+  /// How many entries and bills are listed before "Show all".
+  static const _atFirst = 12;
+
   void _pick(DateTime? month) => setState(() {
         _month = month;
         _allBills = false;
@@ -715,11 +718,11 @@ class _StockStoryState extends ConsumerState<_StockStory> {
                   trailing: Text(units(s.units), style: text.titleSmall),
                 ),
               const Divider(height: 1),
-              for (var i = 0; i < ledger.purchases.length && (_allReceipts || i < 30); i++) ...[
+              for (var i = 0; i < ledger.purchases.length && (_allReceipts || i < _atFirst); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                 _PurchaseRow(p: ledger.purchases[i], manager: manager, packLabel: m.packSizeLabel),
               ],
-              if (ledger.purchases.length > 30 && !_allReceipts)
+              if (ledger.purchases.length > _atFirst && !_allReceipts)
                 Padding(
                   padding: const EdgeInsets.all(Space.s),
                   child: TextButton(
@@ -740,11 +743,11 @@ class _StockStoryState extends ConsumerState<_StockStory> {
           Card(
             key: const ValueKey('ledger-bills'),
             child: Column(children: [
-              for (var i = 0; i < ledger.sales.length && (_allBills || i < 20); i++) ...[
+              for (var i = 0; i < ledger.sales.length && (_allBills || i < _atFirst); i++) ...[
                 if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                 _BillRow(sale: ledger.sales[i], medicineId: m.id, packLabel: m.packSizeLabel),
               ],
-              if (ledger.sales.length > 20 && !_allBills)
+              if (ledger.sales.length > _atFirst && !_allBills)
                 Padding(
                   padding: const EdgeInsets.all(Space.s),
                   child: TextButton(

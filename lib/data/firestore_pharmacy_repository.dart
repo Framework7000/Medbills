@@ -213,18 +213,36 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to) async => (await readSales(from, to)).items;
 
   @override
-  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) async {
-    final q = await _between(_sales, from, to);
-    return (items: q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
-  }
+  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) => _readAll(_sales, from, to, SaleInvoice.fromMap);
 
-  static Future<QuerySnapshot<Map<String, dynamic>>> _between(
-          CollectionReference<Map<String, dynamic>> collection, DateTime from, DateTime to) =>
-      collection
-          .where('createdAt', isGreaterThanOrEqualTo: from)
-          .where('createdAt', isLessThan: to)
-          .orderBy('createdAt', descending: true)
-          .get();
+  /// How many records are read at a time: many thousands at once would hold
+  /// the screen up while they are unpacked.
+  static const _page = 300;
+
+  /// Everything dated in [from, to), newest first, read page by page.
+  Future<HistoryPage<T>> _readAll<T>(CollectionReference<Map<String, dynamic>> collection, DateTime from, DateTime to,
+      T Function(Map<String, dynamic> data) make) async {
+    final found = <String, T>{};
+    var fromServer = true;
+    DateTime? last;
+    while (true) {
+      final since = collection.where('createdAt', isGreaterThanOrEqualTo: from);
+      // The next page begins with what is dated like the last one read, in
+      // case there are more of the same moment.
+      final part = last == null
+          ? since.where('createdAt', isLessThan: to)
+          : since.where('createdAt', isLessThanOrEqualTo: last);
+      final q = await part.orderBy('createdAt', descending: true).limit(_page).get();
+      if (q.metadata.isFromCache) fromServer = false;
+      final before = found.length;
+      for (final d in q.docs) {
+        found.putIfAbsent(d.id, () => make(_read(d)));
+      }
+      if (q.docs.length < _page || found.length == before) break;
+      last = (q.docs.last.data()['createdAt'] as Timestamp).toDate();
+    }
+    return (items: found.values.toList(), fromServer: fromServer);
+  }
 
   @override
   Future<List<SaleInvoice>> salesOfMobile(String mobile) async {
@@ -260,10 +278,8 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
-  Future<HistoryPage<PurchaseRecord>> readPurchases(DateTime from, DateTime to) async {
-    final q = await _between(_purchases, from, to);
-    return (items: q.docs.map((d) => PurchaseRecord.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
-  }
+  Future<HistoryPage<PurchaseRecord>> readPurchases(DateTime from, DateTime to) =>
+      _readAll(_purchases, from, to, PurchaseRecord.fromMap);
 
   @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
@@ -888,10 +904,8 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   Future<List<SaleReturn>> returnsBetween(DateTime from, DateTime to) async => (await readReturns(from, to)).items;
 
   @override
-  Future<HistoryPage<SaleReturn>> readReturns(DateTime from, DateTime to) async {
-    final q = await _between(_returns, from, to);
-    return (items: q.docs.map((d) => SaleReturn.fromMap(_read(d))).toList(), fromServer: !q.metadata.isFromCache);
-  }
+  Future<HistoryPage<SaleReturn>> readReturns(DateTime from, DateTime to) =>
+      _readAll(_returns, from, to, SaleReturn.fromMap);
 
   @override
   Stream<List<SaleReturn>> watchReturnsSince(DateTime since) => _returns

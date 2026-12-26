@@ -31,6 +31,9 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
   /// Searching every bill ever, not only the latest ones.
   bool _older = false;
 
+  /// More than the first few of the bills found.
+  bool _more = false;
+
   @override
   void dispose() {
     _search.dispose();
@@ -40,6 +43,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
   void _setQuery(String v) => setState(() {
         _query = v.trim().toLowerCase();
         if (_query.isEmpty) _older = false;
+        _more = false;
       });
 
   /// Without the bill: the customer names the medicine, it goes back to
@@ -108,7 +112,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
           final bills = [
             for (final s in all)
               if (!s.isCancelled && !s.fullyReturned && billMatches(s, _query)) s,
-          ].take(50).toList();
+          ].take(_more ? 50 : 12).toList();
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 860),
@@ -162,6 +166,11 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                           _BillRow(sale: bills[i], onReturn: () => _return(bills[i])),
                         ],
                       ]),
+                    ),
+                  if (!_more && bills.length == 12)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: Center(child: TextButton(onPressed: () => setState(() => _more = true), child: const Text('Show more bills'))),
                     ),
                   if (_query.isNotEmpty && !_older && (recent.valueOrNull?.length ?? 0) >= liveBills)
                     SearchOlderButton(onPressed: () => setState(() => _older = true)),
