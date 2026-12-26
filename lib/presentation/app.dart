@@ -15,6 +15,7 @@ import 'scenery/scene_page.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/speed_guard.dart';
+import 'widgets/warm_up.dart';
 
 class MedBillsApp extends ConsumerStatefulWidget {
   const MedBillsApp({super.key});
@@ -34,6 +35,9 @@ class _MedBillsAppState extends ConsumerState<MedBillsApp> with SingleTickerProv
   void initState() {
     super.initState();
     SpeedGuard.instance.slow.addListener(_slow);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WarmUp.instance.start(context);
+    });
   }
 
   void _slow() => setState(() {});

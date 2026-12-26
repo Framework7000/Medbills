@@ -94,6 +94,10 @@ class SceneClock extends ChangeNotifier {
   Timer? _work;
   bool get _working => _work?.isActive ?? false;
 
+  /// Whether the app has been touched in the last seconds, in any theme.
+  bool get somebodyWorks => _touched != null && _touched!.elapsed < quiet;
+  Stopwatch? _touched;
+
   void start() {
     if (_started) return;
     _started = true;
@@ -146,6 +150,7 @@ class SceneClock extends ChangeNotifier {
   /// Somebody works: the picture keeps still for a while.
   void working() {
     _still = Duration.zero;
+    (_touched ??= Stopwatch()..start()).reset();
     if (!hasListeners || _tooSlow) return;
     _work?.cancel();
     _work = Timer(quiet, _turn);

@@ -6,8 +6,7 @@ import 'package:flutter/widgets.dart';
 
 /// Pictures that are drawn once, kept, and then only put on the screen.
 ///
-/// The renderer on Windows and Android (Impeller) remembers nothing: for
-/// every letter typed it draws the whole window anew, with each tree and
+/// For every letter typed the whole window is drawn anew, with each tree and
 /// each snowflake on it. As a print, a whole place costs no more than one
 /// photo.
 abstract final class Prints {

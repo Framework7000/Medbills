@@ -22,9 +22,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
-  // Which renderer draws the app. Skia is the proven one here: on computers
-  // without a strong graphics card it draws every page of this app two to
-  // three times as fast as Impeller, the new default (see speed/README.md).
+  // Which renderer draws the app. Measured on a computer without a graphics
+  // card (see speed/README.md): with Skia it opens a second and a half sooner
+  // than with Impeller, the new default, and no frame comes late.
   bool impeller = false;
   for (const std::string &argument : command_line_arguments) {
     if (argument == "--impeller") impeller = true;

@@ -300,13 +300,17 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 After the Christmas theme the counter was slow. Measured, not guessed; these
 rules keep it fast. **A change to the look or to loading is measured again.**
 
-- On Windows Flutter draws with Impeller, which remembers nothing: whatever
-  changes, the **whole window** is drawn anew. So: no movement while somebody
-  works; costly pictures are printed once; no `Opacity`/`Fade*` over anything
-  large (it doubles the cost); no round `ClipRRect` around whole pages or
-  lists (shape the first row instead). It can draw with Skia instead
-  (`MedBills.exe --skia`): lighter frames, but a jolt of 0.1–0.4 s whenever
-  something shows for the first time.
+- Whatever changes, the **whole window** is drawn anew. So: no movement while
+  somebody works; costly pictures are printed once; no `Opacity`/`Fade*` over
+  anything large (it doubles the cost); no round `ClipRRect` around whole pages
+  or lists (shape the first row instead).
+- **Windows draws with Skia** (`windows/runner/main.cpp`), not with Impeller,
+  Flutter's new default: the app opens 1.5 s sooner and no frame is late.
+  Skia's price is a jolt of 40–400 ms when something shows for the first time,
+  so `widgets/warm_up.dart` draws the everyday things behind the scenes at the
+  start and the places when nobody works; Settings shows its five pictures one
+  frame after the other. `MedBills.exe --impeller` tries the other one. The
+  phone uses Impeller.
 - **One letter typed = one frame**, in every theme (`scenery_test.dart` counts
   them). A `Theme` made inside a `build` must come out *equal* each time
   (`WidgetStateProperty.fromMap`, never a function): buttons glide to colours

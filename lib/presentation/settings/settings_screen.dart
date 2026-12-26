@@ -679,6 +679,38 @@ class _AppearancePanel extends ConsumerWidget {
   }
 }
 
+/// Shows [child] some frames later, each in its [turn]: five places drawn at
+/// once would hold the page up as it opens.
+class _InTurn extends StatefulWidget {
+  const _InTurn({required this.turn, required this.child});
+  final int turn;
+  final Widget child;
+
+  @override
+  State<_InTurn> createState() => _InTurnState();
+}
+
+class _InTurnState extends State<_InTurn> {
+  late int _left = widget.turn;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_left > 0) _wait();
+  }
+
+  void _wait() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (!mounted) return;
+      _left--;
+      _left > 0 ? _wait() : setState(() {});
+    })
+    ..ensureVisualUpdate();
+
+  @override
+  Widget build(BuildContext context) => _left > 0 ? const SizedBox.shrink() : widget.child;
+}
+
 /// One place to choose, shown as it looks just now.
 class _PlaceCard extends StatelessWidget {
   const _PlaceCard({super.key, required this.palette, required this.chosen, required this.onTap});
@@ -703,7 +735,13 @@ class _PlaceCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: chosen ? palette.primary : Colors.transparent, width: 2.5),
             ),
-            child: ClipRRect(borderRadius: BorderRadius.circular(11), child: Scenery(place: palette.place!)),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: ColoredBox(
+                color: palette.container,
+                child: SizedBox.expand(child: _InTurn(turn: palette.index, child: Scenery(place: palette.place!))),
+              ),
+            ),
           ),
           const SizedBox(height: Space.xs),
           Text(palette.label,
