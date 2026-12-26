@@ -31,6 +31,7 @@ import 'package:nuskha_pms/domain/services/checkout_engine.dart';
 import 'package:nuskha_pms/domain/services/invoice_number.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart';
+import 'package:nuskha_pms/presentation/sales/invoice_view.dart';
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
 import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
@@ -275,8 +276,13 @@ Future<void> step(String name, Future<void> Function() work, {int after = 700}) 
       '  UI ${part(build)}  | raster ${part(raster)}  | late $late');
 }
 
+/// The clock on the wall, for when it began outside the app.
+int wall(int timeline) => DateTime.now().microsecondsSinceEpoch - (dev.Timeline.now - timeline);
+
 Future<void> main() async {
   final t0 = dev.Timeline.now;
+  final launched = int.tryParse(env['SPEED_START'] ?? '');
+  if (launched != null) say('from the click to the first line of the app ${wall(t0) ~/ 1000 - launched} ms');
   WidgetsFlutterBinding.ensureInitialized();
   final look = Appearance(palette: AppPalette.fromName(env['PLACE'] ?? 'christmas'), motion: env['STILL'] != '1');
   final gz = await rootBundle.load('assets/catalogue/india.tsv.gz');
@@ -315,8 +321,10 @@ Future<void> main() async {
   await WidgetsBinding.instance.endOfFrame;
   say('first frame after ${(dev.Timeline.now - start) / 1000} ms');
   await settle(2500);
-  final first = [for (final f in _frames) f.buildDuration.inMicroseconds / 1000]..sort();
-  say('opening: ${first.length} frames, slowest UI ${first.reversed.take(4).map((x) => x.toStringAsFixed(0)).join(' ')} ms');
+  String slowest(Duration Function(FrameTiming f) of) =>
+      ([for (final f in _frames) of(f).inMicroseconds / 1000]..sort()).reversed.take(4).map((x) => x.toStringAsFixed(0)).join(' ');
+  say('opening: on the screen after ${(_frames.first.timestampInMicroseconds(FramePhase.rasterFinish) - start) ~/ 1000} ms; '
+      '${_frames.length} frames, slowest UI ${slowest((f) => f.buildDuration)}, raster ${slowest((f) => f.rasterDuration)} ms');
 
   final tester = LiveWidgetController(WidgetsBinding.instance);
   final app = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
@@ -360,6 +368,16 @@ Future<void> main() async {
   await run('clearing the search', () => typing(' ').then((_) async {
         tester.state<EditableTextState>(find.byType(EditableText).first).userUpdateTextEditingValue(TextEditingValue.empty, SelectionChangedCause.keyboard);
       }));
+  await run('asking how many', () async {
+    await typing('para');
+    await tester.tap(find.byType(ListTile).first);
+    await settle(500);
+  });
+  await run('and closing that', () async {
+    Navigator.of(tester.element(find.byType(Dialog).first)).pop();
+    await settle(100);
+    tester.state<EditableTextState>(find.byType(EditableText).first).userUpdateTextEditingValue(TextEditingValue.empty, SelectionChangedCause.keyboard);
+  });
   final stock = app.read(stockIndexProvider).value!.values.where((s) => (s.nextBatch?.quantity ?? 0) >= 4 * s.medicine.unitsPerPack && s.medicine.scheduleType.isSellable && !s.medicine.scheduleType.requiresRegisterEntry).toList();
   final cart = app.read(cartProvider.notifier);
   await run('five medicines on a bill', () async {
@@ -401,6 +419,16 @@ Future<void> main() async {
     if (find.text('Next bill').evaluate().isEmpty) return;
     await tester.tap(find.text('Next bill').first);
     await settle(600);
+  });
+  await run('looking at a bill', () async {
+    tab(3);
+    await settle(600);
+    await tester.tap(find.byType(ListTile).at(1));
+    await settle(600);
+  });
+  await run('and closing it', () async {
+    Navigator.of(tester.element(find.byType(InvoiceScreen))).pop();
+    await settle(300);
   });
   await run('stock page, nothing done', () async {
     tab(2);
