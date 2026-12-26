@@ -221,6 +221,28 @@ void main() {
     expect(code('aborted', 'The server is unavailable, it says.'), 'aborted');
   });
 
+  test('no internet to renew the proof: said so, and this way is not given up', () async {
+    open();
+    var internet = true;
+    way = DirectTransactions(
+      project: 'test',
+      client: server,
+      now: () => now,
+      token: (_) async => internet
+          ? _proof(now.add(const Duration(hours: 1)))
+          : throw FirebaseException(plugin: 'firebase_auth', code: 'network-request-failed', message: 'No network.'),
+    );
+    await as(owner).receiveStock(receipt(medicine('dolo')));
+    now = now.add(const Duration(hours: 2));
+    internet = false;
+    await expectLater(way.run((tx) => tx.get(db.doc('stores/$storeId'))),
+        throwsA(isA<FirebaseException>().having((e) => e.code, 'code', 'unavailable')));
+    expect(way.usable, isTrue);
+    internet = true;
+    await as(owner).receiveStock(receipt(medicine('dolo'), packs: 1));
+    expect(db.saves, 0);
+  });
+
   test('nobody signed in: left to the SDK', () async {
     open();
     way = DirectTransactions(project: 'test', client: server, token: (_) async => null);

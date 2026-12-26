@@ -105,6 +105,10 @@ class DirectTransactions {
     final String? token;
     try {
       token = await _ask(fresh || old).timeout(const Duration(seconds: 8));
+    } on FirebaseException catch (e) {
+      // Without internet no new proof: that says nothing against this way.
+      if (e.code == 'network-request-failed') throw _failure('unavailable', '${e.message}');
+      throw NotThisWay(e);
     } catch (e) {
       throw NotThisWay(e);
     }
@@ -128,17 +132,16 @@ class DirectTransactions {
   Future<Object?> _post(String what, Map<String, Object?> question) async {
     final body = jsonEncode(question);
     for (var again = false;; again = true) {
+      final proof = await _whoAsks(fresh: again);
       final http.Response answer;
       try {
         answer = await _client
             .post(
               _host.replace(path: '/v1/$_root:$what'),
-              headers: {'Authorization': 'Bearer ${await _whoAsks(fresh: again)}', 'Content-Type': 'application/json'},
+              headers: {'Authorization': 'Bearer $proof', 'Content-Type': 'application/json'},
               body: body,
             )
             .timeout(patience);
-      } on NotThisWay {
-        rethrow;
       } on TimeoutException {
         throw _failure('deadline-exceeded', 'No answer in time.');
       } on http.ClientException catch (e) {
