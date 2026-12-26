@@ -52,6 +52,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final _query = TextEditingController();
   _Filter _filter = _Filter.all;
 
+  /// How many each filter shows, counted once for each change of the stock.
+  Map<String, StockSummary>? _counted;
+  Map<_Filter, int> _counts = const {};
+
   @override
   void dispose() {
     _query.dispose();
@@ -80,26 +84,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         value: index,
         builder: (index) {
           final q = _query.text.trim().toLowerCase();
-          final all = index.values.toList();
-          final shown =
-              all
-                  .where(_filter.matches)
-                  .where(
-                    (s) =>
-                        q.isEmpty ||
-                        s.medicine.name.toLowerCase().contains(q) ||
-                        s.medicine.genericName.toLowerCase().contains(q) ||
-                        s.medicine.manufacturer.toLowerCase().contains(q) ||
-                        s.medicine.shelfLocation.toLowerCase() == q,
-                  )
-                  .toList()
-                ..sort((a, b) => a.medicine.name.toLowerCase().compareTo(b.medicine.name.toLowerCase()));
-          int count(_Filter f) => all.where(f.matches).length;
+          // They come by name already.
+          final all = index.values;
+          final shown = [
+            for (final s in all)
+              if (_filter.matches(s) && (q.isEmpty || s.searchKey.contains(q) || s.medicine.shelfLocation.toLowerCase() == q)) s,
+          ];
+          if (!identical(_counted, index)) {
+            _counted = index;
+            _counts = {for (final f in _Filter.values) f: all.where(f.matches).length};
+          }
+          int count(_Filter f) => _counts[f]!;
 
           final manager = ref.watch(currentUserProvider)?.role.canManageStock ?? false;
           return Column(
             children: [
-              if (manager) _StockValueBar(value: InventoryValue.of(all)),
+              if (manager) _StockValueBar(value: ref.watch(stockValueProvider)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 0),
                 child: SearchBox(

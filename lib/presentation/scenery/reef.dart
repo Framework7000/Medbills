@@ -90,27 +90,34 @@ class ReefArt extends SceneArt {
   }
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
+  void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low, bottom: h);
-    _sunbeams(canvas, light, t);
+    _sunbeams(canvas, light);
+    under(canvas, _farRocks, blend(light.land(0xFF0E2E4E, 0xFF2F83A8, warmth: 0.5), light.tint(_low), 0.35));
+  }
 
-    final water = light.tint(_low);
-    under(canvas, _farRocks, blend(light.land(0xFF0E2E4E, 0xFF2F83A8, warmth: 0.5), water, 0.35));
-    _school(canvas, light, t);
-    under(canvas, _rocks, blend(light.land(0xFF0C2743, 0xFF1D6A8C, warmth: 0.5), water, 0.12));
-    _turtle(canvas, light, t);
+  @override
+  void drift(Canvas canvas, SceneLight light, double t) => _school(canvas, light, t);
 
-    _plants(canvas, light, t);
+  @override
+  void land(Canvas canvas, SceneLight light) {
+    under(canvas, _rocks, blend(light.land(0xFF0C2743, 0xFF1D6A8C, warmth: 0.5), light.tint(_low), 0.12));
     under(canvas, _sand, light.land(0xFF27455F, 0xFFD8CB9C, warmth: 0.6), light.land(0xFF10253F, 0xFF5F9AA0, warmth: 0.6));
     if (h - horizon > 24 * u) _bed(canvas, light);
     _corals(canvas, light);
+  }
+
+  @override
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends) {
+    _turtle(canvas, light, t);
+    _plants(canvas, light, t);
     if (!calm) _jellyfish(canvas, light, t);
     _rising(canvas, light, t);
   }
 
   /// The sun (or the moon) seen from below: a bright place on the surface,
   /// moving with the hours, with its rays leaning the other way.
-  void _sunbeams(Canvas canvas, SceneLight light, double t) {
+  void _sunbeams(Canvas canvas, SceneLight light) {
     final along = light.sky.sunAt ?? light.sky.moonAt;
     if (along == null) return;
     final x = at(along).dx;
@@ -126,13 +133,13 @@ class ReefArt extends SceneArt {
     // Where a title stands up there, only a wide, soft glow.
     final open = !calm && spec.clear == 0;
     glow(canvas, Offset.zero, 62 * u, color, (open || calm ? 0.5 : 0.1) * strength);
-    if (open) glow(canvas, Offset(0, -2 * u), (19 + 1.6 * wave(t, 6)) * u, color, 0.85 * strength);
+    if (open) glow(canvas, Offset(0, -2 * u), 19 * u, color, 0.85 * strength);
     canvas.restore();
     final lean = (0.5 - along) * 110 * u;
     for (final (i, (dx, wide, a)) in const [(-46.0, 13.0, 0.75), (-20.0, 20.0, 1.0), (7.0, 12.0, 0.8), (26.0, 24.0, 0.9), (56.0, 14.0, 0.6)].indexed) {
-      final shine = a * strength * (0.62 + 0.38 * wave(t, 9.0 + i * 1.7, i * 2.1));
+      final shine = a * strength * (0.72 + 0.28 * math.sin(i * 2.1));
       for (final (k, share) in const [(1.0, 0.45), (0.5, 0.55)]) {
-        final from = x + (dx * 0.42 + wave(t, 17, i * 1.3) * 3) * u, to = x + dx * 1.5 * u + lean;
+        final from = x + dx * 0.42 * u, to = x + dx * 1.5 * u + lean;
         final half = wide * k * u / 2;
         canvas.drawPath(
           Path()

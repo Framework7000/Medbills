@@ -137,6 +137,7 @@ class _Opening extends ConsumerWidget {
         child: ScenePage(
           words: 1,
           answers: false,
+          moves: false,
           inset: MediaQuery.paddingOf(context).top,
           child: Align(
             alignment: Alignment(0, inPlace ? -0.4 : 0),

@@ -48,34 +48,50 @@ class SpaceArt extends SceneArt {
   late final double _domes = math.min(_x(0.42), _x(0.61) - 42 * u);
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
+  void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    _nebula(canvas, light, t);
+    _nebula(canvas, light);
     final shown = 0.55 + 0.45 * light.night;
     final dots = Paint();
     for (final (at, r) in _more) {
       canvas.drawCircle(at, r, dots..color = const Color(0xFFE9E6FF).withValues(alpha: (calm ? 0.3 : 0.6) * shown * among(at)));
     }
-    stars(canvas, shown, t);
-    _sparkle(canvas, shown, t);
-    _shootingStar(canvas, light, t);
+    stars(canvas, shown);
     sunAndMoon(canvas, light);
     if (!calm) {
       _planet(canvas, light);
       _home(canvas, light);
     }
-    _satellite(canvas, light, t);
+  }
 
+  @override
+  void drift(Canvas canvas, SceneLight light, double t) {
+    _sparkle(canvas, 0.55 + 0.45 * light.night, t);
+    _shootingStar(canvas, light, t);
+    _satellite(canvas, light, t);
+  }
+
+  @override
+  void land(Canvas canvas, SceneLight light) {
     final haze = light.tint(_low);
     under(canvas, _far, blend(light.land(0xFF2C2260, 0xFF7D86C6, warmth: 0.8), haze, 0.3));
     under(canvas, _middle, light.land(0xFF241C54, 0xFF666CB2, warmth: 0.8), light.land(0xFF1C1644, 0xFF565A9E, warmth: 0.8));
     under(canvas, _ground, light.land(0xFF2E2660, 0xFF9290CE, warmth: 0.8), light.land(0xFF171237, 0xFF56569A, warmth: 0.8));
     _surface(canvas, light);
-    _dome(canvas, light, t);
+    _dome(canvas, light);
     _rocket(canvas, light);
   }
 
-  void _nebula(Canvas canvas, SceneLight light, double t) {
+  /// A slow red light on the mast of the dish.
+  @override
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends) {
+    final blink = math.max(0.0, wave(t, 4)), at = _mast.translate(0, 0.5 * u);
+    if (blink <= 0) return;
+    glow(canvas, at, 5 * u, const Color(0xFFFF6B6B), 0.7 * blink);
+    canvas.drawCircle(at, 1.1 * u, Paint()..color = const Color(0xFFFF8080).withValues(alpha: blink));
+  }
+
+  void _nebula(Canvas canvas, SceneLight light) {
     final k = (calm ? 0.5 : 1.0) * (0.6 + 0.4 * light.night);
     final n = math.max(1, (w / (620 * u)).round());
     for (var i = 0; i < n; i++) {
@@ -86,7 +102,7 @@ class SpaceArt extends SceneArt {
       ]) {
         canvas
           ..save()
-          ..translate((i + dx) * w / n + wave(t, 60, dx * 9) * 6 * u, up(dy))
+          ..translate((i + dx) * w / n, up(dy))
           ..rotate(-0.22)
           ..scale(1.9, 0.62);
         glow(canvas, Offset.zero, 78 * u, color, a * k);
@@ -406,16 +422,19 @@ class SpaceArt extends SceneArt {
     }
   }
 
-  void _dome(Canvas canvas, SceneLight light, double t) {
+  /// The top of the mast beside the domes.
+  late final _mast = Offset(_domes + 24 * u, _ground.at(_domes) - 14 * u);
+
+  void _dome(Canvas canvas, SceneLight light) {
     final x = _domes, foot = _ground.at(x) + 3 * u;
     final wall = light.land(0xFF6A62A8, 0xFFE9EBFA, warmth: 0.7), dark = light.land(0xFF453C82, 0xFFB3B7DC, warmth: 0.7);
     final lamp = blend(light.land(0xFFFFD98A, 0xFF8FB9E6, warmth: 0), const Color(0xFFFFE3A0), light.night);
-    // The dish on its mast, with a slow red light.
+    // The dish on its mast.
     final mast = Paint()
       ..strokeWidth = 1.2 * u
       ..strokeCap = StrokeCap.round
       ..color = dark;
-    final top = Offset(x + 24 * u, foot - 17 * u);
+    final top = _mast;
     canvas
       ..drawLine(Offset(x + 24 * u, foot), top, mast)
       ..save()
@@ -424,9 +443,7 @@ class SpaceArt extends SceneArt {
       ..drawArc(Rect.fromCircle(center: Offset(0, -4.6 * u), radius: 5.4 * u), 0.35, math.pi - 0.7, true, Paint()..color = wall)
       ..drawLine(Offset(0, -1.4 * u), Offset(0, -6.6 * u), mast..strokeWidth = 0.8 * u)
       ..restore();
-    final blink = math.max(0.0, wave(t, 4));
-    glow(canvas, top.translate(0, 0.5 * u), 5 * u, const Color(0xFFFF6B6B), 0.7 * blink);
-    canvas.drawCircle(top.translate(0, 0.5 * u), 1.1 * u, Paint()..color = blend(dark, const Color(0xFFFF8080), blink));
+    canvas.drawCircle(top.translate(0, 0.5 * u), 1.1 * u, Paint()..color = dark);
     // Two domes, one behind the other.
     for (final (dx, r) in const [(-15.0, 9.0), (0.0, 14.0)]) {
       final c = Offset(x + dx * u, foot);

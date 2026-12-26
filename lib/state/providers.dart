@@ -1,17 +1,17 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
 import '../data/firestore_pharmacy_repository.dart';
+import '../data/live_parts.dart' show PartsMemory;
 import '../data/local_pharmacy_repository.dart';
 import '../data/pharmacy_repository.dart';
 import '../data/repositories/global_catalogue_repository.dart';
-import '../data/repositories/india_catalogue.dart';
+import '../data/repositories/india_search.dart';
 import '../domain/models/app_user.dart';
 import '../domain/models/batch.dart';
 import '../domain/models/bill_scan.dart';
@@ -60,7 +60,7 @@ final repositoryProvider = Provider<PharmacyRepository?>((ref) {
   final actor = Actor.of(user);
   final PharmacyRepository repo;
   if (ref.watch(cloudModeProvider)) {
-    repo = FirestorePharmacyRepository(FirebaseFirestore.instance, storeId: user.storeId, actor: actor);
+    repo = FirestorePharmacyRepository(FirebaseFirestore.instance, storeId: user.storeId, actor: actor, cuts: const PartsMemory());
   } else {
     // Keep one demo store across role switches so the demo data persists.
     final demo = ref.watch(_demoRepositoryProvider);
@@ -319,31 +319,64 @@ final clockProvider = StreamProvider<DateTime>((ref) async* {
   yield* Stream<DateTime>.periodic(const Duration(minutes: 1), (_) => DateTime.now());
 });
 
-/// Stock per medicine id, rebuilt whenever medicines or batches change.
+/// The stock as it was before the last change (see [StockSummary.index]).
+class _LastStock {
+  Map<String, StockSummary>? index;
+}
+
+final _lastStockProvider = Provider<_LastStock>((ref) => _LastStock());
+
+/// Stock per medicine id, by name, rebuilt whenever medicines or batches
+/// change, and at midnight, when a batch may have expired.
 final stockIndexProvider = Provider<AsyncValue<Map<String, StockSummary>>>((ref) {
   final medicines = ref.watch(medicinesProvider);
   final batches = ref.watch(batchesProvider);
-  final now = ref.watch(clockProvider).valueOrNull ?? DateTime.now();
+  ref.watch(todayProvider);
+  final now = ref.read(clockProvider).valueOrNull ?? DateTime.now();
   if (medicines.hasError) return AsyncValue.error(medicines.error!, medicines.stackTrace!);
   if (batches.hasError) return AsyncValue.error(batches.error!, batches.stackTrace!);
   if (!medicines.hasValue || !batches.hasValue) return const AsyncValue.loading();
-  return AsyncValue.data(StockSummary.index(medicines.value!, batches.value!, now));
+  final last = ref.watch(_lastStockProvider);
+  return AsyncValue.data(last.index = StockSummary.index(medicines.value!, batches.value!, now, before: last.index));
 });
+
+/// What the counter should look after on the shelves: how many medicines are
+/// low or out of stock.
+final stockAlertsProvider = Provider<int>((ref) =>
+    ref.watch(stockIndexProvider).valueOrNull?.values.where((s) => s.isLowStock || s.isOutOfStock).length ?? 0);
+
+/// What the stock on the shelves is worth just now.
+final stockValueProvider = Provider<InventoryValue>(
+    (ref) => InventoryValue.of(ref.watch(stockIndexProvider).valueOrNull?.values ?? const <StockSummary>[]));
 
 final catalogueProvider = Provider<GlobalCatalogueRepository>((ref) => GlobalCatalogueRepository());
 
 /// Every medicine in India (≈2.46 lakh, bundled with the app), loaded in the
 /// background the first time something needs it. Null if it couldn't load —
 /// the store's own medicines and the checked catalogue still work.
-final indiaCatalogueProvider = FutureProvider<IndiaCatalogue?>((ref) async {
+final indiaSearchProvider = FutureProvider.autoDispose<IndiaSearch?>((ref) async {
+  // It takes a moment to read and some room to keep: it stays for a while
+  // after the last look.
+  final kept = ref.keepAlive();
+  Timer? unused;
+  ref
+    ..onCancel(() => unused = Timer(const Duration(minutes: 5), kept.close))
+    ..onResume(() => unused?.cancel())
+    ..onDispose(() => unused?.cancel());
   try {
     final gz = await rootBundle.load('assets/catalogue/india.tsv.gz');
     final aliases = await rootBundle.loadString('assets/catalogue/aliases.tsv');
-    return await compute(IndiaCatalogue.fromAssets, (gz.buffer.asUint8List(gz.offsetInBytes, gz.lengthInBytes), aliases));
+    final search = await IndiaSearch.open(gz.buffer.asUint8List(gz.offsetInBytes, gz.lengthInBytes), aliases);
+    ref.onDispose(search.close);
+    return search;
   } catch (_) {
     return null;
   }
 });
+
+/// The medicine a brand printed on a pack names, from that list.
+final indiaBrandProvider = FutureProvider.autoDispose
+    .family<CatalogueEntry?, String>((ref, brand) async => (await ref.watch(indiaSearchProvider.future))?.byBrand(brand));
 
 /// Where this device keeps its unfinished bills; null keeps none (the demo,
 /// whose stock is new every time it opens).

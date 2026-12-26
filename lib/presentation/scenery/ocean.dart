@@ -49,27 +49,41 @@ class OceanArt extends SceneArt {
   }();
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
+  void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    stars(canvas, light.night, t);
+    stars(canvas, light.night);
     sunAndMoon(canvas, light);
+  }
+
+  @override
+  void drift(Canvas canvas, SceneLight light, double t) {
     clouds(canvas, light, t, blend(const Color(0xFF52699A), const Color(0xFFFFFFFF), light.day));
     birds(canvas, light, t);
+  }
 
+  static Color _middle(SceneLight light) => light.land(0xFF143A60, 0xFF1C84B6);
+  static Color _deep(SceneLight light) => light.land(0xFF0B2543, 0xFF0E5E92);
+
+  @override
+  void land(Canvas canvas, SceneLight light) {
     final haze = light.tint(_low);
     canvas.drawPath(_islands, Paint()..color = blend(light.land(0xFF24416C, 0xFF6FA9CF), haze, 0.32));
 
     final back = blend(light.land(0xFF1D4A72, 0xFF3AA3CB), haze, 0.34);
-    final middle = light.land(0xFF143A60, 0xFF1C84B6);
-    final deep = light.land(0xFF0B2543, 0xFF0E5E92);
+    final middle = _middle(light), deep = _deep(light);
     canvas.drawRect(
       Rect.fromLTRB(0, horizon, w, h),
       Paint()
         ..shader = Gradient.linear(Offset(0, horizon), Offset(0, h), [back, middle, deep], [0, 0.5, 1]),
     );
+    _lighthouse(canvas, light);
+  }
+
+  @override
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends) {
+    _beam(canvas, light, t);
     _glitter(canvas, light, t);
     _lines(canvas, light, t);
-    _lighthouse(canvas, light, t);
     _boat(canvas, light, t);
     if (!calm) _dolphin(canvas, light, t);
 
@@ -79,6 +93,7 @@ class OceanArt extends SceneArt {
       _dolphinAt(canvas, light, called.sinceCalled(t) / _leap, called.goal.dx - (called.right ? 23 : -23) * u, called.right);
     }
 
+    final middle = _middle(light), deep = _deep(light);
     under(canvas, _swell, blend(middle, deep, 0.45), deep, -t * 3.2 * u);
     under(canvas, _front, blend(middle, deep, 0.85), blend(deep, const Color(0xFF041426), 0.25), t * 4.4 * u);
   }
@@ -125,30 +140,29 @@ class OceanArt extends SceneArt {
     }
   }
 
-  void _lighthouse(Canvas canvas, SceneLight light, double t) {
-    final x = _lamp.dx, foot = horizon + 3.5 * u;
-    final rock = light.land(0xFF1A2C4A, 0xFF5B7590), shade = light.land(0xFF13213A, 0xFF455E7A);
-    // Its beam goes round slowly, and only when it is dark.
-    if (light.night > 0.05) {
-      final turn = math.cos(t * 2 * math.pi / 14);
-      final reach = 120 * u * turn;
-      final beam = Paint()
+  /// The beam of the lighthouse goes round slowly, and only in the dark.
+  void _beam(Canvas canvas, SceneLight light, double t) {
+    if (light.night <= 0.05) return;
+    final reach = 120 * u * math.cos(t * 2 * math.pi / 14);
+    if (reach.abs() <= 1) return;
+    canvas.drawPath(
+      Path()
+        ..moveTo(_lamp.dx, _lamp.dy - 1.4 * u)
+        ..lineTo(_lamp.dx + reach, _lamp.dy - 13 * u)
+        ..lineTo(_lamp.dx + reach, _lamp.dy + 9 * u)
+        ..lineTo(_lamp.dx, _lamp.dy + 1.4 * u)
+        ..close(),
+      Paint()
         ..shader = Gradient.linear(_lamp, _lamp + Offset(reach, 0), [
           const Color(0xFFFFE9A8).withValues(alpha: (calm ? 0.16 : 0.42) * light.night),
           const Color(0x00FFE9A8),
-        ]);
-      if (reach.abs() > 1) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(_lamp.dx, _lamp.dy - 1.4 * u)
-            ..lineTo(_lamp.dx + reach, _lamp.dy - 13 * u)
-            ..lineTo(_lamp.dx + reach, _lamp.dy + 9 * u)
-            ..lineTo(_lamp.dx, _lamp.dy + 1.4 * u)
-            ..close(),
-          beam,
-        );
-      }
-    }
+        ]),
+    );
+  }
+
+  void _lighthouse(Canvas canvas, SceneLight light) {
+    final x = _lamp.dx, foot = horizon + 3.5 * u;
+    final rock = light.land(0xFF1A2C4A, 0xFF5B7590), shade = light.land(0xFF13213A, 0xFF455E7A);
     canvas.drawPath(
       Path()
         ..moveTo(x - 30 * u, foot)

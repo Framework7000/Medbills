@@ -24,6 +24,7 @@ import '../domain/services/invoice_number.dart';
 import '../domain/services/known_customer.dart';
 import '../domain/services/master_corrections.dart';
 import '../domain/services/stock_receipt.dart';
+import 'live_parts.dart';
 import 'pharmacy_repository.dart';
 
 /// Cloud Firestore backend shared by every device of the store.
@@ -36,9 +37,12 @@ import 'pharmacy_repository.dart';
 /// before writing anything (Rule 3), so two counters selling the last strip
 /// at the same moment cannot both succeed.
 class FirestorePharmacyRepository implements PharmacyRepository {
-  FirestorePharmacyRepository(this._db, {required this.storeId, required this.actor});
+  FirestorePharmacyRepository(this._db, {required this.storeId, required this.actor, this.cuts});
 
   final FirebaseFirestore _db;
+
+  /// Where this device remembers how the list of batches was cut last time.
+  final PartsMemory? cuts;
 
   @override
   final String storeId;
@@ -118,20 +122,92 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       });
 
   @override
-  Stream<List<Medicine>> watchMedicines() => _medicines.snapshots().map((q) =>
-      q.docs.map((d) => Medicine.fromMap(_read(d))).toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
+  Stream<List<Medicine>> watchMedicines() => _allMedicines
+      .watch()
+      .map((all) => [for (final (_, m) in all.toList()..sort((a, b) => a.$1.compareTo(b.$1))) m]);
+
+  /// Each with the name to sort by. In one part: a sale doesn't change them.
+  late final _allMedicines = LiveParts<(String, Medicine)>(
+    parts: (_) => [_medicines],
+    make: (d) {
+      final m = Medicine.fromMap(_read(d));
+      return (m.name.toLowerCase(), m);
+    },
+    tooUneven: (_) => false,
+  );
 
   @override
-  Stream<List<Batch>> watchBatches() =>
-      _batches.snapshots().map((q) => q.docs.map((d) => Batch.fromMap(_read(d))).toList());
+  Stream<List<Batch>> watchBatches() => _allBatches.watch();
+
+  /// Cut by medicine, about [_partOfBatches] in each: a sale changes a few
+  /// batches, and only their parts come again.
+  late final _allBatches = LiveParts<Batch>(
+    parts: (known) async {
+      final at = known.isEmpty ? await cuts?.load('batches-$storeId') ?? const [] : _cutsOf(known);
+      return [
+        for (var i = 0; i <= at.length; i++)
+          () {
+            StoreQuery part = _batches;
+            if (i > 0) part = part.where('medicineId', isGreaterThanOrEqualTo: at[i - 1]);
+            if (i < at.length) part = part.where('medicineId', isLessThan: at[i]);
+            return part;
+          }(),
+      ];
+    },
+    make: (d) => Batch.fromMap(_read(d)),
+    tooUneven: (lengths) => lengths.any((n) => n > 3 * _partOfBatches && n * lengths.length > 2 * lengths.fold(0, (a, b) => a + b)) ||
+        (lengths.length == 1 && lengths.single > 2 * _partOfBatches),
+    onParted: (all) => cuts?.save('batches-$storeId', _cutsOf(all)),
+  );
+
+  static const _partOfBatches = 150;
+
+  /// The medicines at which a new part begins.
+  static List<String> _cutsOf(List<Batch> all) {
+    final ids = [for (final b in all) b.medicineId]..sort();
+    final size = ids.length > 20 * _partOfBatches ? ids.length ~/ 20 : _partOfBatches;
+    final at = <String>[];
+    var from = 0;
+    for (var i = 1; i < ids.length; i++) {
+      if (i - from < size || ids[i] == ids[i - 1]) continue;
+      at.add(ids[i]);
+      from = i;
+    }
+    return at;
+  }
+
+  /// The latest [limit] of a list that grows at one end: what has come since
+  /// [LiveParts] looked last in one part, all before that in another, which
+  /// hardly ever changes.
+  static LiveParts<T> _latest<T>(
+    CollectionReference<Map<String, dynamic>> all,
+    T Function(Map<String, dynamic> data) make, {
+    String field = 'createdAt',
+    int? limit,
+    DateTime Function()? since,
+  }) =>
+      LiveParts<T>(
+        parts: (_) {
+          // Another device's clock may be a little behind.
+          final now = DateTime.now().subtract(const Duration(minutes: 10));
+          var before = all.where(field, isLessThan: now);
+          if (since != null) before = before.where(field, isGreaterThanOrEqualTo: since());
+          before = before.orderBy(field, descending: true);
+          return [
+            all.where(field, isGreaterThanOrEqualTo: now).orderBy(field, descending: true),
+            limit == null ? before : before.limit(limit),
+          ];
+        },
+        make: (d) => make(_read(d)),
+        tooUneven: (lengths) => lengths.first > 40,
+        limit: limit,
+      );
+
+  final _latestSales = <int, LiveParts<SaleInvoice>>{};
 
   @override
-  Stream<List<SaleInvoice>> watchRecentSales({int limit = 300}) => _sales
-      .orderBy('createdAt', descending: true)
-      .limit(limit)
-      .snapshots()
-      .map((q) => q.docs.map((d) => SaleInvoice.fromMap(_read(d))).toList());
+  Stream<List<SaleInvoice>> watchRecentSales({int limit = 300}) =>
+      (_latestSales[limit] ??= _latest(_sales, SaleInvoice.fromMap, limit: limit)).watch();
 
   @override
   Future<List<SaleInvoice>> salesBetween(DateTime from, DateTime to) async => (await readSales(from, to)).items;
@@ -190,11 +266,9 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   }
 
   @override
-  Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) => _purchases
-      .orderBy('createdAt', descending: true)
-      .limit(limit)
-      .snapshots()
-      .map((q) => q.docs.map((d) => PurchaseRecord.fromMap(_read(d))).toList());
+  Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
+      (_latestPurchases[limit] ??= _latest(_purchases, PurchaseRecord.fromMap, limit: limit)).watch();
+  final _latestPurchases = <int, LiveParts<PurchaseRecord>>{};
 
   @override
   Stream<List<CustomerCredit>> watchCustomers() => _customers.snapshots().map((q) =>
@@ -1141,11 +1215,9 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   // ------------------------------------------------ photographed supplier bills
 
   @override
-  Stream<List<BillScan>> watchBillScans({int limit = 60}) => _billScans
-      .orderBy('createdAt', descending: true)
-      .limit(limit)
-      .snapshots()
-      .map((q) => q.docs.map((d) => BillScan.fromMap(_read(d))).toList());
+  Stream<List<BillScan>> watchBillScans({int limit = 60}) =>
+      (_latestBillScans[limit] ??= _latest(_billScans, BillScan.fromMap, limit: limit)).watch();
+  final _latestBillScans = <int, LiveParts<BillScan>>{};
 
   @override
   Future<BillScan> createBillScan({required BillDraft draft, required String ocrText, Uint8List? jpeg}) async {
@@ -1213,10 +1285,10 @@ class FirestorePharmacyRepository implements PharmacyRepository {
 
   /// By time only and sorted out here: asking for time and counter together
   /// would need an index set up by hand in the console.
-  Stream<List<ScanEvent>> _scansLately() => _scanEvents
-      .where('scannedAt', isGreaterThanOrEqualTo: DateTime.now().subtract(recentScans))
-      .snapshots()
-      .map((q) => q.docs.map((d) => ScanEvent.fromMap(_read(d))).toList());
+  /// The oldest first.
+  Stream<List<ScanEvent>> _scansLately() => _lateScans.watch().map((all) => all.reversed.toList());
+  late final _lateScans = _latest(_scanEvents, ScanEvent.fromMap,
+      field: 'scannedAt', since: () => DateTime.now().subtract(recentScans));
 
   @override
   Stream<List<ScanEvent>> watchSentScans(String uid) =>

@@ -429,24 +429,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   String get _query => _search.text.trim();
 
+  /// What was found last, and for what: the page is built for other reasons
+  /// too.
+  (Map<String, StockSummary>, String, List<StockSummary>)? _found;
+
   List<StockSummary> _results(Map<String, StockSummary> index) {
-    final q = _query.toLowerCase();
-    if (q.isEmpty) return const [];
-    final matches = index.values.where((s) {
-      final m = s.medicine;
-      return m.name.toLowerCase().contains(q) ||
-          m.genericName.toLowerCase().contains(q) ||
-          m.manufacturer.toLowerCase().contains(q) ||
-          (m.barcode != null && m.barcode == _query);
-    }).toList()
-      ..sort((a, b) {
-        if (a.isOutOfStock != b.isOutOfStock) return a.isOutOfStock ? 1 : -1;
-        final aStarts = a.medicine.name.toLowerCase().startsWith(q);
-        final bStarts = b.medicine.name.toLowerCase().startsWith(q);
-        if (aStarts != bStarts) return aStarts ? -1 : 1;
-        return a.medicine.name.toLowerCase().compareTo(b.medicine.name.toLowerCase());
-      });
-    return matches.take(40).toList();
+    final query = _query, last = _found;
+    if (last != null && identical(last.$1, index) && last.$2 == query) return last.$3;
+    final found = StockSearch.find(index.values, query);
+    _found = (index, query, found);
+    return found;
   }
 
   /// Enter in the search box: a scanned barcode (EAN or GS1 DataMatrix) adds
@@ -676,6 +668,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           panel: panel,
           inset: MediaQuery.paddingOf(context).top,
           answers: _query.isEmpty,
+          moves: _query.isEmpty && rows == 0,
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,

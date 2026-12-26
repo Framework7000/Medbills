@@ -7,13 +7,14 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../state/appearance.dart';
 import '../widgets/common.dart' show reduceMotion;
 import 'christmas.dart';
+import 'prints.dart';
 import 'scenery.dart';
 
 /// A string of small coloured lights along the top of the window, in the
 /// Christmas theme. They hang above the title and never blink: each takes
 /// some seconds to come and go.
 class FairyLights extends ConsumerWidget {
-  const FairyLights({super.key, this.left = 0, this.hook = 0});
+  const FairyLights({super.key, this.left = 0, this.hook = 0, this.moves = false});
 
   /// Where this piece of the string begins, seen from the window's left: the
   /// one over the rail and the one beside it make a single string.
@@ -22,60 +23,101 @@ class FairyLights extends ConsumerWidget {
   /// Where the two meet. The string is hung up there, so that no lamp is cut.
   final double hook;
 
+  /// Whether they may come and go: only over an empty page.
+  final bool moves;
+
   static const height = 17.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final moves = ref.watch(appearanceProvider.select((a) => a.motion)) &&
+    final alive = moves &&
+        ref.watch(appearanceProvider.select((a) => a.motion)) &&
         !reduceMotion(context) &&
         TickerMode.valuesOf(context).enabled &&
         Visibility.of(context);
-    final night = ref.watch(sceneLightProvider).night;
     return RepaintBoundary(
-      child: CustomPaint(size: const Size(double.infinity, height), painter: _Lights(left: left, hook: hook, night: night, moves: moves)),
+      child: CustomPaint(
+        size: const Size(double.infinity, height),
+        painter: _Lights(
+          left: left,
+          hook: hook,
+          night: ref.watch(sceneLightProvider).night,
+          moves: alive,
+          dpr: MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
     );
+  }
+
+  /// From one hook to the next, and how many lamps hang between them.
+  static const _span = 126.0, _lamps = 6;
+
+  /// The glow of a lamp reaches this far.
+  static const _glow = 12.0;
+
+  /// Lamps burn in three groups, one after the other.
+  static const _groups = 3;
+
+  /// Draws a piece of the string, [width] wide: with its wire and all lamps,
+  /// or only the lamps of one [group], burning brightly.
+  static void hang(Canvas canvas, double width, {required double left, required double hook, required double night, int? group}) {
+    final wire = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0xFF123A2C).withValues(alpha: 0.75);
+    // Only its own piece, with the glow of the lamps just beyond the ends.
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTRB(0, -_glow, width, height + _glow))
+      ..translate(hook - left, 0);
+    final from = left - hook;
+    for (var i = ((from - _glow) / _span).floor(); i * _span < from + width + _glow; i++) {
+      final x = i * _span;
+      if (group == null) canvas.drawPath(Path()..moveTo(x, -1)..quadraticBezierTo(x + _span / 2, 13, x + _span, -1), wire);
+      for (var k = 0; k < _lamps; k++) {
+        final n = i * _lamps + k;
+        if (group != null && n % _groups != group) continue;
+        final p = (k + 0.5) / _lamps, at = Offset(x + p * _span, -1 + 28 * p * (1 - p) + 2.6);
+        if (group == null) {
+          canvas.drawRect(Rect.fromCenter(center: at - const Offset(0, 2.6), width: 2, height: 2.2), Paint()..color = wire.color);
+        }
+        ChristmasArt.lamp(canvas, at, 2.5, n, night, on: group == null ? 0.5 + 0.18 * (n % _groups) : 1);
+      }
+    }
+    canvas.restore();
   }
 }
 
 class _Lights extends CustomPainter {
-  _Lights({required this.left, required this.hook, required this.night, required this.moves})
+  _Lights({required this.left, required this.hook, required this.night, required this.moves, required this.dpr})
       : super(repaint: moves ? SceneClock.instance : null);
   final double left;
   final double hook;
   final double night;
   final bool moves;
-
-  /// From one hook to the next, and how many lamps hang between them.
-  static const _span = 126.0, _lamps = 6;
+  final double dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final wire = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0xFF123A2C).withValues(alpha: 0.75);
-    final t = SceneClock.instance.time;
-    // Only its own piece, with the glow of the lamps just beyond the ends.
-    const glow = 12.0;
-    canvas
-      ..save()
-      ..clipRect(Rect.fromLTRB(0, -glow, size.width, size.height + glow))
-      ..translate(hook - left, 0);
-    final from = left - hook;
-    for (var i = ((from - glow) / _span).floor(); i * _span < from + size.width + glow; i++) {
-      final x = i * _span;
-      canvas.drawPath(Path()..moveTo(x, -1)..quadraticBezierTo(x + _span / 2, 13, x + _span, -1), wire);
-      for (var k = 0; k < _lamps; k++) {
-        final p = (k + 0.5) / _lamps, at = Offset(x + p * _span, -1 + 28 * p * (1 - p) + 2.6);
-        canvas.drawRect(Rect.fromCenter(center: at - const Offset(0, 2.6), width: 2, height: 2.2), Paint()..color = wire.color);
-        ChristmasArt.lamp(canvas, at, 2.5, i * _lamps + k, night, t);
-      }
+    const glow = FairyLights._glow;
+    void put(int? group, double opacity) {
+      final print = Prints.of(('lights', left, hook, night, group, size, dpr), Size(size.width, size.height + glow), dpr,
+          (c) => FairyLights.hang(c, size.width, left: left, hook: hook, night: night, group: group));
+      Prints.put(canvas, print, Offset.zero, dpr, opacity: opacity);
     }
-    canvas.restore();
+
+    put(null, 1);
+    // What burns brighter just now lies over it, group by group.
+    if (!moves || !SceneClock.instance.isMoving) return;
+    for (var g = 0; g < FairyLights._groups; g++) {
+      final more = ChristmasArt.shine(g, SceneClock.instance.time) - 0.5;
+      if (more > 0.02) put(g, math.min(1, more * 1.8));
+    }
   }
 
   @override
-  bool shouldRepaint(_Lights old) => old.left != left || old.hook != hook || old.night != night || old.moves != moves;
+  bool shouldRepaint(_Lights old) =>
+      old.left != left || old.hook != hook || old.night != night || old.moves != moves || old.dpr != dpr;
 }
 
 /// The shop's sign, in white on a picture. At Christmas it wears a hat.

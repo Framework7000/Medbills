@@ -108,6 +108,10 @@ class SceneSpec {
 
 /// One place, drawn for one size. Shapes that never change are made once in
 /// the constructor.
+///
+/// It is drawn in layers. What stands still ([behind], [land]) is printed
+/// once and put on the screen as a photo; only what moves between and before
+/// them ([drift], [alive], [company]) is drawn again as it moves.
 abstract class SceneArt {
   SceneArt(this.spec)
       : w = spec.size.width,
@@ -124,35 +128,42 @@ abstract class SceneArt {
   double get horizon => spec.horizon;
   bool get calm => spec.calm;
 
-  /// Down to here something lies over the sky just now: words, or a list
-  /// that grows. The sun and all that flies move below it.
-  double _covered = 0;
+  /// A height in the open sky: 0 under the words that stand in it (or at the
+  /// top), 1 on the horizon.
+  double up(double p) => lerpDouble(math.min(spec.clear, horizon * 0.72), horizon, p)!;
 
-  /// A height in the open sky: 0 under what lies over it (or at the top), 1
-  /// on the horizon.
-  double up(double p) => lerpDouble(math.min(_covered, horizon * 0.72), horizon, p)!;
-
-  /// Puts the picture down in the light of the moment, as it is at [t]
-  /// seconds, with something over its sky down to [covered], and [friends]
-  /// that live in it.
-  void paint(Canvas canvas, SceneLight light, double t, {double covered = 0, Friends? friends}) {
-    _covered = spec.clear == 0 ? 0 : math.max(covered, spec.clear);
-    draw(canvas, light, t, friends);
-    if (friends == null) return;
-    friends.meet(
-      t,
-      onGround: (at) => at.dy > floor,
-      within: (at, ground) => Offset(
-        at.dx.clamp(spec.sunLeft - 10 * u, spec.sunRight + 10 * u),
-        ground ? at.dy.clamp(low.first.dy, h - 6 * u) : at.dy.clamp(math.min(_covered + 12 * u, floor - 1), floor),
-      ),
-      peekAt: Offset(lerpDouble(spec.sunLeft, spec.sunRight, 0.22)!, math.min(_covered + 20 * u, floor)),
-    );
-    company(canvas, light, t, friends);
+  /// The whole picture in the light of the moment, as it is at [t] seconds,
+  /// with the [friends] that live in it.
+  void paint(Canvas canvas, SceneLight light, double t, {Friends? friends}) {
+    behind(canvas, light);
+    drift(canvas, light, t);
+    land(canvas, light);
+    alive(canvas, light, t, friends);
+    if (friends != null) company(canvas, light, t, friends);
   }
 
-  @protected
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends);
+  /// The sky (or the water) and all that stands still in it.
+  void behind(Canvas canvas, SceneLight light);
+
+  /// What goes by before the sky, behind the land.
+  void drift(Canvas canvas, SceneLight light, double t);
+
+  /// The land, none of it above [landTop].
+  void land(Canvas canvas, SceneLight light);
+  double get landTop => math.max(0, horizon - 75 * u);
+
+  /// What moves on the land and before it.
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends);
+
+  /// Tells [friends] where they may go, and answers those who called them.
+  void meet(Friends friends, double t) => friends.meet(
+        t,
+        onGround: (at) => at.dy > floor,
+        within: (at, ground) => Offset(
+          at.dx.clamp(spec.sunLeft - 10 * u, spec.sunRight + 10 * u),
+          ground ? at.dy.clamp(low.first.dy, h - 6 * u) : at.dy.clamp(math.min(spec.clear + 12 * u, floor - 1), floor),
+        ),
+      );
 
   // ── Company ─────────────────────────────────────────────────────────────
 
@@ -164,14 +175,13 @@ abstract class SceneArt {
 
   /// The sky is open from here on down.
   @protected
-  double get open => _covered + 6 * u;
+  double get open => spec.clear + 6 * u;
 
   /// Above it the one in the air is at home, below it the one on the ground.
   @protected
   double get floor => horizon + 15 * u;
 
   /// Lets the friends go about and draws them.
-  @protected
   void company(Canvas canvas, SceneLight light, double t, Friends friends);
 
   /// A place on the canvas for one of them, looking its way.
@@ -225,7 +235,7 @@ abstract class SceneArt {
 
   /// Where the sun (or, by night, the moon) stands.
   Offset at(double along) {
-    final top = _covered > 0 ? math.min(_covered + 23 * u, horizon - 14 * u) : spec.sunTop;
+    final top = spec.clear > 0 ? math.min(spec.clear + 23 * u, horizon - 14 * u) : spec.sunTop;
     return Offset(
       lerpDouble(spec.sunLeft, spec.sunRight, along)!,
       horizon + 6 * u - math.sin(math.pi * along) * (horizon + 6 * u - top),
@@ -297,14 +307,14 @@ abstract class SceneArt {
     ];
   }();
 
-  /// Stars, some of them twinkling slowly.
-  void stars(Canvas canvas, double shown, double t) {
+  /// Stars, some brighter than others.
+  void stars(Canvas canvas, double shown) {
     if (shown <= 0.02) return;
     final paint = Paint();
     for (final (i, (at, r, phase)) in _stars.indexed) {
-      final twinkle = i % 3 == 0 ? 0.55 + 0.45 * math.sin(t * 0.9 + phase) : 0.8;
+      final bright = i % 3 == 0 ? 0.55 + 0.45 * math.sin(phase) : 0.8;
       final k = among(at);
-      paint.color = const Color(0xFFFFF6E2).withValues(alpha: (calm ? 0.45 : 0.85) * shown * twinkle * k);
+      paint.color = const Color(0xFFFFF6E2).withValues(alpha: (calm ? 0.45 : 0.85) * shown * bright * k);
       canvas.drawCircle(at, r * (0.4 + 0.6 * k), paint);
     }
   }

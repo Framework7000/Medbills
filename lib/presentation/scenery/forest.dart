@@ -110,16 +110,23 @@ class ForestArt extends SceneArt {
   }
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
+  void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    stars(canvas, light.night, t);
+    stars(canvas, light.night);
     sunAndMoon(canvas, light);
-    clouds(canvas, light, t, blend(const Color(0xFF4E8A92), const Color(0xFFFFFFFF), light.day));
+  }
 
+  @override
+  void drift(Canvas canvas, SceneLight light, double t) {
+    clouds(canvas, light, t, blend(const Color(0xFF4E8A92), const Color(0xFFFFFFFF), light.day));
+    birds(canvas, light, t);
+  }
+
+  @override
+  void land(Canvas canvas, SceneLight light) {
     final haze = light.tint(_low);
     final farGreen = light.land(0xFF24585A, 0xFF8FCDA4);
     under(canvas, _hills, blend(farGreen, haze, 0.55), blend(farGreen, haze, 0.15));
-    birds(canvas, light, t);
 
     final far = light.land(0xFF1D4A4D, 0xFF66B08C);
     canvas.drawPath(_far, Paint()..color = far);
@@ -135,7 +142,7 @@ class ForestArt extends SceneArt {
     );
 
     under(canvas, _meadow, light.land(0xFF1E4E39, 0xFF5FAA54), light.land(0xFF0F2C22, 0xFF2E7743));
-    _water(canvas, light, t);
+    _water(canvas, light);
     canvas.drawPath(_trunks, Paint()..color = light.land(0xFF1C2226, 0xFF5F4636));
     canvas.drawPath(_leaves, Paint()..color = light.land(0xFF14433A, 0xFF2C8550));
     canvas.drawPath(_leavesLit, Paint()..color = light.land(0xFF1C5444, 0xFF4BA35F));
@@ -151,6 +158,11 @@ class ForestArt extends SceneArt {
           ..color = light.land(0xFF2A6B4B, 0xFF84CC70).withValues(alpha: 0.75),
       );
     }
+  }
+
+  @override
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends) {
+    _shimmer(canvas, t);
     if (!calm) _chital(canvas, light, t, friends?.look);
     _fireflies(canvas, light, t);
   }
@@ -408,7 +420,7 @@ class ForestArt extends SceneArt {
       ..restore();
   }
 
-  void _water(Canvas canvas, SceneLight light, double t) {
+  void _water(Canvas canvas, SceneLight light) {
     if (h - horizon < 22 * u) return;
     canvas.drawOval(_pond.inflate(1.6 * u), Paint()..color = light.land(0xFF17402F, 0xFF3F8C4B));
     canvas.drawOval(
@@ -417,6 +429,11 @@ class ForestArt extends SceneArt {
         ..shader = Gradient.linear(_pond.topCenter, _pond.bottomCenter,
             [blend(light.tint(_low), light.tint(words), 0.25), light.tint(words)]),
     );
+  }
+
+  /// Light on the pond, coming and going.
+  void _shimmer(Canvas canvas, double t) {
+    if (h - horizon < 22 * u) return;
     final glint = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 1.1 * u

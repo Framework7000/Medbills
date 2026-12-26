@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,10 +36,43 @@ class _MedicinePicker extends ConsumerStatefulWidget {
 class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
   late final _query = TextEditingController(text: widget.initialQuery);
 
+  /// What was found in the list of all India, and for which words.
+  (String, List<CatalogueEntry>)? _india;
+  bool _indiaReady = false;
+  Timer? _ask;
+
+  String get _words => _query.text.trim().toLowerCase();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_searchIndia());
+  }
+
   @override
   void dispose() {
+    _ask?.cancel();
     _query.dispose();
     super.dispose();
+  }
+
+  /// The shop's own medicines come at once; the big list is asked as soon as
+  /// the typing stops for a moment.
+  void _typed() {
+    setState(() {});
+    _ask?.cancel();
+    _ask = Timer(const Duration(milliseconds: 120), () => unawaited(_searchIndia()));
+  }
+
+  Future<void> _searchIndia() async {
+    final india = await ref.read(indiaSearchProvider.future);
+    if (!mounted) return;
+    if (!_indiaReady) setState(() => _indiaReady = true);
+    // Only once the words say enough to be useful.
+    final words = _words;
+    if (words.length < 3 || india == null || _india?.$1 == words) return;
+    final found = await india.search(words);
+    if (mounted && words == _words) setState(() => _india = (words, found));
   }
 
   Future<void> _createNew() async {
@@ -73,22 +108,26 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
   Widget build(BuildContext context) {
     final index = ref.watch(stockIndexProvider).valueOrNull ?? const <String, StockSummary>{};
     final catalogue = ref.watch(catalogueProvider);
-    final q = _query.text.trim().toLowerCase();
-    final storeMatches = index.values
-        .where((s) => q.isEmpty || s.medicine.name.toLowerCase().contains(q) || s.medicine.genericName.toLowerCase().contains(q))
-        .toList()
-      ..sort((a, b) => a.medicine.name.toLowerCase().compareTo(b.medicine.name.toLowerCase()));
+    ref.watch(indiaSearchProvider); // stays open while this is
+    final q = _words;
+    // They come by name already.
+    final storeMatches = [
+      for (final s in index.values)
+        if (q.isEmpty || s.nameKey.contains(q) || s.medicine.genericName.toLowerCase().contains(q)) s,
+    ];
     final inStoreCatalogueIds = index.values.map((s) => s.medicine.catalogueId ?? s.medicine.id).toSet();
     final List<CatalogueEntry> catalogueMatches = q.isEmpty
         ? const []
         : catalogue.search(q).where((e) => !inStoreCatalogueIds.contains(e.medicine.id)).toList();
-    // All medicines in India, once the query is specific enough to be useful.
-    final india = ref.watch(indiaCatalogueProvider);
-    final shownNames = {...storeMatches.map((s) => s.medicine.name.toLowerCase()), ...catalogueMatches.map((e) => e.medicine.name.toLowerCase())};
-    final List<CatalogueEntry> indiaMatches = q.length < 3
+    final shownNames = {...storeMatches.map((s) => s.nameKey), ...catalogueMatches.map((e) => e.medicine.name.toLowerCase())};
+    // While more is typed, what was found for the letters before stays as
+    // long as it still fits.
+    final last = _india, looking = q.length >= 3 && last?.$1 != q;
+    final List<CatalogueEntry> indiaMatches = q.length < 3 || last == null || !q.startsWith(last.$1)
         ? const []
-        : (india.valueOrNull?.search(q) ?? const <CatalogueEntry>[])
+        : last.$2
             .where((e) => !inStoreCatalogueIds.contains(e.medicine.id) && !shownNames.contains(e.medicine.name.toLowerCase()))
+            .where((e) => !looking || e.medicine.name.toLowerCase().contains(q))
             .toList();
     final text = Theme.of(context).textTheme;
 
@@ -99,7 +138,7 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
         width: 480,
         height: 460,
         child: Column(children: [
-          SearchBox(controller: _query, autofocus: true, hint: 'Search brand or generic', onChanged: (_) => setState(() {})),
+          SearchBox(controller: _query, autofocus: true, hint: 'Search brand or generic', onChanged: (_) => _typed()),
           const SizedBox(height: Space.s),
           Expanded(
             child: ListView(children: [
@@ -144,12 +183,12 @@ class _MedicinePickerState extends ConsumerState<_MedicinePicker> {
                   trailing: const Icon(PhosphorIconsBold.plus, size: 18),
                   onTap: () => _confirmFromIndia(e),
                 ),
-              if (q.length >= 3 && india.isLoading)
+              if (q.length >= 3 && !_indiaReady)
                 const Padding(
                   padding: EdgeInsets.all(Space.m),
                   child: Text('Loading all medicines in India…', textAlign: TextAlign.center),
                 ),
-              if (storeMatches.isEmpty && catalogueMatches.isEmpty && indiaMatches.isEmpty && !india.isLoading)
+              if (storeMatches.isEmpty && catalogueMatches.isEmpty && indiaMatches.isEmpty && _indiaReady && (!looking || q.length < 3))
                 const Padding(
                   padding: EdgeInsets.all(Space.xl),
                   child: Text('Nothing found. Create it as a new medicine.', textAlign: TextAlign.center),

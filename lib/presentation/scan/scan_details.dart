@@ -183,8 +183,7 @@ class _ScanDetailsSheet extends ConsumerWidget {
     // Not in the checked list: look the printed brand up among all
     // medicines in India.
     final brand = pack.brand;
-    final india = ref.watch(indiaCatalogueProvider).valueOrNull;
-    return brand == null ? null : india?.byBrand(brand)?.medicine;
+    return brand == null ? null : ref.watch(indiaBrandProvider(brand)).valueOrNull?.medicine;
   }
 }
 

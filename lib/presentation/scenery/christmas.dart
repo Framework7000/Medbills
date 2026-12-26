@@ -138,13 +138,19 @@ class ChristmasArt extends SceneArt {
   }
 
   @override
-  void draw(Canvas canvas, SceneLight light, double t, Friends? friends) {
+  void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    if (!calm) _aurora(canvas, light, t);
-    stars(canvas, light.night, t);
+    if (!calm) _aurora(canvas, light);
+    stars(canvas, light.night);
     sunAndMoon(canvas, light);
-    clouds(canvas, light, t, blend(const Color(0xFF5A6C9C), const Color(0xFFFFFFFF), light.day), strength: 0.3);
+  }
 
+  @override
+  void drift(Canvas canvas, SceneLight light, double t) =>
+      clouds(canvas, light, t, blend(const Color(0xFF5A6C9C), const Color(0xFFFFFFFF), light.day), strength: 0.3);
+
+  @override
+  void land(Canvas canvas, SceneLight light) {
     final haze = light.tint(_low);
     final rock = blend(light.land(0xFF31467A, 0xFF7FA6CC), haze, 0.4);
     canvas
@@ -159,36 +165,44 @@ class ChristmasArt extends SceneArt {
       ..drawPath(_farSnow, Paint()..color = blend(snow, haze, 0.25).withValues(alpha: 0.85));
     under(canvas, _back, light.land(0xFF6C84B8, 0xFFF1F7FC, warmth: 1.3), light.land(0xFF4D659C, 0xFFD5E5F3, warmth: 1.3));
     for (final (x, church, kind, size) in _houses) {
-      church == 1 ? _church(canvas, light, x, size) : _cottage(canvas, light, t, x, kind, size);
+      church == 1 ? _church(canvas, light, x, size) : _cottage(canvas, light, x, kind, size);
     }
     under(canvas, _front, light.land(0xFF7A92C4, 0xFFFFFFFF, warmth: 1.3), light.land(0xFF4A6096, 0xFFCFE1F1, warmth: 1.3));
     canvas
       ..drawPath(_near, Paint()..color = light.land(0xFF173F4B, 0xFF2C8360))
       ..drawPath(_nearShade, Paint()..color = light.land(0xFF102F3E, 0xFF1D674E))
       ..drawPath(_nearSnow, Paint()..color = snow);
-    _tree(canvas, light, t);
     if (h - horizon > 24 * u) {
-      _snowperson(canvas, light, t, friends?.look);
       under(canvas, _drift, light.land(0xFF7189BC, 0xFFF3F8FD, warmth: 1.3).withValues(alpha: 0.55),
           light.land(0xFF455B90, 0xFFC5DAED, warmth: 1.3).withValues(alpha: 0.8));
+    }
+    _tree(canvas, light);
+  }
+
+  @override
+  void alive(Canvas canvas, SceneLight light, double t, Friends? friends) {
+    _smoke(canvas, light, t);
+    _twinkle(canvas, light, t);
+    if (h - horizon > 24 * u) {
+      _snowperson(canvas, light, t, friends?.look);
       _glitter(canvas, light, t);
     }
     if (friends == null) _snowfall(canvas, light, t);
   }
 
   /// A faint northern light, on dark nights.
-  void _aurora(Canvas canvas, SceneLight light, double t) {
+  void _aurora(Canvas canvas, SceneLight light) {
     if (light.night < 0.3 || h - horizon < 24 * u) return;
     final n = math.max(4, (w / (86 * u)).round());
     for (final (row, (y, color, a)) in const [(0.12, Color(0xFF45E0A0), 0.17), (0.3, Color(0xFF5B9BF5), 0.13)].indexed) {
       for (var i = 0; i <= n; i++) {
-        final sway = wave(t, 37 + row * 9, i * 1.1 + row * 2);
+        final sway = math.sin(i * 1.1 + row * 2);
         canvas
           ..save()
           ..translate((i + 0.3 * row) * w / n + sway * 9 * u, up(y) + math.sin(i * 1.25 + row * 2.2) * 17 * u + sway * 5 * u)
           ..rotate(-0.34 + 0.16 * math.sin(i * 1.7))
           ..scale(1.25, 0.36);
-        glow(canvas, Offset.zero, 74 * u, color, a * light.night * (0.72 + 0.28 * wave(t, 23, i * 2.3)));
+        glow(canvas, Offset.zero, 74 * u, color, a * light.night * (0.72 + 0.28 * math.sin(i * 2.3)));
         canvas.restore();
       }
     }
@@ -199,7 +213,7 @@ class ChristmasArt extends SceneArt {
   Color _lamplight(SceneLight light) =>
       blend(light.land(0xFFFFD98A, 0xFFFFE3A6, warmth: 0), const Color(0xFFFFDD8C), light.night);
 
-  void _cottage(Canvas canvas, SceneLight light, double t, double x, int kind, double size) {
+  void _cottage(Canvas canvas, SceneLight light, double x, int kind, double size) {
     final foot = _back.at(x) + 5 * u;
     final wall = switch (kind) {
       0 => light.land(0xFF6B4059, 0xFFC9654B),
@@ -211,16 +225,7 @@ class ChristmasArt extends SceneArt {
     canvas
       ..save()
       ..translate(x, foot)
-      ..scale(u * size);
-    // Smoke from the chimney, on its way.
-    if (!calm) {
-      for (var i = 0; i < 4; i++) {
-        final p = (t / 13 + i / 4 + kind * 0.13) % 1.0;
-        canvas.drawCircle(Offset(6.6 + p * 9 + math.sin(p * 5 + kind) * 1.4, -20.5 - p * 17), 1.1 + p * 2.9,
-            Paint()..color = light.land(0xFF8E9BC4, 0xFFFFFFFF).withValues(alpha: 0.4 * math.sin(math.pi * p)));
-      }
-    }
-    canvas
+      ..scale(u * size)
       ..drawRect(const Rect.fromLTRB(5, -19.4, 8.2, -11), Paint()..color = blend(wall, const Color(0xFF402030), 0.25))
       ..drawRRect(RRect.fromLTRBR(4.5, -20.6, 8.7, -18.9, const Radius.circular(0.8)), Paint()..color = snow)
       ..drawRect(const Rect.fromLTRB(-9.4, -10.4, 9.4, 0), Paint()..color = wall)
@@ -261,6 +266,23 @@ class ChristmasArt extends SceneArt {
         ..drawRRect(RRect.fromLTRBR(wx - 2.3, -3, wx + 2.3, -2.2, const Radius.circular(0.4)), Paint()..color = snow);
     }
     canvas.restore();
+  }
+
+  /// Smoke from the chimneys, on its way.
+  void _smoke(Canvas canvas, SceneLight light, double t) {
+    if (calm) return;
+    final color = light.land(0xFF8E9BC4, 0xFFFFFFFF), paint = Paint();
+    for (final (x, church, kind, size) in _houses) {
+      if (church == 1) continue;
+      final foot = _back.at(x) + 5 * u, k = u * size;
+      for (var i = 0; i < 4; i++) {
+        final p = (t / 13 + i / 4 + kind * 0.13) % 1.0;
+        canvas.drawCircle(
+            Offset(x + (6.6 + p * 9 + math.sin(p * 5 + kind) * 1.4) * k, foot - (20.5 + p * 17) * k),
+            (1.1 + p * 2.9) * k,
+            paint..color = color.withValues(alpha: 0.4 * math.sin(math.pi * p)));
+      }
+    }
   }
 
   void _church(Canvas canvas, SceneLight light, double x, double size) {
@@ -327,7 +349,7 @@ class ChristmasArt extends SceneArt {
 
   // ── The tree ────────────────────────────────────────────────────────────
 
-  void _tree(Canvas canvas, SceneLight light, double t) {
+  void _tree(Canvas canvas, SceneLight light) {
     final k = _treeTall / 56, foot = _treeAt.dy;
     canvas
       ..save()
@@ -381,13 +403,11 @@ class ChristmasArt extends SceneArt {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.42
       ..color = light.land(0xFFB89A5E, 0xFFF0CE7E, warmth: 0.2).withValues(alpha: 0.75);
-    var bulb = 0;
-    for (final (y, half, sag, n) in const [(-41.5, 5.2, 2.2, 3), (-31.5, 8.6, 3.0, 5), (-20.5, 12.2, 3.6, 6), (-8.6, 15.4, 4.2, 8)]) {
-      Offset on(double p) => Offset(lerpDouble(-half, half, p)!, y + math.sin(math.pi * p) * sag);
+    for (final (y, half, sag, _) in _strings) {
       canvas.drawPath(Path()..moveTo(-half, y)..quadraticBezierTo(0, y + sag * 2, half, y), wire);
-      for (var i = 0; i < n; i++) {
-        lamp(canvas, on((i + 0.5) / n) + const Offset(0, 0.7), 1.05, bulb++, light.night, t);
-      }
+    }
+    for (final (i, at) in _bulbs.indexed) {
+      lamp(canvas, at, 1.05, i, light.night);
     }
     for (final (i, (x, y, r)) in const [(-3.4, -34.6, 1.45), (4.6, -25.4, 1.6), (-7.6, -24.2, 1.5), (0.4, -13.2, 1.75), (9.6, -12.4, 1.55), (-11.0, -11.6, 1.6)].indexed) {
       final c = Offset(x, y);
@@ -396,8 +416,7 @@ class ChristmasArt extends SceneArt {
         ..drawCircle(c + Offset(-r * 0.34, -r * 0.36), r * 0.3, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.75));
     }
     // The star on top.
-    final beat = 0.86 + 0.14 * wave(t, 5.2);
-    glow(canvas, const Offset(0, -54), 15, const Color(0xFFFFE28A), (0.35 + 0.45 * light.night) * beat);
+    glow(canvas, const Offset(0, -54), 15, const Color(0xFFFFE28A), 0.32 + 0.4 * light.night);
     final star = Path();
     for (var i = 0; i < 10; i++) {
       final a = -math.pi / 2 + i * math.pi / 5, d = i.isEven ? 4.3 : 1.85;
@@ -414,10 +433,33 @@ class ChristmasArt extends SceneArt {
     canvas.restore();
   }
 
-  /// One small coloured lamp that takes its time to come and go.
-  static void lamp(Canvas canvas, Offset at, double r, int i, double night, double t) {
+  /// The strings of lights on the tree: how high, how wide, how much they
+  /// hang, how many lamps.
+  static const _strings = [(-41.5, 5.2, 2.2, 3), (-31.5, 8.6, 3.0, 5), (-20.5, 12.2, 3.6, 6), (-8.6, 15.4, 4.2, 8)];
+
+  /// Their lamps, seen from the foot of the tree.
+  static final _bulbs = [
+    for (final (y, half, sag, n) in _strings)
+      for (var i = 0; i < n; i++)
+        Offset(lerpDouble(-half, half, (i + 0.5) / n)!, y + math.sin(math.pi * (i + 0.5) / n) * sag + 0.7),
+  ];
+
+  /// How brightly lamp [i] burns: each takes some seconds to come and go.
+  static double shine(int i, double t) => 0.62 + 0.38 * math.sin(t * 2 * math.pi / (3.4 + i % 3 * 0.7) + i * 1.9);
+
+  /// Those on the tree that burn brighter just now.
+  void _twinkle(Canvas canvas, SceneLight light, double t) {
+    final k = _treeTall / 56, paint = Paint();
+    for (final (i, at) in _bulbs.indexed) {
+      final more = shine(i, t) - 0.7;
+      if (more <= 0) continue;
+      canvas.drawCircle(_treeAt + at * k, 2.3 * k, paint..color = lamps[i % lamps.length].withValues(alpha: more * (1 + light.night)));
+    }
+  }
+
+  /// One small coloured lamp, burning as brightly as [on] says.
+  static void lamp(Canvas canvas, Offset at, double r, int i, double night, {double on = 0.66}) {
     final color = lamps[i % lamps.length];
-    final on = 0.62 + 0.38 * math.sin(t * 2 * math.pi / (3.4 + i % 3 * 0.7) + i * 1.9);
     canvas.drawCircle(
       at,
       r * (3.2 + 1.4 * night),

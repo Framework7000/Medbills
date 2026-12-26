@@ -8,7 +8,9 @@ import '../../state/appearance.dart';
 import '../theme.dart';
 import 'art.dart';
 import 'festive.dart';
+import 'light.dart';
 import 'places.dart';
+import 'prints.dart';
 import 'scenery.dart';
 
 /// The title bar of every screen. In a theme with a place, its picture runs
@@ -143,72 +145,91 @@ class SceneStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final window = SceneWindow.maybeOf(context);
     final bleed = window?.bleed ?? 0;
-    final from = (window?.left ?? 0) - bleed;
     final wide = context.usesRail;
-    final frame = wide ? SceneSpec.bar : SceneSpec.phoneBar;
-    final light = ref.watch(sceneLightProvider);
     return Stack(clipBehavior: Clip.none, children: [
       Positioned(
         left: -bleed,
         right: 0,
         top: 0,
         bottom: hang ? -overhang : 0,
-        child: Stack(fit: StackFit.expand, children: [
-          Scenery(place: place, frame: frame, left: from, width: window?.width, still: !words),
-          RepaintBoundary(
-            child: CustomPaint(
-              painter: _Quiet(
-                color: light.tint(place.words),
-                wide: wide,
-                words: words,
-                // Snow is as white as the words are.
-                even: place == Place.christmas ? 0.52 : 0.3,
-                buttons: buttons,
-                edge: edge,
-                left: from,
-              ),
-            ),
-          ),
-          // Without a title it is the rail's end, which hangs up its own.
-          if (place == Place.christmas && words)
-            Positioned(
-              left: 0,
-              right: 0,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _Strip((
+              place: place,
+              light: ref.watch(sceneLightProvider),
+              left: (window?.left ?? 0) - bleed,
+              hook: window?.left ?? 0,
+              width: window?.width,
               top: MediaQuery.viewPaddingOf(context).top,
-              child: FairyLights(left: from, hook: from + bleed),
-            ),
-        ]),
+              wide: wide,
+              words: words,
+              buttons: buttons,
+              edge: edge,
+              dpr: MediaQuery.devicePixelRatioOf(context),
+            )),
+          ),
+        ),
       ),
     ]);
   }
 }
 
-/// Lays the sky's own colour over the picture where words stand, and gives
-/// it a soft lower edge.
-class _Quiet extends CustomPainter {
-  const _Quiet({
-    required this.color,
-    required this.wide,
-    required this.words,
-    required this.even,
-    required this.buttons,
-    required this.edge,
-    required this.left,
-  });
-  final Color color;
-  final bool wide;
-  final bool words;
+/// All that a strip looks like.
+typedef _Look = ({
+  Place place,
+  SceneLight light,
+  double left,
+  double hook,
+  double? width,
+  double top,
+  bool wide,
+  bool words,
+  double buttons,
+  Color edge,
+  double dpr,
+});
 
-  /// How much of the room behind a title is as quiet as can be.
-  final double even;
-  final double buttons;
-  final Color edge;
-  final double left;
-
-  static const _strength = 0.92;
+/// The strip with everything on it, as one print. It never moves: pages with
+/// a title bar are pages to work on.
+class _Strip extends CustomPainter {
+  const _Strip(this.look);
+  final _Look look;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    Prints.put(canvas, Prints.of((look, size), size, look.dpr, (c) => _draw(c, size)), Offset.zero, look.dpr);
+  }
+
+  void _draw(Canvas canvas, Size size) {
+    final frame = look.wide ? SceneSpec.bar : SceneSpec.phoneBar;
+    canvas
+      ..save()
+      ..translate(-look.left, 0);
+    look.place.art(frame(Size(look.width ?? size.width, size.height))).paint(canvas, look.light, SceneClock.firstTime);
+    canvas.restore();
+    _quiet(canvas, size);
+    // Without a title it is the rail's end, which hangs up its own lights.
+    if (look.place == Place.christmas && look.words) {
+      canvas
+        ..save()
+        ..translate(0, look.top);
+      FairyLights.hang(canvas, size.width, left: look.left, hook: look.hook, night: look.light.night);
+      canvas.restore();
+    }
+  }
+
+  static const _strength = 0.92;
+
+  /// Lays the sky's own colour over the picture where words stand, and gives
+  /// it a soft lower edge.
+  void _quiet(Canvas canvas, Size size) {
+    final (:wide, :words, :buttons, :edge, :left, place: _, light: _, hook: _, width: _, top: _, dpr: _) = look;
+    final color = look.light.tint(look.place.words);
+    // How much of the room behind a title is as quiet as can be. Snow is as
+    // white as the words are.
+    final even = look.place == Place.christmas ? 0.52 : 0.3;
     // Each layer goes a little over the ends of the one below it: where those
     // fall between two pixels, no line of it may stay to be seen.
     const over = 1.0, edgeOver = 2.5;
@@ -245,11 +266,5 @@ class _Quiet extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Quiet old) =>
-      old.color != color ||
-      old.wide != wide ||
-      old.words != words ||
-      old.buttons != buttons ||
-      old.edge != edge ||
-      old.left != left;
+  bool shouldRepaint(_Strip old) => old.look != look;
 }

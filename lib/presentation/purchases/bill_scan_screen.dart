@@ -185,21 +185,20 @@ Future<bool> receiveBillPhoto(BuildContext context, WidgetRef ref, XFile file,
     // A line the shop's own list didn't match: look its name up in the
     // full Indian medicine list so the review shows the proper name
     // (still marked "not matched" until the pharmacist confirms it).
-    final india = ref.read(indiaCatalogueProvider).valueOrNull;
+    final india = ref.read(indiaSearchProvider).valueOrNull;
     if (india != null && draft.lines.any((l) => l.medicineId == null)) {
-      draft = draft.copyWith(lines: [
-        for (final l in draft.lines)
-          if (l.medicineId != null || l.medicineName.trim().length < 3)
-            l
-          else
-            switch (india.byBrand(l.medicineName)) {
-              null => l,
-              final e => l.copyWith(
-                  medicineName: e.medicine.name,
-                  mrpPaise: l.mrpPaise > 0 ? l.mrpPaise : (e.referenceMrpPaise > 0 ? e.referenceMrpPaise : null),
-                ),
-            },
-      ]);
+      final lines = <BillDraftLine>[];
+      for (final l in draft.lines) {
+        final known = l.medicineId != null || l.medicineName.trim().length < 3;
+        final e = known ? null : await india.byBrand(l.medicineName);
+        lines.add(e == null
+            ? l
+            : l.copyWith(
+                medicineName: e.medicine.name,
+                mrpPaise: l.mrpPaise > 0 ? l.mrpPaise : (e.referenceMrpPaise > 0 ? e.referenceMrpPaise : null),
+              ));
+      }
+      draft = draft.copyWith(lines: lines);
     }
     if (eInvoice != null) {
       draft = draft.copyWith(

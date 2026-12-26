@@ -136,8 +136,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     // Low/out-of-stock count, shown as a badge on Stock so it needs no
     // separate "check your notifications" step.
-    final stock = ref.watch(stockIndexProvider).valueOrNull;
-    final stockAlerts = stock == null ? 0 : stock.values.where((s) => s.isLowStock || s.isOutOfStock).length;
+    final stockAlerts = ref.watch(stockAlertsProvider);
     // Supplier bills due within 3 days or late, on Purchase & Payment.
     final toPay = user.role.canManageStock
         ? ref.watch(supplierLedgerProvider).valueOrNull?.remindersAt(DateTime.now()).length ?? 0
@@ -291,7 +290,6 @@ class _RailTop extends StatelessWidget {
             Scenery(
               place: place,
               width: window.width,
-              still: true,
               // The same quiet sky as behind the words of the screen.
               frame: (_) => SceneSpec.page(window, left: screen, words: window.height * 0.3),
             )

@@ -1,9 +1,10 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuskha_pms/domain/services/sky.dart';
@@ -61,6 +62,27 @@ void main() {
     }
 
     for (final place in Place.values) {
+      testWidgets('the land of ${place.name} keeps to its own part of the picture', (tester) async {
+        // It is printed by itself, from there on down.
+        await tester.runAsync(() async {
+          for (final spec in [
+            SceneSpec.page(const Size(1366, 768), left: 89, right: 1005, words: 238),
+            SceneSpec.page(const Size(412, 780), words: 272),
+            SceneSpec.page(const Size(900, 600), left: 89, right: 540, words: 238),
+            SceneSpec.page(const Size(1920, 1080), left: 89, right: 1560, words: 238),
+          ]) {
+            final art = place.art(spec), width = spec.size.width.round();
+            for (final hour in const [1, 12]) {
+              final pixels = await drawn(spec.size, (c) => art.land(c, at(hour)));
+              final above = (art.landTop.floor() - 1) * width * 4;
+              for (var i = 3; i < above; i += 4) {
+                if (pixels.getUint8(i) != 0) fail('${spec.size} at $hour: something at ${(i ~/ 4) ~/ width}, above ${art.landTop}');
+              }
+            }
+          }
+        });
+      });
+
       testWidgets('a whole page in ${place.name}', (tester) async {
         await tester.runAsync(() async {
           for (final (size, spec, areas) in [
@@ -148,7 +170,7 @@ void main() {
           child: MaterialApp(
             home: MediaQuery(
               data: MediaQueryData(disableAnimations: still),
-              child: Visibility(visible: visible, maintainState: true, child: const Scenery(place: Place.ocean)),
+              child: Visibility(visible: visible, maintainState: true, child: const Scenery(place: Place.ocean, moves: true)),
             ),
           ),
         );
@@ -158,6 +180,8 @@ void main() {
       await tester.pumpWidget(page());
       expect(clock.isMoving, isFalse);
       clock.start();
+      expect(clock.isMoving, isFalse, reason: 'the app has enough to do while it opens');
+      await tester.pump(SceneClock.quiet);
       expect(clock.isMoving, isTrue);
       final before = clock.time;
       await tester.pump(const Duration(seconds: 3));
@@ -168,6 +192,7 @@ void main() {
 
     testWidgets('not when it is switched off, unwanted or not to be seen', (tester) async {
       clock.start();
+      await tester.pump(SceneClock.quiet);
       await tester.pumpWidget(page(motion: false));
       expect(clock.isMoving, isFalse, reason: 'switched off in Settings');
       await tester.pumpWidget(page(still: true));
@@ -181,19 +206,48 @@ void main() {
       clock.stop();
     });
 
+    testWidgets('and stands still as soon as somebody works', (tester) async {
+      clock.start();
+      await tester.pumpWidget(page());
+      await tester.pump(SceneClock.quiet);
+      for (final work in <Future<void> Function()>[
+        () => tester.tap(find.byType(Scenery), warnIfMissed: false),
+        () async => tester.binding.handlePointerEvent(const PointerScrollEvent(position: Offset(50, 50), scrollDelta: Offset(0, 40))),
+        () => tester.sendKeyEvent(LogicalKeyboardKey.keyD),
+      ]) {
+        expect(clock.isMoving, isTrue);
+        await work();
+        expect(clock.isMoving, isFalse, reason: 'at once');
+        await tester.pump(SceneClock.quiet - const Duration(milliseconds: 200));
+        expect(clock.isMoving, isFalse, reason: 'and for a while');
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(clock.isMoving, isTrue);
+      // Whoever lives there is called: that is no work.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      clock.play();
+      expect(clock.isMoving, isTrue);
+      clock.stop();
+    });
+
     testWidgets('and rests when nobody has touched the app for a while', (tester) async {
       clock.start();
       await tester.pumpWidget(page());
+      await tester.pump(SceneClock.quiet);
       await tester.pump(SceneClock.rest + const Duration(seconds: 1));
       expect(clock.isMoving, isFalse);
-      await tester.tap(find.byType(Scenery), warnIfMissed: false);
-      expect(clock.isMoving, isTrue, reason: 'a touch wakes it');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      await mouse.moveTo(const Offset(60, 60));
+      expect(clock.isMoving, isTrue, reason: 'somebody is back');
+      await mouse.removePointer();
       clock.stop();
     });
 
     testWidgets('calmer on a slow machine, and in the end not at all', (tester) async {
       clock.start();
       await tester.pumpWidget(page());
+      await tester.pump(SceneClock.quiet);
       final usual = clock.step;
       void frames(int ms) {
         for (var i = 0; i < 60; i++) {
@@ -203,11 +257,21 @@ void main() {
 
       frames(5);
       expect(clock.step, usual);
-      frames(40);
+      frames(18);
+      expect(clock.isMoving, isFalse, reason: 'twice too slow, even when calmer');
       expect(clock.step, greaterThan(usual));
+      clock.stop();
+
+      clock.start();
+      await tester.pump(SceneClock.quiet);
       expect(clock.isMoving, isTrue);
-      frames(40);
-      expect(clock.isMoving, isFalse);
+      for (var i = 0; i < 24; i++) {
+        clock.drew(const Duration(milliseconds: 60));
+      }
+      expect(clock.isMoving, isFalse, reason: 'far too slow: not even calmly');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.pump(SceneClock.quiet * 2);
+      expect(clock.isMoving, isFalse, reason: 'and not again');
       clock.stop();
     });
   });
@@ -317,7 +381,7 @@ void main() {
         }
 
         clock.start();
-        await pass(1);
+        await pass(5);
         // Into the sky, then on the ground: they come to the very spot,
         // however wide the rail is.
         await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Billing')));
@@ -458,23 +522,26 @@ void main() {
       });
     }
 
-    testWidgets('in a place the medicines come over the picture, which stays', (tester) async {
+    testWidgets('in a place the medicines come over the picture, which then stands still', (tester) async {
       final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'sea'});
       Scenery behind() => tester
           .widgetList<Scenery>(find.byType(Scenery))
-          .firstWhere((s) => !s.still && s.width == 1366);
+          .firstWhere((s) => s.friends != null && s.width == 1366);
       expect(find.text('New bill'), findsOneWidget);
-      final open0 = behind().covered;
+      expect(behind().moves, isTrue);
       final stock = app.read(stockIndexProvider).value!.values.where((s) => s.sellableUnits > 0).take(4).toList();
       for (final s in stock) {
         app.read(cartProvider.notifier).addMedicine(s.medicine, s.batches, 1);
       }
       await tester.pumpAndSettle();
       expect(find.text('New bill'), findsNothing);
-      expect(behind().covered, greaterThan(open0), reason: 'the sun keeps below the medicines');
+      expect(behind().moves, isFalse, reason: 'there is a bill to make');
       app.read(cartProvider.notifier).clear();
       await tester.pumpAndSettle();
-      expect(behind().covered, open0);
+      expect(behind().moves, isTrue);
+      await tester.enterText(find.byType(TextField).first, 'a');
+      await tester.pumpAndSettle();
+      expect(behind().moves, isFalse, reason: 'somebody searches');
       expect(tester.takeException(), isNull);
     });
 
@@ -482,7 +549,7 @@ void main() {
       await open(tester, const Size(412, 915), {'appearance.palette': 'reef'});
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Billing')));
       await tester.pumpAndSettle();
-      Size picture() => tester.getSize(find.byWidgetPredicate((w) => w is Scenery && w.covered > 0).first);
+      Size picture() => tester.getSize(find.byWidgetPredicate((w) => w is Scenery && w.friends != null).first);
       final before = picture();
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);
       await tester.pumpAndSettle();

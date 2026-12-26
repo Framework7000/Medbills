@@ -25,8 +25,8 @@ final cheerProvider = StateProvider<int>((ref) => 0);
 /// from the top. In a plain theme there is just the [child].
 ///
 /// Two live there and keep whoever works here company. A click on the open
-/// picture brings one of them over; they have a look at what is new on the
-/// page, and turn to the mouse.
+/// picture brings one of them over, and they turn to the mouse. As soon as
+/// there is work to do the picture keeps still (see [SceneClock]).
 class ScenePage extends ConsumerStatefulWidget {
   const ScenePage({
     super.key,
@@ -36,6 +36,7 @@ class ScenePage extends ConsumerStatefulWidget {
     this.panel = 0,
     this.inset = 0,
     this.answers = true,
+    this.moves = true,
   });
   final Widget child;
 
@@ -43,7 +44,7 @@ class ScenePage extends ConsumerStatefulWidget {
   final double words;
 
   /// Down to here something lies over the sky just now, when that is more
-  /// than [words]. The sun and all that flies glide below it.
+  /// than [words]: there the picture cannot be clicked.
   final double? covered;
 
   /// How wide a panel stands before the right end of the picture.
@@ -55,6 +56,9 @@ class ScenePage extends ConsumerStatefulWidget {
   /// Whether the picture lies open, below [covered], to be clicked on.
   final bool answers;
 
+  /// Whether it may move: only while the page is empty.
+  final bool moves;
+
   @override
   ConsumerState<ScenePage> createState() => _ScenePageState();
 }
@@ -63,12 +67,6 @@ class _ScenePageState extends ConsumerState<ScenePage> {
   Size _size = Size.zero;
   final _friends = Friends();
   PointerDownEvent? _down;
-
-  @override
-  void didUpdateWidget(ScenePage old) {
-    super.didUpdateWidget(old);
-    if ((widget.covered ?? 0) > (old.covered ?? 0)) _friends.peek();
-  }
 
   /// The place in the picture under the pointer, where it lies open.
   Offset? _open(Offset at) {
@@ -85,14 +83,20 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     if (down == null || down.pointer != e.pointer) return;
     if ((e.localPosition - down.localPosition).distance > 12 || e.timeStamp - down.timeStamp > const Duration(milliseconds: 450)) return;
     final at = _open(e.localPosition);
-    if (at != null) _friends.call(at);
+    if (at == null || !widget.moves) return;
+    _friends.call(at);
+    // This click is for them, not work: the picture goes on at once.
+    SceneClock.instance.play();
   }
 
   @override
   Widget build(BuildContext context) {
     final place = ref.watch(placeProvider);
     final window = SceneWindow.maybeOf(context), bleed = window?.bleed ?? 0;
-    ref.listen(cheerProvider, (_, _) => _friends.cheer());
+    ref.listen(cheerProvider, (_, _) {
+      _friends.cheer();
+      SceneClock.instance.play();
+    });
     ref.listen(placeProvider, (_, _) => _friends.forget());
     return Listener(
       behavior: HitTestBehavior.translucent,
@@ -113,7 +117,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
             left: -bleed,
             right: 0,
             top: widget.inset,
-            child: IgnorePointer(child: FairyLights(left: (window?.left ?? 0) - bleed, hook: window?.left ?? 0)),
+            child: IgnorePointer(child: FairyLights(left: (window?.left ?? 0) - bleed, hook: window?.left ?? 0, moves: widget.moves)),
           ),
         widget.child,
       ]),
@@ -134,18 +138,13 @@ class _ScenePageState extends ConsumerState<ScenePage> {
         alignment: Alignment.topCenter,
         minHeight: _size.height,
         maxHeight: _size.height,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: widget.covered ?? widget.words),
-          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 700),
-          curve: Curves.easeInOutCubic,
-          builder: (context, covered, _) => Scenery(
-            place: place,
-            left: left - (window?.bleed ?? 0),
-            width: window?.width,
-            covered: covered,
-            friends: _friends,
-            frame: (size) => SceneSpec.page(size, left: left, right: size.width - widget.panel, words: widget.words),
-          ),
+        child: Scenery(
+          place: place,
+          left: left - (window?.bleed ?? 0),
+          width: window?.width,
+          friends: _friends,
+          moves: widget.moves,
+          frame: (size) => SceneSpec.page(size, left: left, right: size.width - widget.panel, words: widget.words),
         ),
       ),
     );
