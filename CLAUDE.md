@@ -239,9 +239,9 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   empty page (no box around it); medicines come from the top, over it.
 - **Friends** (Aryan: "so user don't feel alone"): forest bird (doodhraj) +
   hare, ocean gull + dolphin, reef clownfish + crab, space astronaut + rover.
-  A click on the open picture brings one over; a new medicine gets a look; a
-  finished bill pleases them. `ScenePage` only *listens* (`Listener`), so no
-  button can lose its click.
+  A click on the open picture of an empty bill brings one over; a finished
+  bill pleases them. `ScenePage` only *listens* (`Listener`), so no button can
+  lose its click.
 - **Christmas** (asked for on 24 Dec 2026): snowy village, tree with lights,
   Santa's sleigh and a penguin. `festive.dart` adds what no other place has:
   `FairyLights` along the top, the hat on the `ShopSign`, snow on the search
@@ -404,6 +404,16 @@ rules keep it fast. **A change to the look or to loading is measured again.**
   link, no greetings like "Happy Diwali" each time.
 
 ## Open items (update this list)
+
+- **What 1.6.0 gave up for speed** (Aryan asked on 26 Dec; shown to him in
+  pictures): the picture stands still while a bill is open and the friends
+  don't answer or peek then; the strip behind titles never moves; most stars,
+  the aurora and the light under water are still; the moon and sun no longer
+  glide below a long bill; pages, lists and tabs don't fade; amounts don't
+  count up; the saved bill no longer slides out like paper; no icon flies from
+  Stock to the medicine. Colours, pictures and layout are the same (compared
+  pixel by pixel). Windows now draws with Skia and has room to spare, so some
+  of it could come back: only what `speed/` measures without a late frame.
 
 - Syrups/liquids with an old stored `unitsPerPack` (30 for a 30 ml bottle):
   **fixed as display only** (Aryan: "purana data ko kuch nai hona chahiye").

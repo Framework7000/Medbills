@@ -1056,10 +1056,16 @@ class _SearchResults extends StatelessWidget {
         return ListTile(
           key: i == marked ? markedKey : null,
           selected: i == marked,
-          // The first row fits into the round corners of the sheet: cutting
-          // the whole sheet round would cost more than all that is on it.
-          shape: inPlace && i == 0
-              ? const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(11)))
+          // The first and the last row fit into the round corners of the
+          // sheet: cutting the whole sheet round would cost more than all
+          // that is on it.
+          shape: inPlace && (i == 0 || i == results.length - 1)
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(i == 0 ? 11 : 0),
+                    bottom: Radius.circular(i == results.length - 1 ? 11 : 0),
+                  ),
+                )
               : null,
           selectedColor: Theme.of(context).colorScheme.onSurface,
           selectedTileColor: AppColors.primaryContainer.withValues(alpha: 0.45),

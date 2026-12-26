@@ -590,6 +590,11 @@ void main() {
         await tester.enterText(search, 'a');
         await tester.pumpAndSettle();
         expect(find.byType(ListTile), findsWidgets);
+        // A row that is lit up stays inside the round corners of the sheet.
+        await tester.enterText(search, 'amlong');
+        await tester.pumpAndSettle();
+        expect(find.byType(ListTile), findsOneWidget);
+        expect((tester.widget<ListTile>(find.byType(ListTile)).shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(11));
         await tester.enterText(search, 'no such thing');
         await tester.pumpAndSettle();
         expect(find.textContaining('No medicine matches'), findsOneWidget);
