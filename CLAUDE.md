@@ -104,8 +104,14 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   against local Firebase emulators (project `demo-medbills`, can't reach the
   live store) and works it in Chromium by its buttons: two counters at once,
   internet off while completing, return, edit, cancel, receive stock, pack
-  size (~3 min). Run it with the repo's rules and with the ones published now
-  (`git show 08670ba:firestore.rules`) before a release that touches saving.
+  size (~3 min). Before a release that touches saving run it four times: with
+  the repo's rules and with the ones published now
+  (`git show 08670ba:firestore.rules`), each as the phone saves and with
+  `DIRECT=1` (as the Windows counter saves). `WEB=dir` uses a build made
+  before. It also runs `e2e/direct_saves_test.dart`: every kind of save.
+- **How fast is it, on Windows**: push anything in `speed/` (see its README);
+  `speed.yml` works the real app on a Windows machine without a graphics card
+  and saves bills to a shop behind a slow line. It publishes nothing.
 - Screenshots for looking at the UI: a scratch test `test/_shots/` (kept
   out of git via `.git/info/exclude`, like `test/_e2e/`) pumps screens at
   phone and desktop sizes and writes PNGs; load the Phosphor and Poppins
@@ -120,6 +126,8 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 - `data/`: `pharmacy_repository.dart` (interface),
   `firestore_pharmacy_repository.dart` (live, transactions),
   `local_pharmacy_repository.dart` (demo/tests), `auth_service.dart`,
+  `direct_transactions.dart` (how the Windows counter saves), `live_parts.dart`
+  (long lists followed in parts), both: see "Speed",
   `repositories/global_catalogue_repository.dart` (drug schedules),
   `repositories/india_catalogue.dart` (2,45,894 Indian medicines,
   `assets/catalogue/india.tsv.gz`; never write it to Firestore).
@@ -143,6 +151,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   customers), `widgets/common.dart` (SectionHeader, MedicineIcon,
   EmptyState, AsyncBody, Pill…), `widgets/charts.dart` (own charts).
 - `firestore.rules` + `firestore_rules_test/`: rules proven in the emulator.
+- `speed/`: the app that measures how fast this one is; no part of a release.
 - `scripts/`: admin scripts; need the service-account key **by path only**.
 
 ## Features (what exists)
@@ -247,9 +256,14 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   tests started side by side then spoil `build/unit_test_assets`, and the
   first test of every file fails with "ink_sparkle.frag". Cure: remove
   `build/unit_test_assets`.
-- The clock stands still until `main()` starts it: tests never move. It rests
-  after 5 minutes without a touch, while hidden, with "remove animations" or
-  the Settings switch off, and slows down or stops on a slow machine.
+- The clock stands still until `main()` starts it: tests never move. **As soon
+  as somebody works (a key, a click, a scroll) the picture stands still**, and
+  it goes on 4 seconds later, only on an empty bill. It rests after 2 minutes
+  without a touch, while hidden, with "remove animations" or the Settings
+  switch off, and slows down or stops on a slow machine.
+- What stands still is a photo (`prints.dart`): each art file says what is
+  `behind`, what `drift`s, the `land`, and what is `alive`. Never draw a place
+  anew for a frame in which nothing of it moved.
 - White words on a picture need 4.5:1 at every hour: `scenery_test.dart`
   measures the pixels for all places and 24 hours. Nothing dark is written
   straight on a picture; lists over it lie on cards.
@@ -280,6 +294,43 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   the photo).
 - Text reading is **on-device only** (owner's rule: no cloud AI/OCR, for
   patient privacy).
+
+## Speed (26 Dec 2026: "super fast, lag hona hi nahi chahiye")
+
+After the Christmas theme the counter was slow. Measured, not guessed; these
+rules keep it fast. **A change to the look or to loading is measured again.**
+
+- On Windows Flutter draws with Impeller, which remembers nothing: whatever
+  changes, the **whole window** is drawn anew. So: no movement while somebody
+  works; costly pictures are printed once; no `Opacity`/`Fade*` over anything
+  large (it doubles the cost); no round `ClipRRect` around whole pages or
+  lists (shape the first row instead). It can draw with Skia instead
+  (`MedBills.exe --skia`): lighter frames, but a jolt of 0.1–0.4 s whenever
+  something shows for the first time.
+- **One letter typed = one frame**, in every theme (`scenery_test.dart` counts
+  them). A `Theme` made inside a `build` must come out *equal* each time
+  (`WidgetStateProperty.fromMap`, never a function): buttons glide to colours
+  that differ, and that was 13 frames for every letter.
+- **On Windows the Firebase plugin holds the whole app up** while a
+  transaction reads: one trip to the server per record, a bill with five
+  medicines twelve times. So the counter saves over Firestore's web address
+  (`data/direct_transactions.dart`): all records in one question, all writes
+  in one more. Same promises (nothing half saved, run again when something
+  changed meanwhile, same rules), and the SDK's way whenever this one doesn't
+  work. A new transaction must first name what it is going to read
+  (`_ahead(tx, [...])`), or it is right but slow. The phone uses the SDK.
+- For every change the Windows plugin hands over *all* records of a followed
+  query again. Long lists are followed in parts (`live_parts.dart`): batches
+  by medicine, bills/purchases/scans as "today" and "before". Records that did
+  not change stay the same objects, and so do the summaries made of them
+  (`StockSummary.index(before:)`).
+- History is read 300 records at a time, so that the screen is never held up.
+- What nobody sees is not built: sections are made when first opened, and
+  sleep while another is open (`widgets/sleeper.dart`). They keep their state.
+- The list of all Indian medicines is searched beside the app, not in it
+  (`india_search.dart`, an isolate; 5 minutes after the last use it goes).
+- A long page shows its first dozen rows and "Show more"; never fifty rows in
+  one `Column`.
 
 ## Reading the past (Firestore reads cost money)
 
@@ -325,13 +376,13 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   loading), `quietDelete`, `OfflineNote`, `SearchOlderButton`.
 - Screenshot tests: set `debugDisableShadows = false` or shadows are drawn
   as thick borders.
-- Motion (minimal, professional; `DrawnTick` for a saved sale, `ChartEntrance`
-  for charts; all in `widgets/common.dart`, all off when
-  the phone's "remove animations" is on via `reduceMotion`): `FadeSlideIn`
-  for list rows (first 10 staggered), `RollingText` for changing numbers,
-  `FadeOnChange` between tabs, `CountUpAmount` for totals; cart rows slide
-  in and pulse on a quantity change; a theme change cross-fades and returns
-  to the same tab (`homeTabProvider`). No bouncy or looping animations.
+- Motion: minimal, short, and **never in the way of work**. A list, a tab, a
+  filter or a search result is simply there; nothing fades (see "Speed").
+  What is left (`widgets/common.dart`, `widgets/motion.dart`, 50–320 ms):
+  `SlideIn`, `Reveal`, `RollingText` for changing numbers, `DrawnTick` for a
+  saved sale, `ChartEntrance`, cart rows that glide in and light up on a
+  quantity change. All off when the device's "remove animations" is on or the
+  device is slow (`reduceMotion`, `SpeedGuard`). No bouncy or looping ones.
 - Colours come from the chosen theme (`AppColors.primary` etc. are mutable,
   so don't make widgets using them `const`).
 

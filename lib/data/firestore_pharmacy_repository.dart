@@ -2,6 +2,7 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../domain/models/batch.dart';
 import '../domain/models/bill_scan.dart';
@@ -79,11 +80,11 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   /// is on record can't be written over) and refuse it. So a refusal is
   /// believed only when it comes again on fresh records.
   Future<T> _transact<T>(Future<T> Function(Transaction tx) body, {int tries = 4}) async {
-    for (var left = tries - 1;; left--) {
+    for (var round = 1;; round++) {
       try {
-        return await _runOnce(body, last: left <= 0);
+        return await _runOnce(body, refused: round - 1, last: round >= tries);
       } on FirebaseException catch (e) {
-        if (e.code != 'permission-denied' || left <= 0) rethrow;
+        if (e.code != 'permission-denied' || round >= tries) rethrow;
         // Not all at once again.
         await Future<void>.delayed(Duration(milliseconds: 80 + Random().nextInt(240)));
       }
@@ -93,13 +94,13 @@ class FirestorePharmacyRepository implements PharmacyRepository {
   /// The direct way where there is one, and the SDK's whenever that one
   /// doesn't work: a bill must never depend on the newer of the two. Whoever
   /// saves finds what is on record already, so nothing is saved twice.
-  Future<T> _runOnce<T>(Future<T> Function(Transaction tx) body, {required bool last}) async {
+  Future<T> _runOnce<T>(Future<T> Function(Transaction tx) body, {required int refused, required bool last}) async {
     final way = direct;
-    if (way == null || !way.usable) return _db.runTransaction<T>(body);
+    if (way == null || !way.usable) return _throughSdk(body);
     // Refused to the last: the SDK is asked too, before that is believed.
     if (last) {
-      final result = await _db.runTransaction<T>(body);
-      way.rest();
+      final result = await _throughSdk(body);
+      if (refused > 1) way.rest();
       return result;
     }
     try {
@@ -110,7 +111,38 @@ class FirestorePharmacyRepository implements PharmacyRepository {
       if (!const {'unavailable', 'deadline-exceeded'}.contains(e.code) || !await _sdkReachesStore()) rethrow;
       way.rest();
     }
-    return _db.runTransaction<T>(body);
+    return _throughSdk(body);
+  }
+
+  Future<T> _throughSdk<T>(Future<T> Function(Transaction tx) body) async {
+    try {
+      return await _db.runTransaction<T>(body);
+    } on FirebaseException catch (e) {
+      throw named(e);
+    }
+  }
+
+  /// Out of a transaction the Windows SDK gives a sentence, or "unknown",
+  /// where the code should be: this puts the code back, so that it can be
+  /// understood and said in plain words.
+  @visibleForTesting
+  static FirebaseException named(FirebaseException e) {
+    if (e.code != 'unknown' && RegExp(r'^[a-z]+(-[a-z]+)*$').hasMatch(e.code)) return e;
+    final said = '${e.code} ${e.message}'.toLowerCase();
+    for (final (words, code) in const [
+      ('insufficient permissions', 'permission-denied'),
+      ('permission_denied', 'permission-denied'),
+      ('unavailable', 'unavailable'),
+      ('failed to connect', 'unavailable'),
+      ('client is offline', 'unavailable'),
+      ('resource_exhausted', 'resource-exhausted'),
+      ('quota exceeded', 'resource-exhausted'),
+      ('deadline', 'deadline-exceeded'),
+      ('timed out', 'deadline-exceeded'),
+    ]) {
+      if (said.contains(words)) return FirebaseException(plugin: e.plugin, code: code, message: e.message);
+    }
+    return e;
   }
 
   Future<bool> _sdkReachesStore() async {

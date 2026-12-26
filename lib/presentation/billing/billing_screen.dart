@@ -984,6 +984,7 @@ class _SearchField extends StatelessWidget {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'Medicine, generic or barcode',
+        floatingLabelBehavior: FloatingLabelBehavior.never, // see SearchBox
         prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
         suffixIcon: controller.text.isEmpty
             ? null

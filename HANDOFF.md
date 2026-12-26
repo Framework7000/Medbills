@@ -3,6 +3,17 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 26 Dec 2026: 1.6.0 — fast (rules and reasons: CLAUDE.md, "Speed")
+
+- Yash bhaiya: "slow ho gaya" after the Christmas theme. Two causes, both
+  measured on a real Windows machine: the picture was drawn anew with the
+  whole window for every letter; and saving a bill held the app up once for
+  every record it reads (the Firebase plugin for Windows).
+- Now the picture stands still while somebody works, a letter is one frame,
+  lists and tabs are simply there, and a bill is saved in two short trips.
+- `speed/` + `.github/workflows/speed.yml` measure it again at any time.
+- Not tried on the shop's own laptop and phone.
+
 ## 24 Dec 2026: 1.5.0 — Christmas theme
 
 - Settings → Appearance → Christmas (first in the list). See CLAUDE.md.

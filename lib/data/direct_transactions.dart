@@ -54,20 +54,26 @@ class DirectTransactions {
   static const _tries = 5;
 
   DateTime? _restsUntil;
+  int _failures = 0;
 
   /// False for a while after it didn't work, so that not every save has to
-  /// find that out again.
+  /// find that out again: ten minutes, and longer each time it fails anew.
   bool get usable => _restsUntil == null || _now().isAfter(_restsUntil!);
-  void rest() => _restsUntil = _now().add(const Duration(minutes: 10));
+  void rest() {
+    _failures++;
+    _restsUntil = _now().add(Duration(minutes: 10 * _failures * _failures));
+  }
 
   void close() => _client.close();
 
   Future<T> run<T>(Future<T> Function(Transaction tx) body) async {
+    final since = Stopwatch()..start();
     for (var round = 1;; round++) {
       final tx = DirectTransaction._(this);
       try {
         final result = await body(tx);
         await tx._commit();
+        _failures = 0;
         return result;
       } on FirebaseException catch (e) {
         final most = switch (e.code) {
@@ -78,7 +84,8 @@ class DirectTransactions {
           'unavailable' || 'internal' || 'unknown' || 'cancelled' => 2,
           _ => 1,
         };
-        if (round >= most) rethrow;
+        // Whoever has waited that long is told, and may try again.
+        if (round >= most || since.elapsed > const Duration(seconds: 5)) rethrow;
         await Future<void>.delayed(Duration(milliseconds: 60 * round * round + Random().nextInt(120)));
       }
     }
@@ -93,10 +100,11 @@ class DirectTransactions {
   /// for it only when it has nearly run out.
   Future<String> _whoAsks({required bool fresh}) async {
     final known = _token, ends = _tokenEnds;
-    if (!fresh && known != null && ends != null && _now().isBefore(ends.subtract(const Duration(minutes: 3)))) return known;
+    final old = ends != null && !_now().isBefore(ends.subtract(const Duration(minutes: 3)));
+    if (!fresh && known != null && ends != null && !old) return known;
     final String? token;
     try {
-      token = await _ask(fresh || known != null).timeout(const Duration(seconds: 8));
+      token = await _ask(fresh || old).timeout(const Duration(seconds: 8));
     } catch (e) {
       throw NotThisWay(e);
     }

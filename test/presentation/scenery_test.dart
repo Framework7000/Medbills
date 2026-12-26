@@ -545,6 +545,25 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a letter typed is one picture on the screen, in a place as in a plain colour', (tester) async {
+      for (final palette in [AppPalette.green, ...AppPalette.values.where((p) => p.place != null)]) {
+        await open(tester, const Size(1366, 768), {'appearance.palette': palette.name});
+        final field = tester.state<EditableTextState>(find.byType(EditableText).first);
+        for (final words in ['a', 'al', 'all', 'alle']) {
+          field.userUpdateTextEditingValue(
+              TextEditingValue(text: words, selection: TextSelection.collapsed(offset: words.length)), SelectionChangedCause.keyboard);
+          await tester.pump();
+          var more = 0;
+          while (tester.binding.hasScheduledFrame && more < 30) {
+            await tester.pump(const Duration(milliseconds: 16));
+            more++;
+          }
+          expect(more, lessThan(3), reason: '"$words" in ${palette.label}');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('the keyboard comes up over the picture and does not push it', (tester) async {
       await open(tester, const Size(412, 915), {'appearance.palette': 'reef'});
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Billing')));

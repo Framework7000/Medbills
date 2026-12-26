@@ -472,6 +472,9 @@ class SearchBox extends StatelessWidget {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: hint,
+            // There is no label, but it would glide away all the same: ten
+            // pictures of nothing after the first letter.
+            floatingLabelBehavior: FloatingLabelBehavior.never,
             prefixIcon: const Icon(PhosphorIconsBold.magnifyingGlass),
             suffixIcon: controller.text.isEmpty
                 ? null

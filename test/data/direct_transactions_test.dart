@@ -152,6 +152,15 @@ void main() {
       await repo.checkout(bill('three'));
       expect((db.saves, await bills()), (2, 3));
       expect(server.asked, ['batchGet 12', 'commit 12']);
+      // A way that never works is tried less and less often.
+      for (final minutes in [10, 40, 90]) {
+        server.sayInstead.add(http.Response('<html></html>', 200));
+        await repo.checkout(bill('again $minutes'));
+        now = now.add(Duration(minutes: minutes - 1));
+        expect(way.usable, isFalse, reason: 'after ${minutes - 1} minutes');
+        now = now.add(const Duration(minutes: 2));
+        expect(way.usable, isTrue, reason: 'after ${minutes + 1} minutes');
+      }
     });
 
     test('also when the web address can not be reached but the SDK gets through', () async {
@@ -199,6 +208,17 @@ void main() {
     final saving = repo.receiveStock(receipt(medicine('dolo')));
     await expectLater(saving, completion(isFalse));
     expect((await repo.watchBatches().first).single.quantity, 150);
+  });
+
+  test('what the Windows SDK says instead of a code is understood', () {
+    String code(String code, [String? message]) =>
+        FirestorePharmacyRepository.named(FirebaseException(plugin: 'cloud_firestore', code: code, message: message)).code;
+    // As it came from the real one, without internet.
+    expect(code('failed to connect to all addresses; last error: unavailable: ipv4:127.0.0.1:8081: connection reset'), 'unavailable');
+    expect(code('unknown', 'Missing or insufficient permissions.'), 'permission-denied');
+    expect(code('unknown', 'Transaction timed out.'), 'deadline-exceeded');
+    expect(code('unknown', 'Something else.'), 'unknown');
+    expect(code('aborted', 'The server is unavailable, it says.'), 'aborted');
   });
 
   test('nobody signed in: left to the SDK', () async {

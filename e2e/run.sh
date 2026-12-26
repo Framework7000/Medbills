@@ -30,6 +30,8 @@ until grep -q "All emulators ready" "$work/emulators.log"; do
 done
 export OUT=$work
 failed=0
+echo "== every kind of save, the way the Windows counter does it"
+flutter test --no-pub e2e/direct_saves_test.dart || failed=1
 for test in two_counters bills stock; do echo "== $test"; node "e2e/$test.mjs" || failed=1; done
 echo "pictures of what failed: $work"
 exit $failed
