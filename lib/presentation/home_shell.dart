@@ -28,6 +28,7 @@ import 'scenery/top_bar.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+import 'widgets/sleeper.dart';
 
 class _Destination {
   const _Destination(this.label, this.icon, this.selectedIcon, this.builder);
@@ -84,8 +85,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   final _opened = <String>{};
 
   Widget _section(int i, _Destination d) {
-    if (i == _index) _opened.add(d.label);
-    return _opened.contains(d.label) ? d.builder() : const SizedBox();
+    final open = i == _index;
+    if (open) _opened.add(d.label);
+    if (!_opened.contains(d.label)) return const SizedBox();
+    return Sleeper(awake: open, child: TickerMode(enabled: open, child: d.builder()));
   }
 
   void _select(int i) {
