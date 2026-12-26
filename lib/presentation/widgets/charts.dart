@@ -157,7 +157,7 @@ class ChartEntrance extends StatefulWidget {
 }
 
 class _ChartEntranceState extends State<ChartEntrance> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
   late final _eased = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
   bool _started = false;
 
@@ -365,8 +365,8 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: CountUpAmount(paise,
-                  signed: signed, style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
+              child: Text(signed ? '${paise >= 0 ? '+' : '−'}${formatRupees(paise.abs())}' : formatRupees(paise),
+                  style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
             ),
             if (caption != null)
               Text(caption!, style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 2, overflow: TextOverflow.ellipsis),

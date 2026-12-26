@@ -11,7 +11,6 @@ import '../../data/auth_service.dart';
 import '../../data/pharmacy_repository.dart';
 import '../../domain/models/schedule_type.dart';
 import '../../domain/services/medicine_form.dart';
-import '../../domain/services/billing_calculator.dart';
 import '../../domain/services/checkout_engine.dart';
 import '../../domain/services/fefo_selector.dart';
 import '../../domain/services/stock_summary.dart';
@@ -178,7 +177,7 @@ class LoadingRows extends StatelessWidget {
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 420),
       curve: const Interval(0.35, 1, curve: Curves.easeOut),
-      builder: (_, t, child) => Opacity(opacity: t, child: child),
+      builder: (_, t, child) => t == 0 ? const SizedBox.expand() : child!,
       child: rows,
     );
   }
@@ -274,7 +273,7 @@ class EmptyState extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Space.xl),
         // Fades and rises in gently, so an empty screen doesn't just blink.
-        child: FadeSlideIn(
+        child: SlideIn(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 48, color: AppColors.primary.withValues(alpha: 0.75)),
           const SizedBox(height: Space.l),
@@ -456,30 +455,6 @@ class AmountRow extends StatelessWidget {
   }
 }
 
-/// A rupee amount that eases to a new value instead of jumping straight to
-/// it — the running total on a counter where stock arrives live (scans,
-/// remote sales) should visibly count, not just change.
-class CountUpAmount extends StatelessWidget {
-  const CountUpAmount(this.paise, {super.key, this.style, this.textAlign, this.signed = false});
-  final int paise;
-
-  /// Show + or − in front (plus / minus of a period).
-  final bool signed;
-  final TextStyle? style;
-  final TextAlign? textAlign;
-
-  @override
-  Widget build(BuildContext context) {
-    String show(int p) => signed ? '${p >= 0 ? '+' : '−'}${formatRupees(p.abs())}' : formatRupees(p);
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: paise.toDouble()),
-      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) => Text(show(value.round()), style: style, textAlign: textAlign),
-    );
-  }
-}
-
 /// A search box: what is typed filters at once, the small x empties it.
 class SearchBox extends StatelessWidget {
   const SearchBox({super.key, required this.controller, required this.hint, required this.onChanged, this.autofocus = false});
@@ -593,7 +568,7 @@ class DrawnTick extends StatelessWidget {
         label: 'Saved',
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 560),
+          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 320),
           builder: (_, t, _) =>
               CustomPaint(size: Size.square(size), painter: _TickPainter(t, color, tick ?? AppColors.primary)),
         ),
@@ -707,29 +682,23 @@ class _DoubleClickAreaState extends State<DoubleClickArea> {
 /// Whether motion is turned down (the phone's "remove animations" setting).
 bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-/// A list item easing in: a short fade and an 8 px rise. The first few rows
-/// of a list follow one another by [index]; later rows (scrolled to) and
-/// anything past [index] 10 appear at once, so long lists never feel slow.
-class FadeSlideIn extends StatelessWidget {
-  const FadeSlideIn({super.key, required this.child, this.index = 0});
+/// Something new coming into its place: it glides up the last few pixels.
+/// It can be read from the first moment, and it never fades: half see-through
+/// a thing takes twice as long to draw. Not for the rows of a list: those are
+/// simply there.
+class SlideIn extends StatelessWidget {
+  const SlideIn({super.key, required this.child});
   final Widget child;
-  final int index;
-
-  static const _base = 240, _step = 40;
 
   @override
   Widget build(BuildContext context) {
-    if (index > 10 || reduceMotion(context)) return child;
-    final total = _base + index * _step;
+    if (reduceMotion(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: total),
-      curve: Interval(index * _step / total, 1, curve: Curves.easeOutCubic),
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
       child: child,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
-      ),
+      builder: (context, t, child) => Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
     );
   }
 }
@@ -745,7 +714,7 @@ class RollingText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 180),
+      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 110),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) => FadeTransition(
@@ -759,41 +728,4 @@ class RollingText extends StatelessWidget {
       child: Text(text, key: ValueKey(text), style: style, textAlign: textAlign),
     );
   }
-}
-
-/// Fades its child in again, with a slight rise, whenever [trigger]
-/// changes — for switching between tabs without losing their state.
-class FadeOnChange extends StatefulWidget {
-  const FadeOnChange({super.key, required this.trigger, required this.child});
-  final Object trigger;
-  final Widget child;
-
-  @override
-  State<FadeOnChange> createState() => _FadeOnChangeState();
-}
-
-class _FadeOnChangeState extends State<FadeOnChange> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: 1);
-  late final _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-
-  @override
-  void didUpdateWidget(FadeOnChange old) {
-    super.didUpdateWidget(old);
-    if (old.trigger != widget.trigger && !reduceMotion(context)) _controller.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _curve,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(_curve),
-          child: widget.child,
-        ),
-      );
 }

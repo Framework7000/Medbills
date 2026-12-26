@@ -79,6 +79,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // A phone is the shop's scanner: it opens on Scan. Computers open on Billing.
   late int _index = ref.read(homeTabProvider) ?? (DeviceFeatures.isPhone && PhoneStartup.scannerFirst ? 1 : 0);
 
+  /// The sections opened so far. The others are not built yet: the app opens
+  /// sooner, and what nobody looks at has nothing to do.
+  final _opened = <String>{};
+
+  Widget _section(int i, _Destination d) {
+    if (i == _index) _opened.add(d.label);
+    return _opened.contains(d.label) ? d.builder() : const SizedBox();
+  }
+
   void _select(int i) {
     setState(() => _index = i);
     ref.read(homeTabProvider.notifier).state = i;
@@ -216,13 +225,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   builder: (context, box) => SceneWindow(
                     left: room - box.maxWidth,
                     width: context.screenWidth,
-                    // A soft fade between sections; each keeps its place and state.
-                    child: FadeOnChange(
-                      trigger: _index,
-                      child: IndexedStack(
-                        index: _index,
-                        children: [for (final d in destinations) d.builder()],
-                      ),
+                    // Each section keeps its place and state.
+                    child: IndexedStack(
+                      index: _index,
+                      children: [for (final (i, d) in destinations.indexed) _section(i, d)],
                     ),
                   ),
                 ),
@@ -237,15 +243,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final more = destinations.skip(_phonePrimaryCount).toList();
     final selected = _index < primary.length ? _index : primary.length;
     return Scaffold(
-      body: FadeOnChange(
-        trigger: selected,
-        child: IndexedStack(
-          index: selected,
-          children: [
-            for (final d in primary) d.builder(),
-            _MorePage(user: user, destinations: more, icon: icon),
-          ],
-        ),
+      body: IndexedStack(
+        index: selected,
+        children: [
+          for (final (i, d) in primary.indexed) _section(i, d),
+          _MorePage(user: user, destinations: more, icon: icon),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
@@ -374,15 +377,12 @@ class _MorePage extends ConsumerWidget {
             child: Column(children: [
               for (final (i, d) in destinations.indexed) ...[
                 if (i > 0) const Divider(indent: 56),
-                FadeSlideIn(
-                  index: i,
-                  child: ListTile(
-                    minTileHeight: 60,
-                    leading: IconTheme.merge(data: IconThemeData(color: AppColors.primary), child: icon(d, d.icon)),
-                    title: Text(d.label),
-                    trailing: rowArrow,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => d.builder())),
-                  ),
+                ListTile(
+                  minTileHeight: 60,
+                  leading: IconTheme.merge(data: IconThemeData(color: AppColors.primary), child: icon(d, d.icon)),
+                  title: Text(d.label),
+                  trailing: rowArrow,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => d.builder())),
                 ),
               ],
             ]),

@@ -164,7 +164,7 @@ class SkyWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return FadeSlideIn(
+    return SlideIn(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(title, textAlign: TextAlign.center, style: text.titleMedium?.merge(onSky)),
         const SizedBox(height: Space.xs),

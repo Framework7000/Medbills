@@ -140,9 +140,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                     ]),
                   ),
                 Expanded(
-                  child: FadeOnChange(
-                    trigger: (_show, day),
-                    child: _byDay(
+                  child: _byDay(
                       shown,
                       // Another day or filter starts at its top.
                       key: ValueKey((_show, day)),
@@ -152,7 +150,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                       lastDayComplete: span != null || list.length < liveBills,
                       end: canSearchOlder ? olderButton : null,
                     ),
-                  ),
                 ),
               ]);
             },
@@ -187,13 +184,10 @@ Widget _byDay(List<SaleInvoice> bills, {Key? key, required bool headings, requir
       if (row is List<SaleInvoice>) {
         return _DayHeading(bills: row, complete: lastDayComplete || !identical(row.last, bills.last));
       }
-      return FadeSlideIn(
-        index: i,
-        child: Column(children: [
+      return Column(children: [
           _SaleTile(sale: row as SaleInvoice, withDate: !headings, withPerson: people),
           if (i + 1 < rows.length && rows[i + 1] is SaleInvoice) const Divider(indent: Space.l, endIndent: Space.l),
-        ]),
-      );
+        ]);
     },
   );
 }

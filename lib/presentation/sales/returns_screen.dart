@@ -159,9 +159,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                       child: Column(children: [
                         for (var i = 0; i < bills.length; i++) ...[
                           if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
-                          FadeSlideIn(
-                              index: i,
-                              child: _BillRow(sale: bills[i], onReturn: () => _return(bills[i]))),
+                          _BillRow(sale: bills[i], onReturn: () => _return(bills[i])),
                         ],
                       ]),
                     ),

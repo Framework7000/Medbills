@@ -63,7 +63,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 padding: const EdgeInsets.all(Space.xl),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
-                  child: FadeSlideIn(
+                  child: SlideIn(
                     child: SnowCapped(
                       inset: 14,
                       child: Card(

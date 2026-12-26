@@ -18,7 +18,6 @@ import '../billing/billing_screen.dart' show openBillEditor;
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/motion.dart';
 import 'return_dialog.dart';
 
 Future<void> showInvoice(BuildContext context, SaleInvoice sale, {bool justCompleted = false}) {
@@ -104,7 +103,7 @@ class InvoiceScreen extends ConsumerWidget {
                   onBillAgain: justCompleted || sale.isReplaced || sale.fullyReturned ? null : () => billAgain(context, ref, sale),
                 ),
                 const SizedBox(height: Space.l),
-                PrintedOut(play: justCompleted, child: InvoicePaperView(sale: sale, store: store)),
+                InvoicePaperView(sale: sale, store: store),
               ],
             ),
           ),

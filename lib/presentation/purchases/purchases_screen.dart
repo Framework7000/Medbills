@@ -475,7 +475,7 @@ class _PurchaseHistory extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: Space.s),
       itemCount: purchases.length,
       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-      itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
+      itemBuilder: (context, i) => Builder(builder: (context) {
         final p = purchases[i];
         String units(int u) =>
             PackUnits.describeFor(u, p.unitsPerPack, stock?[p.medicineId]?.medicine.packSizeLabel ?? '');
@@ -491,7 +491,7 @@ class _PurchaseHistory extends ConsumerWidget {
           isThreeLine: true,
           trailing: Text(formatRupees(p.totalCostPaise), style: text.titleSmall),
         );
-      })),
+      }),
     );
   }
 }

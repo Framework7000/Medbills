@@ -1,7 +1,13 @@
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuskha_pms/presentation/app.dart';
+import 'package:nuskha_pms/presentation/home_shell.dart';
+import 'package:nuskha_pms/presentation/widgets/common.dart';
 import 'package:nuskha_pms/presentation/widgets/motion.dart';
+import 'package:nuskha_pms/presentation/widgets/speed_guard.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Movement may never get in the way: what is gone can't be tapped, what
 /// stays keeps what was typed in it, and with "remove animations" on
@@ -26,7 +32,7 @@ void main() {
       final closed = tester.getTopLeft(find.text('below')).dy;
 
       await show(tester, page(true));
-      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 40));
       final half = tester.getTopLeft(find.text('below')).dy;
       await tester.pumpAndSettle();
       final open = tester.getTopLeft(find.text('below')).dy;
@@ -159,20 +165,52 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('PrintedOut: the bill can be used while it still comes out, and ends whole', (tester) async {
-    var taps = 0;
-    final paper = Center(child: PrintedOut(child: TextButton(onPressed: () => taps++, child: const Text('Edit'))));
-    await show(tester, paper);
-    await tester.pump(const Duration(milliseconds: 500));
+  testWidgets('SlideIn: what comes in can be read at once, and nothing in it fades', (tester) async {
+    await show(tester, const Center(child: SlideIn(child: Text('Dolo 650'))));
     expect(tester.hasRunningAnimations, isTrue);
-    await tester.tap(find.text('Edit'));
-    expect(taps, 1);
-    await tester.pumpAndSettle();
-    expect(tester.widget<Opacity>(find.descendant(of: find.byType(PrintedOut), matching: find.byType(Opacity)).first).opacity, 1);
-
+    expect(find.descendant(of: find.byType(SlideIn), matching: find.byType(Opacity)), findsNothing);
+    expect(find.text('Dolo 650').hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.hasRunningAnimations, isFalse, reason: 'short');
     await show(tester, const SizedBox());
-    await show(tester, paper, still: true);
+    await show(tester, const Center(child: SlideIn(child: Text('Dolo 650'))), still: true);
     expect(tester.hasRunningAnimations, isFalse);
-    expect(find.text('Edit').hitTestable(), findsOneWidget);
+  });
+
+  group('SpeedGuard', () {
+    final guard = SpeedGuard.instance;
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(guard.forget);
+    var at = 0;
+    void frames(int n, {required int ms, int apart = 33}) {
+      for (var i = 0; i < n; i++) {
+        guard.drew(at += apart * 1000, const Duration(milliseconds: 3), Duration(milliseconds: ms));
+      }
+    }
+
+    test('a quick device keeps its movement, whatever one page takes', () {
+      frames(200, ms: 9);
+      frames(20, ms: 300); // pages that open, now and then
+      frames(200, ms: 9);
+      expect(guard.slow.value, isFalse);
+      frames(300, ms: 60, apart: 500); // single frames: a clock, a cursor
+      expect(guard.slow.value, isFalse);
+    });
+
+    test('a slow one is spared it, now and the next time', () async {
+      frames(60, ms: 40);
+      expect(guard.slow.value, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect((await SharedPreferences.getInstance()).getInt('device.slow'), 1);
+    });
+  });
+
+  testWidgets('on a slow device pages and rows are simply there', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(SpeedGuard.instance.forget);
+    SpeedGuard.instance.slow.value = true;
+    await tester.pumpWidget(const ProviderScope(child: MedBillsApp()));
+    await tester.pumpAndSettle();
+    expect(reduceMotion(tester.element(find.byType(HomeShell))), isTrue);
   });
 }

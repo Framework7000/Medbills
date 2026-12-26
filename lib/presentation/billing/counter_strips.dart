@@ -46,7 +46,7 @@ class HeldBillsStrip extends StatelessWidget {
           Padding(
             key: ValueKey('held-${b.id}'),
             padding: const EdgeInsets.only(right: Space.s),
-            child: FadeSlideIn(
+            child: SlideIn(
               child: InputChip(
                 label: Text.rich(TextSpan(children: [
                   TextSpan(text: b.label.length > 26 ? '${b.label.substring(0, 25)}…' : b.label),

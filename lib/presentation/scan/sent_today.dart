@@ -35,7 +35,7 @@ class SentToday extends ConsumerWidget {
           if (onOnePiece) Padding(padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.l, 0), child: heading),
           for (final (i, item) in sent.take(_shown).indexed) ...[
             if (i > 0) const Divider(indent: Space.l, endIndent: Space.l),
-            FadeSlideIn(key: ValueKey(item.id), index: i, child: _SentRow(item)),
+            _SentRow(item),
           ],
         ]),
       ),
@@ -64,9 +64,7 @@ class _SentRow extends StatelessWidget {
         ),
         const SizedBox(width: Space.m),
         // "Waiting" turns into "On the bill" the moment the counter has it.
-        FadeOnChange(
-          trigger: item.state,
-          child: Text(
+        Text(
             item.state.label,
             style: text.labelMedium?.copyWith(
               color: switch (item.state) {
@@ -77,7 +75,6 @@ class _SentRow extends StatelessWidget {
               },
             ),
           ),
-        ),
       ]),
     );
   }

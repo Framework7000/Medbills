@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'presentation/app.dart';
 import 'presentation/scenery/scenery.dart';
 import 'presentation/theme.dart';
+import 'presentation/widgets/speed_guard.dart';
 import 'state/appearance.dart';
 import 'state/providers.dart';
 
@@ -25,6 +26,7 @@ Appearance _look = const Appearance();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _look = await AppearanceNotifier.load().timeout(const Duration(seconds: 2), onTimeout: () => _look);
+  await SpeedGuard.instance.start();
   SceneClock.instance.start();
   if (kIsWeb && !_firebaseOnWeb) {
     _run(cloud: false);

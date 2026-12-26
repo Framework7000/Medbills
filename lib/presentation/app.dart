@@ -14,6 +14,7 @@ import 'login_screen.dart';
 import 'scenery/scene_page.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+import 'widgets/speed_guard.dart';
 
 class MedBillsApp extends ConsumerStatefulWidget {
   const MedBillsApp({super.key});
@@ -30,7 +31,16 @@ class _MedBillsAppState extends ConsumerState<MedBillsApp> with SingleTickerProv
   ui.Image? _before;
 
   @override
+  void initState() {
+    super.initState();
+    SpeedGuard.instance.slow.addListener(_slow);
+  }
+
+  void _slow() => setState(() {});
+
+  @override
   void dispose() {
+    SpeedGuard.instance.slow.removeListener(_slow);
     _fade.dispose();
     _before?.dispose();
     super.dispose();
@@ -81,7 +91,11 @@ class _MedBillsAppState extends ConsumerState<MedBillsApp> with SingleTickerProv
           builder: (context, child) {
             final media = MediaQuery.of(context);
             return MediaQuery(
-              data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * look.textSize.scale)),
+              data: media.copyWith(
+                textScaler: TextScaler.linear(media.textScaler.scale(1) * look.textSize.scale),
+                // On a slow device nothing moves: see [reduceMotion].
+                disableAnimations: media.disableAnimations || SpeedGuard.instance.slow.value,
+              ),
               child: child!,
             );
           },
@@ -118,7 +132,7 @@ class AuthGate extends ConsumerWidget {
     // Signing in (or out) leads over softly instead of flashing.
     return ColoredBox(
       color: AppColors.scaffold,
-      child: FadeOnChange(trigger: page.runtimeType, child: page),
+      child: page,
     );
   }
 }
@@ -141,7 +155,7 @@ class _Opening extends ConsumerWidget {
           inset: MediaQuery.paddingOf(context).top,
           child: Align(
             alignment: Alignment(0, inPlace ? -0.4 : 0),
-            child: FadeSlideIn(
+            child: SlideIn(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(PhosphorIconsBold.firstAidKit, size: 48, color: ink),
                 const SizedBox(height: Space.s),

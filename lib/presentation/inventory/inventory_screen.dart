@@ -128,9 +128,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
               const Divider(),
               Expanded(
-                child: FadeOnChange(
-                  trigger: _filter,
-                  child: shown.isEmpty
+                child: shown.isEmpty
                       ? EmptyState(
                           icon: PhosphorIconsBold.package,
                           title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
@@ -141,9 +139,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                           key: ValueKey(_filter),
                           itemCount: shown.length,
                           separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                          itemBuilder: (context, i) => FadeSlideIn(index: i, child: _StockTile(stock: shown[i])),
+                          itemBuilder: (context, i) => _StockTile(stock: shown[i]),
                         ),
-                ),
               ),
             ],
           );
@@ -169,9 +166,8 @@ class _StockValueBar extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            // Counts up to the figure when the card appears.
-            child: CountUpAmount(
-              paise,
+            child: Text(
+              formatRupees(paise),
               style: text.titleLarge?.copyWith(color: color ?? Colors.white, fontWeight: FontWeight.w700),
             ),
           ),
@@ -228,7 +224,7 @@ class _StockTile extends StatelessWidget {
       onTap: () =>
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MedicineDetailScreen(medicineId: m.id))),
       // The icon travels to the medicine's own page.
-      leading: Hero(tag: 'medicine-${m.id}', child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel)),
+      leading: MedicineIcon(name: m.name, packLabel: m.packSizeLabel),
       title: Row(
         children: [
           Flexible(child: Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine)),
@@ -321,10 +317,7 @@ class MedicineDetailScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
-                          Hero(
-                            tag: 'medicine-${m.id}',
-                            child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel, size: 36),
-                          ),
+                          MedicineIcon(name: m.name, packLabel: m.packSizeLabel, size: 36),
                           const SizedBox(width: Space.m),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -652,9 +645,7 @@ class _StockStoryState extends ConsumerState<_StockStory> {
         const SizedBox(height: Space.s),
         Text(period, key: const ValueKey('ledger-period'), style: text.labelLarge?.copyWith(color: AppColors.muted)),
         const SizedBox(height: Space.xs),
-        FadeOnChange(
-          trigger: period,
-          child: LayoutBuilder(builder: (context, box) {
+        LayoutBuilder(builder: (context, box) {
             final perRow = box.maxWidth > 700 ? figures.length : 2;
             final w = (box.maxWidth - Space.s * (perRow - 1)) / perRow;
             return Wrap(
@@ -667,7 +658,6 @@ class _StockStoryState extends ConsumerState<_StockStory> {
               ],
             );
           }),
-        ),
         const SizedBox(height: Space.l),
 
         // Month by month: tap one to see only that month.

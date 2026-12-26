@@ -53,9 +53,8 @@ void main() {
         data: const MediaQueryData(disableAnimations: true),
         child: Scaffold(
           body: ListView(children: const [
-            FadeSlideIn(child: Text('row')),
+            SlideIn(child: Text('row')),
             DrawnTick(size: 32, color: Colors.black),
-            CountUpAmount(12345),
             SizedBox(
               height: 300,
               child: DonutChart(centerLabel: 'net', slices: [ChartSlice('Cash', 100, ChartColors.cash)]),
@@ -66,6 +65,6 @@ void main() {
     ));
     await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
-    expect(find.text('₹123.45'), findsOneWidget);
+    expect(find.text('row'), findsOneWidget);
   });
 }

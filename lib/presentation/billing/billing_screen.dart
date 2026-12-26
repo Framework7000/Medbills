@@ -702,9 +702,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             child: HeldBillsStrip(bills: held, onOpen: _resume, onRemove: _dropHeld, onSky: inPlace),
           ),
           Expanded(
-            child: FadeOnChange(
-              trigger: _query.isEmpty,
-              child: _query.isEmpty
+            child: _query.isEmpty
                   ? _CartList(index: index)
                   : _SearchResults(
                       results: results,
@@ -715,7 +713,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       markedKey: _markedKey,
                       inPlace: inPlace,
                     ),
-            ),
           ),
         ]);
 
@@ -1056,7 +1053,7 @@ class _SearchResults extends StatelessWidget {
       itemBuilder: (context, i) {
         final s = results[i];
         final next = s.nextBatch;
-        return FadeSlideIn(index: i, child: ListTile(
+        return ListTile(
           key: i == marked ? markedKey : null,
           selected: i == marked,
           selectedColor: Theme.of(context).colorScheme.onSurface,
@@ -1082,7 +1079,7 @@ class _SearchResults extends StatelessWidget {
               ),
             ]),
           ),
-        ));
+        );
       },
     );
   }
@@ -1110,9 +1107,7 @@ class _CartList extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final inPlace = ref.watch(placeProvider) != null;
     final hint = DeviceFeatures.isPhone ? 'Search or scan a medicine to start.' : 'Search a medicine, or press F3 to scan.';
-    return FadeOnChange(
-      trigger: cart.hasAnything,
-      child: cart.hasAnything
+    return cart.hasAnything
           ? Column(children: [
               Reveal(
                 show: cart.broughtBackAt != null,
@@ -1128,8 +1123,7 @@ class _CartList extends ConsumerWidget {
                     child: SkyWords(title: 'New bill', message: hint),
                   ),
                 )
-              : EmptyState(icon: PhosphorIconsBold.basket, title: 'New bill', message: hint),
-    );
+              : EmptyState(icon: PhosphorIconsBold.basket, title: 'New bill', message: hint);
   }
 
   Widget _lines(BuildContext context, WidgetRef ref, CartState cart) {
@@ -1145,7 +1139,7 @@ class _CartList extends ConsumerWidget {
   Widget _row(BuildContext context, WidgetRef ref, CartState cart, int i, TextTheme text, Map<String, Batch> batchById) {
     if (i >= cart.lines.length) {
       final r = i - cart.lines.length;
-      return FadeSlideIn(
+      return SlideIn(
         key: ObjectKey(cart.returns[r]),
         child: _ReturnRow(
             key: ValueKey('cart-return-$r'),
@@ -1343,49 +1337,45 @@ class _CartRowAnimator extends StatefulWidget {
 }
 
 class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderStateMixin {
-  late final _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))..forward();
+  late final _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..forward();
+  late final _enterCurve = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
+
+  /// Lit up when the quantity changes; the light goes out again.
+  late final _lit = AnimationController(vsync: this, duration: const Duration(milliseconds: 190));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (reduceMotion(context)) _entrance.value = 1;
   }
-  late final _enterCurve = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
-  late final _pulseController = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
-  late final _pulse = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 1),
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 1),
-  ]).animate(CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut));
 
   @override
   void didUpdateWidget(_CartRowAnimator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.quantity != oldWidget.quantity && !reduceMotion(context)) _pulseController.forward(from: 0);
+    if (widget.quantity != oldWidget.quantity && !reduceMotion(context)) _lit.reverse(from: 1);
   }
 
   @override
   void dispose() {
+    _enterCurve.dispose();
     _entrance.dispose();
-    _pulseController.dispose();
+    _lit.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_enterCurve, _pulse]),
+      animation: Listenable.merge([_enterCurve, _lit]),
       child: widget.child,
-      builder: (context, child) => Opacity(
-        opacity: _enterCurve.value,
-        child: Transform.translate(
-          offset: Offset((1 - _enterCurve.value) * 24, 0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: Color.lerp(Colors.transparent, AppColors.accent.withValues(alpha: 0.18), _pulse.value),
-            ),
-            child: child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset((1 - _enterCurve.value) * 14, 0),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: AppColors.accent.withValues(alpha: 0.18 * _lit.value),
           ),
+          child: child,
         ),
       ),
     );
@@ -1437,7 +1427,7 @@ class _PhoneCheckoutBar extends ConsumerWidget {
           Expanded(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (cart.toPayPaise >= 0)
-                CountUpAmount(cart.toPayPaise, style: text.titleLarge)
+                Text(formatRupees(cart.toPayPaise), style: text.titleLarge)
               else
                 Text('Give back ${formatRupees(-cart.toPayPaise)}', style: text.titleLarge?.copyWith(color: AppColors.danger)),
               Text(
@@ -1703,7 +1693,7 @@ class _CheckoutPanelState extends ConsumerState<_CheckoutPanel> {
                 style: text.titleMedium),
           ),
           const SizedBox(width: Space.s),
-          CountUpAmount(cart.toPayPaise.abs(),
+          Text(formatRupees(cart.toPayPaise.abs()),
               key: const ValueKey('to-pay'),
               style: text.titleLarge?.copyWith(color: cart.toPayPaise < 0 ? AppColors.danger : null),
               textAlign: TextAlign.right),

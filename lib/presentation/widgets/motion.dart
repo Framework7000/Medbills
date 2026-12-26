@@ -6,7 +6,8 @@ import 'common.dart' show reduceMotion;
 
 /// Movement that explains what just happened: a place opening or closing, a
 /// row leaving, the chosen part gliding over. Short, no bounce, nothing that
-/// repeats, and none of it when the device asks for less motion.
+/// repeats, and none of it when the device asks for less motion or is slow.
+/// Every frame of it draws the whole window anew, so there are few of them.
 
 /// A part of a page that comes and goes (a field, a row, a warning): its
 /// place opens and closes softly instead of everything below it jumping.
@@ -23,7 +24,7 @@ class Reveal extends StatefulWidget {
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   late final _open =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: widget.show ? 1 : 0);
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 140), value: widget.show ? 1 : 0);
   late final _eased = CurvedAnimation(parent: _open, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
   late Widget _last = widget.child;
 
@@ -54,8 +55,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
       );
 }
 
-/// [child] (as wide as the page) with its height and opacity following
-/// [animation]. While it is [leaving] it can't be tapped or read out: it is
+/// [child] (as wide as the page) with its height following [animation]. While it is [leaving] it can't be tapped or read out: it is
 /// already gone.
 class _Closing extends StatelessWidget {
   const _Closing({super.key, required this.animation, required this.leaving, required this.child});
@@ -78,7 +78,7 @@ class _Closing extends StatelessWidget {
             child: Align(
               alignment: Alignment.topCenter,
               heightFactor: t,
-              child: SizedBox(width: double.infinity, child: Opacity(opacity: t, child: child)),
+              child: SizedBox(width: double.infinity, child: child),
             ),
           );
         },
@@ -147,7 +147,7 @@ class _ClosingListState extends State<ClosingList> with TickerProviderStateMixin
   }
 
   AnimationController _close(_Row row) {
-    final controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 200), value: 1);
+    final controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 130), value: 1);
     controller.addStatusListener((status) {
       if (!status.isDismissed || !mounted || row.closing != controller) return;
       setState(() => _rows.remove(row));
@@ -211,7 +211,7 @@ class _PressableState extends State<Pressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down && !still ? widget.scale : 1,
-        duration: Duration(milliseconds: _down ? 90 : 180),
+        duration: Duration(milliseconds: _down ? 50 : 90),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -239,7 +239,7 @@ class SlidingOptions<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final chosen = options.indexWhere((o) => o.value == value);
-    final duration = reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 220);
+    final duration = reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 120);
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -304,67 +304,4 @@ class SlidingOptions<T> extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// Paper coming out from under what is above it: slides down into place once,
-/// its top edge appearing last, like a bill from a printer. Everything on it
-/// can be used from the first moment.
-class PrintedOut extends StatefulWidget {
-  const PrintedOut({super.key, required this.child, this.play = true});
-  final Widget child;
-  final bool play;
-
-  @override
-  State<PrintedOut> createState() => _PrintedOutState();
-}
-
-class _PrintedOutState extends State<PrintedOut> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 720));
-  // It waits for the page itself to arrive (and the tick to start).
-  late final _eased = CurvedAnimation(parent: _controller, curve: const Interval(0.22, 1, curve: Curves.easeOutCubic));
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    widget.play && !reduceMotion(context) ? _controller.forward() : _controller.value = 1;
-  }
-
-  @override
-  void dispose() {
-    _eased.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _eased,
-        child: widget.child,
-        builder: (context, child) {
-          final t = _eased.value;
-          return ClipRect(
-            clipper: _BelowTop(t == 1),
-            child: Opacity(
-              opacity: (t * 2.5).clamp(0.0, 1.0),
-              child: FractionalTranslation(translation: Offset(0, -0.55 * (1 - t)), child: child),
-            ),
-          );
-        },
-      );
-}
-
-/// Cuts only at the top edge (where the paper comes out); shadows at the
-/// sides and below stay. Once [done] nothing is cut.
-class _BelowTop extends CustomClipper<Rect> {
-  const _BelowTop(this.done);
-  final bool done;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(-40, done ? -40 : 0, size.width + 40, size.height + 40);
-
-  @override
-  bool shouldReclip(_BelowTop old) => old.done != done;
 }

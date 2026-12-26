@@ -368,7 +368,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
           Expanded(child: ListView.separated(
           itemCount: scans.length,
           separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-          itemBuilder: (context, i) => FadeSlideIn(index: i, child: Builder(builder: (context) {
+          itemBuilder: (context, i) => Builder(builder: (context) {
             final s = scans[i];
             final d = s.draft;
             final (label, fg, bg) = switch (s.status) {
@@ -396,7 +396,7 @@ class _BillScanListState extends ConsumerState<BillScanList> {
               trailing: d.billTotalPaise == null ? null : Text(formatRupees(d.billTotalPaise!), style: text.titleSmall),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: s.id))),
             );
-          })),
+          }),
           )),
         ]);
       },

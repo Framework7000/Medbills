@@ -218,13 +218,12 @@ ThemeData buildTheme() {
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
     ),
-    // One smooth, gentle transition between screens on every device.
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.android: QuickPages(),
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: QuickPages(atOnce: true),
+      TargetPlatform.macOS: QuickPages(atOnce: true),
+      TargetPlatform.linux: QuickPages(atOnce: true),
     }),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.surface,
@@ -236,4 +235,26 @@ ThemeData buildTheme() {
       indicatorColor: AppColors.primaryContainer,
     ),
   );
+}
+
+/// A page that opens is simply there: at the counter at once, on a phone
+/// after a short glide. The system's own way fades two whole pages into each
+/// other for most of a second, which is time to wait and heavy to draw.
+class QuickPages extends PageTransitionsBuilder {
+  const QuickPages({this.atOnce = false});
+  final bool atOnce;
+
+  @override
+  Duration get transitionDuration => atOnce ? Duration.zero : const Duration(milliseconds: 150);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+          Animation<double> secondaryAnimation, Widget child) =>
+      atOnce || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+          ? child
+          : SlideTransition(
+              position: animation.drive(
+                  Tween(begin: const Offset(0.07, 0), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic))),
+              child: child,
+            );
 }

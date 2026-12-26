@@ -72,13 +72,13 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                     style: text.bodySmall?.copyWith(color: AppColors.muted),
                   ),
                   const SizedBox(height: Space.m),
-                  for (final (i, entry) in groups.entries.indexed) ...[
-                    FadeSlideIn(index: i, child: _DistributorOrder(
+                  for (final entry in groups.entries) ...[
+                    _DistributorOrder(
                       distributor: entry.key,
                       lines: entry.value,
                       shop: shop,
                       onPacks: (id, packs) => setState(() => _packs[id] = packs),
-                    )),
+                    ),
                     const SizedBox(height: Space.l),
                   ],
                 ],
