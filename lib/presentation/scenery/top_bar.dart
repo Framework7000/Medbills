@@ -61,6 +61,10 @@ class TopBar extends ConsumerWidget implements PreferredSizeWidget {
 }
 
 /// White words and icons, for whatever stands on a picture.
+///
+/// Made anew each time a bar is built, it must come out equal each time (so
+/// no functions in it): buttons glide to colours that differ, and that was
+/// thirteen frames of the whole window for every letter typed.
 ThemeData onScenery(ThemeData theme) {
   const white = Colors.white;
   final title = theme.appBarTheme.titleTextStyle?.copyWith(
@@ -79,8 +83,10 @@ ThemeData onScenery(ThemeData theme) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: theme.textButtonTheme.style?.copyWith(
-        foregroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.disabled) ? white.withValues(alpha: 0.6) : white),
+        foregroundColor: WidgetStateProperty.fromMap({
+          WidgetState.disabled: white.withValues(alpha: 0.6),
+          WidgetState.any: white,
+        }),
         overlayColor: WidgetStatePropertyAll(white.withValues(alpha: 0.14)),
       ),
     ),
