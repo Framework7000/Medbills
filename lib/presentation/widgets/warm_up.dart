@@ -33,7 +33,7 @@ class WarmUp {
   bool _started = false;
 
   void start(BuildContext context) {
-    if (_started || !needed) return;
+    if (_started || !needed || !SceneClock.instance.isStarted) return;
     _started = true;
     unawaited(_all(View.of(context)));
   }

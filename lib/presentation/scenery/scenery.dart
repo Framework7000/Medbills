@@ -94,6 +94,9 @@ class SceneClock extends ChangeNotifier {
   Timer? _work;
   bool get _working => _work?.isActive ?? false;
 
+  /// Whether the app runs for real: not in a test.
+  bool get isStarted => _started;
+
   /// How long nobody has touched the app, in any theme.
   Duration get untouched => _touched.elapsed;
   final _touched = Stopwatch()..start();
