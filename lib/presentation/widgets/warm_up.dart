@@ -18,7 +18,8 @@ import 'common.dart';
 /// of thing the first time it is wanted, and the first dialog, the first bill
 /// saved and the first look at Settings came with a jolt. So all of that is
 /// drawn once behind the scenes: the everyday things as soon as the app is
-/// up, the places when nobody works.
+/// up; the places, which only Settings shows, when the shop is quiet, and
+/// bit by bit.
 class WarmUp {
   WarmUp._();
   static final instance = WarmUp._();
@@ -41,8 +42,10 @@ class WarmUp {
     try {
       await draw(view, const Everyday());
       for (final place in Place.values) {
-        await _quiet();
-        drawPlace(place, view.devicePixelRatio);
+        for (final bit in bitsOf(place, view.devicePixelRatio)) {
+          await _quiet();
+          bit();
+        }
       }
     } catch (e) {
       // It only comes with a jolt then, as it always did.
@@ -50,11 +53,11 @@ class WarmUp {
     }
   }
 
-  /// Until nobody has touched the app for a moment.
+  /// Until nobody has touched the app for a good while.
   static Future<void> _quiet() async {
     do {
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-    } while (SceneClock.instance.somebodyWorks);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    } while (SceneClock.instance.untouched < const Duration(seconds: 20));
   }
 
   /// Draws [widget] as large as a window, but not in one.
@@ -70,7 +73,7 @@ class WarmUp {
         physicalConstraints: BoxConstraints.tight(size * view.devicePixelRatio),
         devicePixelRatio: view.devicePixelRatio,
       ),
-      child: RenderPositionedBox(child: paper),
+      child: paper,
     );
     final pipeline = PipelineOwner()..rootNode = root;
     root.prepareInitialFrame();
@@ -94,18 +97,33 @@ class WarmUp {
         ..buildScope(element)
         ..finalizeTree();
       pipeline.rootNode = null;
-      root.dispose();
+      root
+        ..child = null
+        ..dispose();
+      paper.dispose();
+      pipeline.dispose();
     }
   }
 
+  /// The parts of a small picture of [place], each to be drawn by itself.
   @visibleForTesting
-  static void drawPlace(Place place, double dpr) {
+  static Iterable<VoidCallback> bitsOf(Place place, double dpr) {
     const size = Size(200, 104);
-    final recorder = ui.PictureRecorder();
-    place.art(SceneSpec.picture(size)).paint(Canvas(recorder)..scale(dpr), SceneLight(Sky.at(DateTime.now())), SceneClock.firstTime);
-    final picture = recorder.endRecording();
-    picture.toImageSync((size.width * dpr).ceil(), (size.height * dpr).ceil()).dispose();
-    picture.dispose();
+    final art = place.art(SceneSpec.picture(size)), light = SceneLight(Sky.at(DateTime.now()));
+    void draw(void Function(Canvas canvas) part) {
+      final recorder = ui.PictureRecorder();
+      part(Canvas(recorder)..scale(dpr));
+      final picture = recorder.endRecording();
+      picture.toImageSync((size.width * dpr).ceil(), (size.height * dpr).ceil()).dispose();
+      picture.dispose();
+    }
+
+    return [
+      () => draw((c) => art.behind(c, light)),
+      () => draw((c) => art.drift(c, light, SceneClock.firstTime)),
+      () => draw((c) => art.land(c, light)),
+      () => draw((c) => art.alive(c, light, SceneClock.firstTime, null)),
+    ];
   }
 }
 

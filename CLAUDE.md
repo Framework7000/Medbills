@@ -95,7 +95,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (436 tests, all must pass; run `test/domain test/data test/state` and
+  (516 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
@@ -308,8 +308,8 @@ rules keep it fast. **A change to the look or to loading is measured again.**
   Flutter's new default: the app opens 1.5 s sooner and no frame is late.
   Skia's price is a jolt of 40–400 ms when something shows for the first time,
   so `widgets/warm_up.dart` draws the everyday things behind the scenes at the
-  start and the places when nobody works; Settings shows its five pictures one
-  frame after the other. `MedBills.exe --impeller` tries the other one. The
+  start and the places once the shop is quiet; Settings shows its five pictures
+  one frame after the other. `MedBills.exe --impeller` tries the other one. The
   phone uses Impeller.
 - **One letter typed = one frame**, in every theme (`scenery_test.dart` counts
   them). A `Theme` made inside a `build` must come out *equal* each time

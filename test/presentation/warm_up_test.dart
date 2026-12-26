@@ -10,7 +10,9 @@ void main() {
     await tester.runAsync(() => WarmUp.draw(tester.view, const Everyday()));
     expect(tester.takeException(), isNull);
     for (final place in Place.values) {
-      WarmUp.drawPlace(place, 1.25);
+      for (final bit in WarmUp.bitsOf(place, 1.25)) {
+        bit();
+      }
     }
     await tester.pump(const Duration(seconds: 1));
     expect(tester.allWidgets, hasLength(before));
