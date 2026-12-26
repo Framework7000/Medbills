@@ -102,7 +102,7 @@ jobs:
             return $false
           }
           $emulators = Start-Process npx.cmd -ArgumentList "--yes","firebase-tools@13","emulators:start","--only","auth,firestore","--project","demo-medbills" -WorkingDirectory $shop -RedirectStandardOutput "$shop\emulators.log" -RedirectStandardError "$shop\emulators.err" -PassThru
-          if (-not (Wait-Line "$shop\emulators.log" "All emulators ready" 240)) { Get-Content "$shop\emulators.log","$shop\emulators.err"; throw "no emulators" }
+          if (-not (Wait-Line "$shop\emulators.log" "All emulators ready" 900)) { Get-Content "$shop\emulators.log","$shop\emulators.err"; throw "no emulators" }
           $store = Start-Process node -ArgumentList "speed/shop.mjs" -RedirectStandardOutput "$shop\shop.log" -RedirectStandardError "$shop\shop.err" -PassThru
           if (-not (Wait-Line "$shop\shop.log" "the shop is open" 60)) { Get-Content "$shop\shop.log","$shop\shop.err"; throw "no shop" }
           $exe = Resolve-Path "build/windows/x64/runner/Release/*.exe" | Select-Object -First 1
