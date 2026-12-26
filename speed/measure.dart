@@ -336,6 +336,7 @@ Future<void> main() async {
   Future<void> typing(String words) async {
     final field = tester.state<EditableTextState>(find.byType(EditableText).first);
     for (var i = 1; i <= words.length; i++) {
+      keepStill(); // as a key does
       field.userUpdateTextEditingValue(
           TextEditingValue(text: words.substring(0, i), selection: TextSelection.collapsed(offset: i)), SelectionChangedCause.keyboard);
       await settle(110);
@@ -382,6 +383,7 @@ Future<void> main() async {
   final cart = app.read(cartProvider.notifier);
   await run('five medicines on a bill', () async {
     for (final s in stock.take(5)) {
+      keepStill();
       cart.addMedicine(s.medicine, s.batches, s.medicine.unitsPerPack);
       await settle(500);
     }

@@ -29,11 +29,12 @@ jobs:
         include:
           - version: now
             ref: ""
-            runs: "--skia --impeller"
-          # Version 1.5.0, for comparison.
-          - version: before
-            ref: 86df7e5b
-            runs: "--as-it-was"
+            runs: "--skia"
+          # To compare with another renderer: runs: "--skia --impeller".
+          # With an older version (this one is 1.5.0), add:
+          #   - version: before
+          #     ref: 86df7e5b
+          #     runs: "--as-it-was"
     steps:
       - uses: actions/checkout@v4
         with:

@@ -7,6 +7,10 @@ that on a Windows machine **without a graphics card**, which is harder than any
 laptop in a shop: what is smooth there is smooth everywhere. It starts when
 something in this folder is pushed.
 
+`save.dart` does the same for saving: the real Windows app, with the real
+Firebase plugins, saves bills to emulators on the same machine behind a line as
+slow as a shop's (`shop.mjs`), and says how long it stood still.
+
 On your own machine:
 
     flutter build windows --release -t speed/measure.dart
@@ -18,11 +22,20 @@ being shown). `--impeller` and `--skia` choose the renderer.
 
 ## What was learned (26 Dec 2026)
 
-- The renderer Flutter now takes on Windows (Impeller) remembers nothing: any
-  change, a letter typed or a lamp that twinkles, draws the whole window anew.
-  So nothing may move while somebody works, and what is costly to draw is
+- Any change, a letter typed or a lamp that twinkles, draws the whole window
+  anew. So nothing may move while somebody works, and what is costly to draw is
   printed once and shown as a photo (`scenery/prints.dart`).
+- Two renderers can do the drawing. Impeller, Flutter's new default, needs a
+  second and a half before anything shows, and scrolling and typing come late
+  at times. Skia opens at once and is three times as light, but gives a jolt of
+  40 to 400 ms when something shows for the first time. So on Windows it is
+  Skia (`windows/runner/main.cpp`), and what the shop will see is drawn once
+  behind the scenes (`widgets/warm_up.dart`).
 - Half see-through (`Opacity`, `FadeTransition`) doubles the cost of a thing.
 - Firestore sends every record of a query again for each change: long lists
   are followed in parts (`data/live_parts.dart`).
 - What nobody sees must not be built (`widgets/sleeper.dart`).
+- The Firebase plugin for Windows holds the whole app up for every record a
+  transaction reads (`save.dart` measures it): a bill with five medicines took
+  one second, and the app stood still for 0.8 of it. The direct way
+  (`data/direct_transactions.dart`) takes 0.2 seconds and never stands still.
