@@ -1028,7 +1028,6 @@ class _SearchResults extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: Card(
           margin: EdgeInsets.fromLTRB(side, Space.xs, side, Space.m),
-          clipBehavior: Clip.antiAlias,
           child: results.isEmpty ? SizedBox(height: 210, child: _found(context)) : _found(context),
         ),
       );
@@ -1056,6 +1055,11 @@ class _SearchResults extends StatelessWidget {
         return ListTile(
           key: i == marked ? markedKey : null,
           selected: i == marked,
+          // The first row fits into the round corners of the sheet: cutting
+          // the whole sheet round would cost more than all that is on it.
+          shape: inPlace && i == 0
+              ? const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(11)))
+              : null,
           selectedColor: Theme.of(context).colorScheme.onSurface,
           selectedTileColor: AppColors.primaryContainer.withValues(alpha: 0.45),
           onTap: () => onPick(s),
@@ -1398,7 +1402,7 @@ class _PanelSheet extends StatelessWidget {
       child: SnowCapped(
         inset: 13,
         insetRight: -20,
-        child: SizedBox.expand(child: ClipRRect(borderRadius: round, child: Material(color: AppColors.scaffold, child: child))),
+        child: SizedBox.expand(child: Material(color: AppColors.scaffold, borderRadius: round, child: child)),
       ),
     );
   }

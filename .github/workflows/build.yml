@@ -5,6 +5,8 @@ name: Build apps
 on:
   push:
     branches: [main, "claude/**"]
+    # The measuring app is no part of what the shop gets.
+    paths-ignore: ["speed/**", ".github/workflows/speed.yml"]
   workflow_dispatch:
 
 concurrency:
