@@ -145,6 +145,17 @@ jobs:
       # always takes it as an update to the copy it already has.
       - run: flutter build apk --release --build-number=${{ github.run_number }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk MedBills-Android.apk
+      # Until 27 Dec 2026 every build quietly had a key of its own, and no phone
+      # took an update ("App not installed"). Never again without being told.
+      - name: The app carries the permanent signature
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          signed=$("$tools/apksigner" verify --print-certs MedBills-Android.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          ours=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+            | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          echo "the app is signed with $signed"
+          echo "the permanent key is   $ours"
+          [ -n "$ours" ] && [ "$signed" = "$ours" ]
       - uses: actions/upload-artifact@v4
         with:
           name: MedBills-Android
@@ -169,6 +180,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: What is published now, for the update over it
+        run: curl -fsSL -o published.apk "https://github.com/${{ github.repository }}/releases/download/latest-build/MedBills-Android.apk" || true
       - name: Install, open and uninstall MedBills 5 times on an Android phone
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
@@ -180,7 +193,7 @@ jobs:
           # after MedBills opened, twice, on a freshly updated runner (the
           # host GPU path). swiftshader is the usual cure for CI emulators.
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back emulated -gpu swiftshader_indirect
-          script: bash .github/scripts/android_install_check.sh MedBills-Android.apk
+          script: bash .github/scripts/android_install_check.sh MedBills-Android.apk published.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

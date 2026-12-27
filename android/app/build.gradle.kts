@@ -29,10 +29,18 @@ android {
         versionName = flutter.versionName
     }
 
+    // One key for good: a phone takes an update only from the key of the app it
+    // has. Named here, because the build tools look for it in another place on
+    // GitHub's Linux machines and quietly make a new one there.
+    signingConfigs {
+        getByName("debug") {
+            val key = File(System.getProperty("user.home"), ".android/debug.keystore")
+            if (key.exists()) storeFile = key
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

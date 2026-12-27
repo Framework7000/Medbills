@@ -3,6 +3,14 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 27 Dec 2026: 1.7.2 — updates install over the old app on the phone
+
+- Every APK so far carried a signature of its own (the permanent key was
+  restored but not used, see CLAUDE.md, "CI and releases"): Android refuses
+  such an update ("App not installed"). Now named in the Gradle file and
+  checked in every build. The app on the shop's phone has to be uninstalled
+  once; all data is in the store, only the sign-in is asked for again.
+
 ## 27 Dec 2026: 1.7.1 — no stray line across the phone's picture
 
 - Seen in the build's Android photo: one bright row across the sky, in 1.6.0

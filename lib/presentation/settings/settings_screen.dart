@@ -170,7 +170,7 @@ class SettingsScreen extends ConsumerWidget {
                 style: text.bodySmall?.copyWith(color: AppColors.muted),
               ),
               const SizedBox(height: Space.s),
-              Text('MedBills 1.7.1', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+              Text('MedBills 1.7.2', style: text.bodySmall?.copyWith(color: AppColors.muted)),
             ],
           ),
         ),

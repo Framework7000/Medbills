@@ -29,6 +29,8 @@ uninstall, before it appears on the download page.
 
 It never expires and needs no cable or computer. To update, open the same
 link and install again over the old one. Data stays, because it lives online.
+If Android says "App not installed" (an app from before 27 December 2026):
+uninstall the old one once, then install. After that every update goes over it.
 
 **Using it:** MedBills opens straight into the camera.
 - Any barcode, QR or DataMatrix on a medicine, or the QR on a supplier

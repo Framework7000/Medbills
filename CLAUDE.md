@@ -65,6 +65,12 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `keep-signing-key.yml` touches it twice a week so it never expires. The
   APK version code = `github.run_number`, so each build installs as an
   update. If the key is ever lost: one uninstall/reinstall on the phone.
+  **Until 27 Dec 2026 (#61) it was restored but never used**: Gradle looks
+  elsewhere on GitHub's machines and made a new key for every build, so no
+  phone could take an update over the old app. Since #62 the key is named in
+  `android/app/build.gradle.kts`, the job stops if the app doesn't carry it,
+  and `android-install-check` installs each build over the published one.
+  Whatever the phone has from before must be uninstalled **once**.
 - The `latest-build` release is kept and its files are replaced one by one
   (it used to be deleted first, so links were dead during a build). Actions
   from outside GitHub are pinned to a commit; jobs are read-only unless they
