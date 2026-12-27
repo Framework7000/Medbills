@@ -25,6 +25,7 @@ Future<void> main() async {
     child: const MedBillsApp(),
   ));
   // An emulator that has just started takes its time.
+  await settle(3000);
   for (var i = 0; i < 60 && find.byType(HomeShell).evaluate().isEmpty; i++) {
     await settle(1000);
   }
