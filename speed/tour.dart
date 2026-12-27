@@ -24,9 +24,12 @@ Future<void> main() async {
     overrides: [appearanceProvider.overrideWith((ref) => AppearanceNotifier(const Appearance()))],
     child: const MedBillsApp(),
   ));
-  await settle(6000);
+  // An emulator that has just started takes its time.
+  for (var i = 0; i < 60 && find.byType(HomeShell).evaluate().isEmpty; i++) {
+    await settle(1000);
+  }
+  await settle(4000);
   final tester = LiveWidgetController(WidgetsBinding.instance);
-  final app = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
 
   /// Time for a photo of what is there now.
   Future<void> photo(String name) async {
@@ -44,6 +47,7 @@ Future<void> main() async {
   void back(Type screen) => Navigator.of(tester.element(find.byType(screen).last)).pop();
 
   try {
+    final app = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
     await photo('01-scan');
     await page('Billing');
     for (final (i, palette) in [for (final p in AppPalette.values) if (p.place != null) p].indexed) {
