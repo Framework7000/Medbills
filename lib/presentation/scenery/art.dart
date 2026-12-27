@@ -333,7 +333,18 @@ abstract class SceneArt {
     final end = bottom ?? horizon;
     // The pale part stays low, under the words.
     final middle = calm ? 0.9 : math.max(0.56, math.min(0.8, spec.clear / end));
-    paintSteps(canvas, Rect.fromLTWH(0, 0, w, h), [(0, light.tint(top)), (middle * end, light.tint(words)), (end, light.tint(low))]);
+    final a = light.tint(top), b = light.tint(words), c = light.tint(low);
+    // One pair of colours passes into the next in a bend, not at a corner:
+    // that would be seen as a line across the sky.
+    final bend = math.min(0.14, (1 - middle) * 0.9);
+    final from = Color.lerp(a, b, 1 - bend / middle)!, to = Color.lerp(b, c, bend / (1 - middle))!;
+    const n = 7;
+    paintSteps(canvas, Rect.fromLTWH(0, 0, w, h), [
+      (0, a),
+      for (var i = 0; i <= n; i++)
+        ((middle + bend * (2 * i / n - 1)) * end, Color.lerp(Color.lerp(from, b, i / n), Color.lerp(b, to, i / n), i / n)!),
+      (end, c),
+    ]);
   }
 
   /// Where the sun (or, by night, the moon) stands.

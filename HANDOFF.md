@@ -3,6 +3,17 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 27 Dec 2026: 1.7.1 — no stray line across the phone's picture
+
+- Seen in the build's Android photo: one bright row across the sky, in 1.6.0
+  and 1.7.0. Android's drawing engine goes wrong where a gradient over three
+  colours passes from one pair to the next. All of them are now made of steps
+  of two colours (`paintSteps`, `glow`), and `speed/seams.dart` looks for such
+  lines on an Android emulator (job `android-pictures`): the old way showed one
+  in 45 of 96 pictures, the new way in none of 1,860.
+- The sky's colours pass into each other in a bend; the corner was seen as a
+  faint band. `speed/tour.dart` photographs every page on that emulator.
+
 ## 27 Dec 2026: 1.7.0 — new icon; movement is back, and light
 
 - New app icon (bill + capsule) on every device, in the installer and as the

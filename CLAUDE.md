@@ -118,6 +118,10 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   fonts in it or icons/text render as boxes. Run them with
   `TZ=Asia/Kolkata`; also look at `devicePixelRatio` 1.25 (Windows laptops):
   edges between two pixels show seams there.
+- **After every release build look at its photos** (artifacts
+  `windows-install-check-screenshots`, `android-install-check-screenshots`):
+  they show the real app on Windows and Android. `speed/tour.dart` photographs
+  every page on an Android emulator (artifact `android-tour` of `speed.yml`).
 - Nothing is ever tested on the real phone/laptop from the cloud: say so.
 
 ## Architecture (lib/)
@@ -280,6 +284,12 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   what `drift`s, the `land`, and what is `alive`. Only what drifts or is alive is
   drawn live; the rest are prints, put down a little further on (`putScene`).
   Never draw a place anew for a frame in which nothing of it moved.
+- **Never a gradient over three colours or more** (linear or radial, anywhere):
+  Android's engine draws a stray line or dots just where one pair of colours
+  ends (1.6.0 and 1.7.0 had it across the whole sky; found only by looking at
+  the build's own Android photo). Use `paintSteps` or two gradients of two
+  colours. `speed/seams.dart` looks for such lines in 1,860 pictures with
+  Android's engine whenever something in `speed/` is pushed.
 - White words on a picture need 4.5:1 at every hour: `scenery_test.dart`
   measures the pixels for all places and 24 hours. Nothing dark is written
   straight on a picture; lists over it lie on cards.
