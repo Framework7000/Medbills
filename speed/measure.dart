@@ -187,15 +187,21 @@ class ShopRepository extends LocalPharmacyRepository {
   @override
   Stream<List<PurchaseRecord>> watchRecentPurchases({int limit = 200}) =>
       _live('purchases', () => [for (final d in purchases.take(limit)) PurchaseRecord.fromMap(_read(d))]);
+
+  /// 300 at a time, each lot after a trip to the server, as in the store.
   @override
-  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) async => (
-        items: [
-          for (final d in sales)
-            if (!(d['createdAt'] as Timestamp).toDate().isBefore(from) && (d['createdAt'] as Timestamp).toDate().isBefore(to))
-              SaleInvoice.fromMap(_read(d))
-        ],
-        fromServer: true
-      );
+  Future<HistoryPage<SaleInvoice>> readSales(DateTime from, DateTime to) async {
+    final items = <SaleInvoice>[];
+    for (var i = 0; i < sales.length; i += 300) {
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      for (final d in sales.skip(i).take(300)) {
+        final at = (d['createdAt'] as Timestamp).toDate();
+        if (!at.isBefore(from) && at.isBefore(to)) items.add(SaleInvoice.fromMap(_read(d)));
+      }
+    }
+    return (items: items, fromServer: true);
+  }
+
   @override
   Stream<SaleInvoice?> watchSale(String id) => _live('sales', () {
         final d = sales.where((s) => s['id'] == id).firstOrNull;

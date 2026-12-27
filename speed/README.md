@@ -11,6 +11,9 @@ something in this folder is pushed.
 Firebase plugins, saves bills to emulators on the same machine behind a line as
 slow as a shop's (`shop.mjs`), and says how long it stood still.
 
+To compare with an older version see `speed.yml`; one from before 1.7.0 has no
+`ShopBinding`: write `WidgetsFlutterBinding` there.
+
 On your own machine:
 
     flutter build windows --release -t speed/measure.dart
@@ -23,8 +26,9 @@ being shown). `--impeller` and `--skia` choose the renderer.
 ## What was learned (26 Dec 2026)
 
 - Any change, a letter typed or a lamp that twinkles, draws the whole window
-  anew. So nothing may move while somebody works, and what is costly to draw is
-  printed once and shown as a photo (`scenery/prints.dart`).
+  anew. So what is costly to draw is printed once and shown as a photo
+  (`scenery/prints.dart`), and a picture goes on while somebody works only
+  where the app has found that to be light work (`SceneClock.easy`).
 - Two renderers can do the drawing. Impeller, Flutter's new default, needs a
   second and a half before anything shows, and scrolling and typing come late
   at times. Skia opens at once and is three times as light, but gives a jolt of
@@ -32,6 +36,10 @@ being shown). `--impeller` and `--skia` choose the renderer.
   Skia (`windows/runner/main.cpp`), and what the shop will see is drawn once
   behind the scenes (`widgets/warm_up.dart`).
 - Half see-through (`Opacity`, `FadeTransition`) doubles the cost of a thing.
+  A veil in the colour of the page, lifted from it, looks the same and costs
+  one rectangle (`widgets/motion.dart`).
+- The made-up shop has to be read like the real one, in lots of 300: all 4,000
+  bills at once held the screen up for 170 ms, and that was no fault of the app.
 - Firestore sends every record of a query again for each change: long lists
   are followed in parts (`data/live_parts.dart`).
 - What nobody sees must not be built (`widgets/sleeper.dart`).
