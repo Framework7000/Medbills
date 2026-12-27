@@ -104,10 +104,12 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
                       if (i > 0) const Divider(height: 1, indent: Space.l, endIndent: Space.l),
                       ListTile(
                         key: ValueKey('sold-${r.medicineId}'),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => MedicineDetailScreen(medicineId: r.medicineId),
-                        )),
-                        leading: MedicineIcon(name: r.name, packLabel: widget.labels[r.medicineId] ?? '', size: 28),
+                        onTap: () => Navigator.of(context)
+                            .push(TravelRoute.to<void>(context, (_) => MedicineDetailScreen(medicineId: r.medicineId))),
+                        leading: Hero(
+                          tag: 'medicine-${r.medicineId}',
+                          child: MedicineIcon(name: r.name, packLabel: widget.labels[r.medicineId] ?? '', size: 28),
+                        ),
                         title: Text(r.name, overflow: TextOverflow.ellipsis),
                         subtitle: Text(
                           [

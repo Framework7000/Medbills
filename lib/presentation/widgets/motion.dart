@@ -32,7 +32,7 @@ class PageBody extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Arrivals(turns: 0, child: Arrive(around: 8, child: child));
+  Widget build(BuildContext context) => Arrivals(turns: 0, child: Arrive(child: child));
 }
 
 /// Lets the [Arrive]s in it come one after the other: when they are first
@@ -176,6 +176,28 @@ class _RenderArrive extends RenderProxyBox {
     context.paintChild(child, at);
     context.canvas.drawRect((at & size).inflate(around), Paint()..color = veil.withValues(alpha: 1 - come));
   }
+}
+
+/// A page to which something travels from the page before (a [Hero]). Going
+/// back the page itself is gone at once and the other can be used; only what
+/// travels takes its time.
+class TravelRoute<T> extends MaterialPageRoute<T> {
+  TravelRoute({required super.builder});
+
+  /// The same without travelling where movement is unwanted.
+  static PageRoute<T> to<T>(BuildContext context, WidgetBuilder builder) =>
+      reduceMotion(context) ? MaterialPageRoute<T>(builder: builder) : TravelRoute<T>(builder: builder);
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
+
+  @override
+  Widget buildTransitions(
+          BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      Offstage(offstage: animation.status == AnimationStatus.reverse, child: child);
 }
 
 /// A finished bill coming out of the printer: it slides down from under the

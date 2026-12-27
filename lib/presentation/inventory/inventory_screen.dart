@@ -227,7 +227,7 @@ class _StockTile extends StatelessWidget {
     final next = stock.nextBatch;
     return ListTile(
       onTap: () =>
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MedicineDetailScreen(medicineId: m.id))),
+          Navigator.of(context).push(TravelRoute.to<void>(context, (_) => MedicineDetailScreen(medicineId: m.id))),
       // The icon travels to the medicine's own page.
       leading: Hero(tag: 'medicine-${m.id}', child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel)),
       title: Row(

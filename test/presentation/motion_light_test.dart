@@ -143,29 +143,52 @@ void main() {
     });
   });
 
-  testWidgets('a page opens at once with its title; what it shows comes up, an icon travels', (tester) async {
-    final theme = buildThemeFor(AppPalette.green);
-    final key = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(MaterialApp(
-      navigatorKey: key,
-      theme: theme.copyWith(platform: TargetPlatform.windows),
-      home: const Scaffold(body: Align(alignment: Alignment.bottomLeft, child: Hero(tag: 'm', child: SizedBox(width: 24, height: 24)))),
-    ));
-    key.currentState!.push(MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('Next')),
-        body: const PageBody(child: Align(alignment: Alignment.topLeft, child: Hero(tag: 'm', child: SizedBox(width: 36, height: 36)))),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(find.text('Next').hitTestable(), findsOneWidget, reason: 'nothing slides or fades in');
-    await tester.pumpAndSettle();
-    key.currentState!.pop();
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Next'), findsNothing, reason: 'going back takes no time');
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+  group('the way to another page', () {
+    const small = Hero(tag: 'm', child: SizedBox(key: ValueKey('small'), width: 24, height: 24));
+    const large = Hero(tag: 'm', child: SizedBox(key: ValueKey('large'), width: 36, height: 36));
+    Future<NavigatorState> first(WidgetTester tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: key,
+        theme: buildThemeFor(AppPalette.green),
+        home: const Scaffold(body: Align(alignment: Alignment.bottomLeft, child: small)),
+      ));
+      return key.currentState!;
+    }
+
+    Widget next(_) => Scaffold(
+          appBar: AppBar(title: const Text('Next')),
+          body: const PageBody(child: Align(alignment: Alignment.topLeft, child: large)),
+        );
+
+    testWidgets('takes no time, there and back', (tester) async {
+      final pages = await first(tester);
+      pages.push(MaterialPageRoute<void>(builder: next));
+      await tester.pump();
+      expect(find.text('Next').hitTestable(), findsOneWidget);
+      await tester.pumpAndSettle();
+      pages.pop();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Next'), findsNothing);
+      expect(find.byKey(const ValueKey('small')), findsOneWidget);
+    });
+
+    testWidgets('an icon travels there and back again, and is in its place afterwards', (tester) async {
+      final pages = await first(tester);
+      pages.push(TravelRoute<void>(builder: next));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.text('Next').hitTestable(), findsOneWidget, reason: 'the page does not wait for it');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('large')), findsOneWidget);
+      pages.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Next'), findsNothing, reason: 'gone at once');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('small')), findsOneWidget, reason: 'no hole is left in the list');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

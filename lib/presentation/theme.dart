@@ -238,18 +238,14 @@ ThemeData buildTheme() {
 }
 
 /// A page that opens is there at once, with its title and the picture behind
-/// it; what it shows comes up by itself ([PageBody]), and something can travel
-/// over from the page before ([Hero]). The system's own way fades two whole
-/// pages into each other for most of a second: time to wait, heavy to draw.
+/// it; what it shows comes up by itself ([PageBody]). The system's own way
+/// fades two whole pages into each other for most of a second: time to wait,
+/// and heavy to draw.
 class QuickPages extends PageTransitionsBuilder {
   const QuickPages();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 240);
-
-  /// Going back takes no time.
-  @override
-  Duration get reverseTransitionDuration => Duration.zero;
+  Duration get transitionDuration => Duration.zero;
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
