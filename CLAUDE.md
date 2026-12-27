@@ -250,8 +250,8 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   empty page (no box around it); medicines come from the top, over it.
 - **Friends** (Aryan: "so user don't feel alone"): forest bird (doodhraj) +
   hare, ocean gull + dolphin, reef clownfish + crab, space astronaut + rover.
-  A click on the open picture of an empty bill brings one over; a finished
-  bill pleases them. `ScenePage` only *listens* (`Listener`), so no button can
+  A click on the open picture brings one over (beside an open bill too, where
+  the picture goes on); a finished bill pleases them. `ScenePage` only *listens* (`Listener`), so no button can
   lose its click.
 - **Christmas** (asked for on 24 Dec 2026): snowy village, tree with lights,
   Santa's sleigh and a penguin. `festive.dart` adds what no other place has:
