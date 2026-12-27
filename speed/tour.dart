@@ -10,6 +10,7 @@ import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart';
 import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
 import 'package:nuskha_pms/presentation/sales/invoice_view.dart' show InvoiceScreen;
+import 'package:nuskha_pms/presentation/scan/scan_billing.dart' show PhoneStartup;
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
 import 'package:nuskha_pms/presentation/widgets/wheel_glide.dart';
 import 'package:nuskha_pms/state/appearance.dart';
@@ -20,6 +21,8 @@ Future<void> settle(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 Future<void> main() async {
   ShopBinding.ensureInitialized();
   SceneClock.instance.start();
+  // The camera comes last: an emulator's may not work at all.
+  PhoneStartup.scannerFirst = false;
   runApp(ProviderScope(
     overrides: [appearanceProvider.overrideWith((ref) => AppearanceNotifier(const Appearance()))],
     child: const MedBillsApp(),
@@ -52,7 +55,6 @@ Future<void> main() async {
 
   try {
     final app = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
-    await photo('01-scan');
     await page('Billing');
     for (final (i, palette) in [for (final p in AppPalette.values) if (p.place != null) p].indexed) {
       app.read(appearanceProvider.notifier).setPalette(palette);
@@ -100,6 +102,11 @@ Future<void> main() async {
     app.read(appearanceProvider.notifier).setPalette(AppPalette.green);
     await page('Billing');
     await photo('50-billing-plain');
+    await page('Scan');
+    await photo('60-scan');
+    await tester.tap(find.text('Smart Scan'));
+    await settle(9000);
+    await photo('61-camera');
   } catch (e) {
     // ignore: avoid_print
     print('tour: stopped, $e');
