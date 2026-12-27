@@ -146,8 +146,8 @@ Future<void> main() async {
     await tell('on');
     await Future<void>.delayed(const Duration(seconds: 2));
     await timed('internet back, the same bill again', () => repo.checkout(five(id: 'later')));
-    // The lists wake up again a little later.
-    for (var i = 0; i < 150 && stock['m1'] != 940; i++) {
+    // The lists wake up again a little later, each by itself.
+    for (var i = 0; i < 150 && (stock['m1'] != 940 || !bills.any((b) => b.id == 'later')); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     await check('stock at the end', stock['m1'], 940);
