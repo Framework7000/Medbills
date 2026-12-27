@@ -8,6 +8,7 @@ import '../state/providers.dart';
 import 'scenery/festive.dart';
 import 'scenery/scene_page.dart';
 import 'theme.dart';
+import 'widgets/brand_mark.dart';
 import 'widgets/common.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -75,7 +76,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Icon(PhosphorIconsBold.firstAidKit, size: 48, color: AppColors.primary),
+                                  Center(child: BrandMark(size: 56, color: AppColors.primary)),
                                   const SizedBox(height: Space.s),
                                   Text('MedBills', textAlign: TextAlign.center, style: text.headlineSmall?.copyWith(color: AppColors.primary)),
                                   Text('Sign in to your store', textAlign: TextAlign.center,

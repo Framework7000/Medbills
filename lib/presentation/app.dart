@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../data/auth_service.dart';
 import '../state/appearance.dart';
@@ -13,6 +12,7 @@ import 'home_shell.dart';
 import 'login_screen.dart';
 import 'scenery/scene_page.dart';
 import 'theme.dart';
+import 'widgets/brand_mark.dart';
 import 'widgets/common.dart';
 import 'widgets/speed_guard.dart';
 import 'widgets/warm_up.dart';
@@ -161,7 +161,7 @@ class _Opening extends ConsumerWidget {
             alignment: Alignment(0, inPlace ? -0.4 : 0),
             child: SlideIn(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(PhosphorIconsBold.firstAidKit, size: 48, color: ink),
+                BrandMark(size: 56, color: ink),
                 const SizedBox(height: Space.s),
                 Text('MedBills', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: ink)),
                 const SizedBox(height: Space.xl),

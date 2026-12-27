@@ -25,11 +25,16 @@ MinVersion=10.0
 OutputDir=..\..\dist
 OutputBaseFilename=MedBills-Setup
 SetupIconFile=..\runner\resources\app_icon.ico
+; Both made by scripts/app_icon.js.
+WizardImageFile=side.bmp
+WizardSmallImageFile=corner.bmp
 UninstallDisplayIcon={app}\MedBills.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; Explorer reads its icons again, so that a new one shows at once.
+ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Put a MedBills icon on the desktop"; GroupDescription: "Shortcuts:"

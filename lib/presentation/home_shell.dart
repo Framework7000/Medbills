@@ -27,6 +27,7 @@ import 'scenery/scenery.dart';
 import 'scenery/top_bar.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';
+import 'widgets/brand_mark.dart';
 import 'widgets/common.dart';
 import 'widgets/sleeper.dart';
 
@@ -325,7 +326,7 @@ class _RailHeader extends ConsumerWidget {
       child: SizedBox(
         width: 88,
         child: Column(children: [
-          if (!onPicture) Icon(PhosphorIconsBold.firstAidKit, color: AppColors.primary, size: 32),
+          if (!onPicture) BrandMark(color: AppColors.primary, size: 34),
           const SizedBox(height: Space.xs),
           Text(user.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
               style: text.labelSmall),
