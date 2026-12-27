@@ -92,9 +92,34 @@ class ReefArt extends SceneArt {
   @override
   void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low, bottom: h);
-    _sunbeams(canvas, light);
+    _surface(canvas, light);
     under(canvas, _farRocks, blend(light.land(0xFF0E2E4E, 0xFF2F83A8, warmth: 0.5), light.tint(_low), 0.35));
   }
+
+  /// The sun is not seen down here, only its rays: they come and go, one
+  /// half of them while the other rests.
+  @override
+  List<Veil> veils(SceneLight light) {
+    final along = light.sky.sunAt ?? light.sky.moonAt;
+    if (along == null) return const [];
+    final x = at(along).dx, lean = (0.5 - along) * 110 * u;
+    return [
+      for (final part in const [0, 1])
+        Veil(
+          'rays$part',
+          Rect.fromLTRB(math.max(x - 92 * u + math.min(lean, 0), -8 * u), 0, math.min(x + 106 * u + math.max(lean, 0), w + 8 * u), h * 0.95),
+          (canvas) => _rays(canvas, light, part),
+          (t) => (wave(t, 17 + part * 4, part * 1.3) * 3 * u, 0, 0.7 + 0.3 * wave(t, 9.0 + part * 3.4, part * 2.6)),
+        ),
+    ];
+  }
+
+  @override
+  List<Hung> hung(SceneLight light) => const [];
+
+  /// Nothing twinkles down here.
+  @override
+  void twinkle(Canvas canvas, SceneLight light, double t) {}
 
   @override
   void drift(Canvas canvas, SceneLight light, double t) => _school(canvas, light, t);
@@ -115,29 +140,40 @@ class ReefArt extends SceneArt {
     _rising(canvas, light, t);
   }
 
+  /// Whether the surface lies open, with no title over it.
+  bool get _open => !calm && spec.clear == 0;
+
+  double _strength(SceneLight light, double along) =>
+      (light.sky.isUp ? 0.35 + 0.65 * math.sin(math.pi * along) : 0.42 * light.night) * (calm ? 0.55 : 1);
+
+  Color _shine(SceneLight light) => light.sky.isUp
+      ? blend(const Color(0xFFE9FBFF), const Color(0xFFFFD9B0), light.warm)
+      : const Color(0xFFBFD6FF);
+
   /// The sun (or the moon) seen from below: a bright place on the surface,
-  /// moving with the hours, with its rays leaning the other way.
-  void _sunbeams(Canvas canvas, SceneLight light) {
+  /// moving with the hours.
+  void _surface(Canvas canvas, SceneLight light) {
     final along = light.sky.sunAt ?? light.sky.moonAt;
     if (along == null) return;
-    final x = at(along).dx;
-    final high = 0.35 + 0.65 * math.sin(math.pi * along);
-    final strength = (light.sky.isUp ? high : 0.42 * light.night) * (calm ? 0.55 : 1);
-    final color = light.sky.isUp
-        ? blend(const Color(0xFFE9FBFF), const Color(0xFFFFD9B0), light.warm)
-        : const Color(0xFFBFD6FF);
+    final x = at(along).dx, strength = _strength(light, along), color = _shine(light), open = _open;
     canvas
       ..save()
       ..translate(x, 0)
       ..scale(1.6, 1);
     // Where a title stands up there, only a wide, soft glow.
-    final open = !calm && spec.clear == 0;
     glow(canvas, Offset.zero, 62 * u, color, (open || calm ? 0.5 : 0.1) * strength);
     if (open) glow(canvas, Offset(0, -2 * u), 19 * u, color, 0.85 * strength);
     canvas.restore();
+  }
+
+  /// Every second of its rays, leaning the other way.
+  void _rays(Canvas canvas, SceneLight light, int part) {
+    final along = (light.sky.sunAt ?? light.sky.moonAt)!;
+    final x = at(along).dx, strength = _strength(light, along), color = _shine(light), open = _open;
     final lean = (0.5 - along) * 110 * u;
     for (final (i, (dx, wide, a)) in const [(-46.0, 13.0, 0.75), (-20.0, 20.0, 1.0), (7.0, 12.0, 0.8), (26.0, 24.0, 0.9), (56.0, 14.0, 0.6)].indexed) {
-      final shine = a * strength * (0.72 + 0.28 * math.sin(i * 2.1));
+      if (i % 2 != part) continue;
+      final shine = a * strength;
       for (final (k, share) in const [(1.0, 0.45), (0.5, 0.55)]) {
         final from = x + dx * 0.42 * u, to = x + dx * 1.5 * u + lean;
         final half = wide * k * u / 2;

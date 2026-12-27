@@ -50,19 +50,31 @@ class SpaceArt extends SceneArt {
   @override
   void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    _nebula(canvas, light);
     final shown = 0.55 + 0.45 * light.night;
     final dots = Paint();
     for (final (at, r) in _more) {
       canvas.drawCircle(at, r, dots..color = const Color(0xFFE9E6FF).withValues(alpha: (calm ? 0.3 : 0.6) * shown * among(at)));
     }
     stars(canvas, shown);
-    sunAndMoon(canvas, light);
-    if (!calm) {
-      _planet(canvas, light);
-      _home(canvas, light);
-    }
   }
+
+  @override
+  List<Veil> veils(SceneLight light) => [
+        Veil('nebula', Rect.fromLTRB(-10 * u, up(0.22) - sunk(0.22) - 62 * u, w + 10 * u, up(0.42) - sunk(0.42) + 62 * u),
+            (canvas) => _nebula(canvas, light), (t) => (wave(t, 60) * 6 * u, sunk(0.33), 0.86 + 0.14 * wave(t, 19))),
+      ];
+
+  @override
+  void twinkle(Canvas canvas, SceneLight light, double t) => twinkling(canvas, 0.55 + 0.45 * light.night, t);
+
+  @override
+  List<Hung> hung(SceneLight light) => [
+        ...super.hung(light),
+        if (!calm) ...[
+          Hung('planet', 14.5 * u * 3, () => _planetAt, (canvas) => _planet(canvas, light)),
+          Hung('home', 7.6 * u * 2.4, () => _homeAt, (canvas) => _home(canvas, light)),
+        ],
+      ];
 
   @override
   void drift(Canvas canvas, SceneLight light, double t) {
@@ -102,7 +114,7 @@ class SpaceArt extends SceneArt {
       ]) {
         canvas
           ..save()
-          ..translate((i + dx) * w / n, up(dy))
+          ..translate((i + dx) * w / n, up(dy) - sunk(dy))
           ..rotate(-0.22)
           ..scale(1.9, 0.62);
         glow(canvas, Offset.zero, 78 * u, color, a * k);
@@ -152,26 +164,29 @@ class SpaceArt extends SceneArt {
     );
   }
 
-  /// Darkens the side of a ball that is turned away from the sun.
+  /// Darkens the side of a ball at [at] that is turned away from the sun.
+  /// The ball is drawn around its middle.
   void _shade(Canvas canvas, SceneLight light, Offset at, double r) {
     final sun = sunNow(light) ?? moonNow(light);
     final away = sun == null ? const Offset(0.7, 0.7) : (at - sun) / math.max(1, (at - sun).distance);
     canvas
       ..save()
-      ..clipPath(Path()..addOval(Rect.fromCircle(center: at, radius: r)))
+      ..clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)))
       ..drawPath(
         Path.combine(
           PathOperation.difference,
-          Path()..addOval(Rect.fromCircle(center: at, radius: r * 1.2)),
-          Path()..addOval(Rect.fromCircle(center: at - away * r * 0.5, radius: r * 1.06)),
+          Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r * 1.2)),
+          Path()..addOval(Rect.fromCircle(center: -away * r * 0.5, radius: r * 1.06)),
         ),
         Paint()..color = const Color(0xFF120A33).withValues(alpha: 0.42),
       )
       ..restore();
   }
 
+  Offset get _planetAt => Offset(_x(0.77), up(0.42));
+
   void _planet(Canvas canvas, SceneLight light) {
-    final at = Offset(_x(0.77), up(0.42)), r = 14.5 * u;
+    final r = 14.5 * u;
     final ring = Rect.fromCenter(center: Offset.zero, width: r * 4, height: r * 1.12);
     final body = light.land(0xFFD98A6E, 0xFFFFC08A, warmth: 0.5), band = light.land(0xFFB96A72, 0xFFEE9A80, warmth: 0.5);
     final line = light.land(0xFFB9A2DC, 0xFFE9DCFF, warmth: 0.3);
@@ -184,10 +199,9 @@ class SpaceArt extends SceneArt {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2 * u
         ..color = line.withValues(alpha: 0.5));
-    glow(canvas, at, r * 3, body, 0.2);
+    glow(canvas, Offset.zero, r * 3, body, 0.2);
     canvas
       ..save()
-      ..translate(at.dx, at.dy)
       ..rotate(-0.36);
     half(math.pi);
     canvas
@@ -200,23 +214,23 @@ class SpaceArt extends SceneArt {
     canvas
       ..restore()
       ..restore();
-    _shade(canvas, light, at, r);
+    _shade(canvas, light, _planetAt, r);
     canvas
       ..save()
-      ..translate(at.dx, at.dy)
       ..rotate(-0.36);
     half(0);
     canvas.restore();
   }
 
+  Offset get _homeAt => Offset(_x(0.10), up(0.30));
+
   /// The Earth, small and blue, far away.
   void _home(Canvas canvas, SceneLight light) {
-    final at = Offset(_x(0.10), up(0.30)), r = 7.6 * u;
-    glow(canvas, at, r * 2.4, const Color(0xFF8CC8FF), 0.5);
+    final r = 7.6 * u;
+    glow(canvas, Offset.zero, r * 2.4, const Color(0xFF8CC8FF), 0.5);
     canvas
-      ..drawCircle(at, r, Paint()..color = const Color(0xFF3E8EDD))
+      ..drawCircle(Offset.zero, r, Paint()..color = const Color(0xFF3E8EDD))
       ..save()
-      ..translate(at.dx, at.dy)
       ..rotate(-0.4)
       ..scale(r)
       ..clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 1)));
@@ -235,7 +249,7 @@ class SpaceArt extends SceneArt {
             ..addOval(const Rect.fromLTRB(-0.95, 0.28, 0.15, 0.5)),
           cloud);
     canvas.restore();
-    _shade(canvas, light, at, r);
+    _shade(canvas, light, _homeAt, r);
   }
 
   void _satellite(Canvas canvas, SceneLight light, double t) {

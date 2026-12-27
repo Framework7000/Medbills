@@ -152,6 +152,20 @@ class SceneStrip extends ConsumerWidget {
     final window = SceneWindow.maybeOf(context);
     final bleed = window?.bleed ?? 0;
     final wide = context.usesRail;
+    final may = picturesMove(context, ref);
+    final _Look look = (
+      place: place,
+      light: ref.watch(sceneLightProvider),
+      left: (window?.left ?? 0) - bleed,
+      hook: window?.left ?? 0,
+      width: window?.width,
+      top: MediaQuery.viewPaddingOf(context).top,
+      wide: wide,
+      words: words,
+      buttons: buttons,
+      edge: edge,
+      dpr: MediaQuery.devicePixelRatioOf(context),
+    );
     return Stack(clipBehavior: Clip.none, children: [
       Positioned(
         left: -bleed,
@@ -159,21 +173,14 @@ class SceneStrip extends ConsumerWidget {
         top: 0,
         bottom: hang ? -overhang : 0,
         child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _Strip((
-              place: place,
-              light: ref.watch(sceneLightProvider),
-              left: (window?.left ?? 0) - bleed,
-              hook: window?.left ?? 0,
-              width: window?.width,
-              top: MediaQuery.viewPaddingOf(context).top,
-              wide: wide,
-              words: words,
-              buttons: buttons,
-              edge: edge,
-              dpr: MediaQuery.devicePixelRatioOf(context),
-            )),
+          child: ValueListenableBuilder(
+            valueListenable: SceneClock.instance.easy,
+            builder: (context, easy, _) => CustomPaint(
+              size: Size.infinite,
+              // Pages with a title bar are pages to work on: it moves only
+              // where that is light work. The rail's end is all quiet.
+              painter: _Strip(look, moves: easy && words && may),
+            ),
           ),
         ),
       ),
@@ -196,34 +203,47 @@ typedef _Look = ({
   double dpr,
 });
 
-/// The strip with everything on it, as one print. It never moves: pages with
-/// a title bar are pages to work on.
+/// The strip with everything on it: one print while it stands still, else a
+/// few with what moves between them.
 class _Strip extends CustomPainter {
-  const _Strip(this.look);
+  _Strip(this.look, {required this.moves}) : super(repaint: moves ? SceneClock.instance.slowly : null);
   final _Look look;
+  final bool moves;
+
+  SceneArt _art(Size size) =>
+      look.place.art((look.wide ? SceneSpec.bar : SceneSpec.phoneBar)(Size(look.width ?? size.width, size.height)));
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    Prints.put(canvas, Prints.of((look, size), size, look.dpr, (c) => _draw(c, size)), Offset.zero, look.dpr);
-  }
-
-  void _draw(Canvas canvas, Size size) {
-    final frame = look.wide ? SceneSpec.bar : SceneSpec.phoneBar;
-    canvas
-      ..save()
-      ..translate(-look.left, 0);
-    look.place.art(frame(Size(look.width ?? size.width, size.height))).paint(canvas, look.light, SceneClock.firstTime);
-    canvas.restore();
-    _quiet(canvas, size);
+    if (moves) {
+      canvas
+        ..save()
+        ..translate(-look.left, 0);
+      putScene(canvas, _art(size), look.light, SceneClock.instance.time,
+          shown: Offset(look.left, 0) & size, dpr: look.dpr, what: (look.place, 'strip'));
+      canvas.restore();
+      Prints.put(canvas, Prints.of((look, size, 'quiet'), size, look.dpr, (c) => _quiet(c, size)), Offset.zero, look.dpr);
+    } else {
+      Prints.put(canvas, Prints.of((look, size), size, look.dpr, (c) => _draw(c, size)), Offset.zero, look.dpr);
+    }
     // Without a title it is the rail's end, which hangs up its own lights.
     if (look.place == Place.christmas && look.words) {
       canvas
         ..save()
         ..translate(0, look.top);
-      FairyLights.hang(canvas, size.width, left: look.left, hook: look.hook, night: look.light.night);
+      FairyLights.put(canvas, size.width, left: look.left, hook: look.hook, night: look.light.night, dpr: look.dpr);
       canvas.restore();
     }
+  }
+
+  void _draw(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..translate(-look.left, 0);
+    _art(size).paint(canvas, look.light, SceneClock.firstTime);
+    canvas.restore();
+    _quiet(canvas, size);
   }
 
   static const _strength = 0.92;
@@ -272,5 +292,5 @@ class _Strip extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Strip old) => old.look != look;
+  bool shouldRepaint(_Strip old) => old.look != look || old.moves != moves;
 }

@@ -78,12 +78,12 @@ class Friend {
     if ((to.dx - _at.dx).abs() > 1) right = to.dx > _at.dx;
   }
 
-  /// Comes [to] a place, and is pleased there.
-  void come(Offset to, double t) {
+  /// Comes [to] a place, and is pleased there (or only has a look).
+  void come(Offset to, double t, {bool gladly = true}) {
     _go(to, t);
     _called = true;
     _goesOn = t + _takes + 2.8;
-    please(t + _takes * 0.92);
+    if (gladly) please(t + _takes * 0.92);
   }
 
   void please(double t) => _pleased = t;
@@ -116,10 +116,14 @@ class Friends {
   Offset? look;
 
   Offset? _call;
-  bool _cheer = false;
+  bool _peek = false, _cheer = false;
+  double _peeked = -100;
 
   /// Someone clicked on the open picture.
   void call(Offset at) => _call = at;
+
+  /// Something new came on the bill: the one in the air has a look.
+  void peek() => _peek = true;
 
   /// A bill is done: both are pleased.
   void cheer() => _cheer = true;
@@ -130,7 +134,7 @@ class Friends {
   }
 
   /// Answers what happened since the last picture.
-  void meet(double t, {required bool Function(Offset at) onGround, required Offset Function(Offset at, bool ground) within}) {
+  void meet(double t, {required bool Function(Offset at) onGround, required Offset Function(Offset at, bool ground) within, required Offset peekAt}) {
     final call = _call;
     if (call != null) {
       final ground = onGround(call);
@@ -140,7 +144,15 @@ class Friends {
     if (_cheer) {
       air.please(t + 0.4);
       ground.please(t + 0.9);
-      _cheer = false;
+      _cheer = _peek = false;
+    }
+    if (_peek) {
+      // Not for every single one: it is company, not a bell.
+      if (t - _peeked > 18 && !air.moves(t)) {
+        air.come(peekAt, t, gladly: false);
+        _peeked = t;
+      }
+      _peek = false;
     }
     final look = this.look;
     if (look != null) {

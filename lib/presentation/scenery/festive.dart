@@ -2,10 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../state/appearance.dart';
-import '../widgets/common.dart' show reduceMotion;
+import '../widgets/brand_mark.dart';
 import 'christmas.dart';
 import 'prints.dart';
 import 'scenery.dart';
@@ -14,7 +13,7 @@ import 'scenery.dart';
 /// Christmas theme. They hang above the title and never blink: each takes
 /// some seconds to come and go.
 class FairyLights extends ConsumerWidget {
-  const FairyLights({super.key, this.left = 0, this.hook = 0, this.moves = false});
+  const FairyLights({super.key, this.left = 0, this.hook = 0, this.busy = false});
 
   /// Where this piece of the string begins, seen from the window's left: the
   /// one over the rail and the one beside it make a single string.
@@ -23,27 +22,26 @@ class FairyLights extends ConsumerWidget {
   /// Where the two meet. The string is hung up there, so that no lamp is cut.
   final double hook;
 
-  /// Whether they may come and go: only over an empty page.
-  final bool moves;
+  /// Whether there is work under them (see [Scenery.busy]).
+  final bool busy;
 
   static const height = 17.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final alive = moves &&
-        ref.watch(appearanceProvider.select((a) => a.motion)) &&
-        !reduceMotion(context) &&
-        TickerMode.valuesOf(context).enabled &&
-        Visibility.of(context);
+    final may = picturesMove(context, ref), night = ref.watch(sceneLightProvider).night;
     return RepaintBoundary(
-      child: CustomPaint(
-        size: const Size(double.infinity, height),
-        painter: _Lights(
-          left: left,
-          hook: hook,
-          night: ref.watch(sceneLightProvider).night,
-          moves: alive,
-          dpr: MediaQuery.devicePixelRatioOf(context),
+      child: ValueListenableBuilder(
+        valueListenable: SceneClock.instance.easy,
+        builder: (context, easy, _) => CustomPaint(
+          size: const Size(double.infinity, height),
+          painter: _Lights(
+            left: left,
+            hook: hook,
+            night: night,
+            moves: may && (easy || !busy),
+            dpr: MediaQuery.devicePixelRatioOf(context),
+          ),
         ),
       ),
     );
@@ -81,10 +79,28 @@ class FairyLights extends ConsumerWidget {
         if (group == null) {
           canvas.drawRect(Rect.fromCenter(center: at - const Offset(0, 2.6), width: 2, height: 2.2), Paint()..color = wire.color);
         }
-        ChristmasArt.lamp(canvas, at, 2.5, n, night, on: group == null ? 0.5 + 0.18 * (n % _groups) : 1);
+        ChristmasArt.lamp(canvas, at, 2.5, n, night, on: group == null ? 0.5 : 1);
       }
     }
     canvas.restore();
+  }
+
+  /// The same as prints, as it burns just now: over all of them lies what is
+  /// brighter, group by group.
+  static void put(Canvas canvas, double width, {required double left, required double hook, required double night, required double dpr}) {
+    void print(int? group, double opacity) => Prints.put(
+          canvas,
+          Prints.of(('lights', left, hook, night, group, width, dpr), Size(width, height + _glow), dpr,
+              (c) => hang(c, width, left: left, hook: hook, night: night, group: group)),
+          Offset.zero,
+          dpr,
+          opacity: opacity,
+        );
+    print(null, 1);
+    for (var g = 0; g < _groups; g++) {
+      final more = ChristmasArt.shine(g, SceneClock.instance.time) - 0.5;
+      if (more > 0.02) print(g, math.min(1, more * 1.8));
+    }
   }
 }
 
@@ -98,22 +114,7 @@ class _Lights extends CustomPainter {
   final double dpr;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const glow = FairyLights._glow;
-    void put(int? group, double opacity) {
-      final print = Prints.of(('lights', left, hook, night, group, size, dpr), Size(size.width, size.height + glow), dpr,
-          (c) => FairyLights.hang(c, size.width, left: left, hook: hook, night: night, group: group));
-      Prints.put(canvas, print, Offset.zero, dpr, opacity: opacity);
-    }
-
-    put(null, 1);
-    // What burns brighter just now lies over it, group by group.
-    if (!moves || !SceneClock.instance.isMoving) return;
-    for (var g = 0; g < FairyLights._groups; g++) {
-      final more = ChristmasArt.shine(g, SceneClock.instance.time) - 0.5;
-      if (more > 0.02) put(g, math.min(1, more * 1.8));
-    }
-  }
+  void paint(Canvas canvas, Size size) => FairyLights.put(canvas, size.width, left: left, hook: hook, night: night, dpr: dpr);
 
   @override
   bool shouldRepaint(_Lights old) =>
@@ -127,7 +128,7 @@ class ShopSign extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sign = Icon(PhosphorIconsBold.firstAidKit, color: Colors.white, size: size);
+    final sign = BrandMark(color: Colors.white, size: size);
     if (ref.watch(placeProvider) != Place.christmas) return sign;
     return Stack(clipBehavior: Clip.none, children: [
       sign,

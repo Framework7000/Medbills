@@ -106,12 +106,41 @@ class SceneSpec {
   int get hashCode => Object.hash(size, horizon, sunLeft, sunRight, sunTop, clear, unit, calm);
 }
 
+/// Something large and soft that sways and breathes: it is printed once, and
+/// then only put a little further on and a little brighter or paler.
+class Veil {
+  const Veil(this.name, this.area, this.draw, this.at);
+  final String name;
+
+  /// The part of the picture it takes up.
+  final Rect area;
+  final void Function(Canvas canvas) draw;
+
+  /// How far it has swayed at a moment (across, down), and how clearly it
+  /// shows.
+  final (double, double, double) Function(double t) at;
+}
+
+/// Something that hangs in the sky, drawn around its middle. It glides down
+/// when a bill grows over the place where it hung.
+class Hung {
+  const Hung(this.name, this.reach, this.at, this.draw);
+  final String name;
+
+  /// How far it goes from its middle, its light included.
+  final double reach;
+  final Offset Function() at;
+  final void Function(Canvas canvas) draw;
+}
+
 /// One place, drawn for one size. Shapes that never change are made once in
 /// the constructor.
 ///
 /// It is drawn in layers. What stands still ([behind], [land]) is printed
-/// once and put on the screen as a photo; only what moves between and before
-/// them ([drift], [alive], [company]) is drawn again as it moves.
+/// once and put on the screen as a photo, and so are the large soft things
+/// that only sway or breathe ([veils]) and those that hang in the sky
+/// ([hung]): they are moved about as they are. Only what is small and moves
+/// by itself ([drift], [alive], [company]) is drawn again.
 abstract class SceneArt {
   SceneArt(this.spec)
       : w = spec.size.width,
@@ -128,14 +157,42 @@ abstract class SceneArt {
   double get horizon => spec.horizon;
   bool get calm => spec.calm;
 
-  /// A height in the open sky: 0 under the words that stand in it (or at the
-  /// top), 1 on the horizon.
-  double up(double p) => lerpDouble(math.min(spec.clear, horizon * 0.72), horizon, p)!;
+  /// Down to here something lies over the sky just now: the words that stand
+  /// in it, or a bill that grows. All that hangs and flies keeps below it.
+  double get covered => math.max(_covered, spec.clear);
+  double _covered = 0;
+  set covered(double down) => _covered = spec.clear == 0 ? 0 : down;
+
+  /// A height in the open sky: 0 under what lies over it (or at the top), 1
+  /// on the horizon.
+  double up(double p) => _up(p, covered);
+  double _up(double p, double covered) => lerpDouble(math.min(covered, horizon * 0.72), horizon, p)!;
+
+  /// How much lower [up] (p) is than under the words alone.
+  @protected
+  double sunk(double p) => up(p) - _up(p, spec.clear);
 
   /// The whole picture in the light of the moment, as it is at [t] seconds,
   /// with the [friends] that live in it.
   void paint(Canvas canvas, SceneLight light, double t, {Friends? friends}) {
     behind(canvas, light);
+    for (final v in veils(light)) {
+      final (dx, dy, shown) = v.at(t);
+      canvas
+        ..saveLayer(v.area.translate(dx, dy), Paint()..color = Color.fromRGBO(0, 0, 0, shown))
+        ..translate(dx, dy);
+      v.draw(canvas);
+      canvas.restore();
+    }
+    twinkle(canvas, light, t);
+    for (final thing in hung(light)) {
+      final at = thing.at();
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy);
+      thing.draw(canvas);
+      canvas.restore();
+    }
     drift(canvas, light, t);
     land(canvas, light);
     alive(canvas, light, t, friends);
@@ -144,6 +201,16 @@ abstract class SceneArt {
 
   /// The sky (or the water) and all that stands still in it.
   void behind(Canvas canvas, SceneLight light);
+
+  /// Large, soft things in it that sway and breathe: a northern light, the
+  /// beams of the sun under water.
+  List<Veil> veils(SceneLight light) => const [];
+
+  /// The stars that twinkle.
+  void twinkle(Canvas canvas, SceneLight light, double t) => twinkling(canvas, light.night, t);
+
+  /// The sun, the moon and whatever else hangs in the sky.
+  List<Hung> hung(SceneLight light) => [?orb(light)];
 
   /// What goes by before the sky, behind the land.
   void drift(Canvas canvas, SceneLight light, double t);
@@ -161,8 +228,9 @@ abstract class SceneArt {
         onGround: (at) => at.dy > floor,
         within: (at, ground) => Offset(
           at.dx.clamp(spec.sunLeft - 10 * u, spec.sunRight + 10 * u),
-          ground ? at.dy.clamp(low.first.dy, h - 6 * u) : at.dy.clamp(math.min(spec.clear + 12 * u, floor - 1), floor),
+          ground ? at.dy.clamp(low.first.dy, h - 6 * u) : at.dy.clamp(math.min(covered + 12 * u, floor - 1), floor),
         ),
+        peekAt: Offset(lerpDouble(spec.sunLeft, spec.sunRight, 0.22)!, math.min(covered + 20 * u, floor)),
       );
 
   // ── Company ─────────────────────────────────────────────────────────────
@@ -175,7 +243,7 @@ abstract class SceneArt {
 
   /// The sky is open from here on down.
   @protected
-  double get open => spec.clear + 6 * u;
+  double get open => covered + 6 * u;
 
   /// Above it the one in the air is at home, below it the one on the ground.
   @protected
@@ -235,7 +303,7 @@ abstract class SceneArt {
 
   /// Where the sun (or, by night, the moon) stands.
   Offset at(double along) {
-    final top = spec.clear > 0 ? math.min(spec.clear + 23 * u, horizon - 14 * u) : spec.sunTop;
+    final top = covered > 0 ? math.min(covered + 23 * u, horizon - 14 * u) : spec.sunTop;
     return Offset(
       lerpDouble(spec.sunLeft, spec.sunRight, along)!,
       horizon + 6 * u - math.sin(math.pi * along) * (horizon + 6 * u - top),
@@ -259,23 +327,25 @@ abstract class SceneArt {
     );
   }
 
-  void sunAndMoon(Canvas canvas, SceneLight light, {Color? halo}) {
+  /// The sun or the moon, with the light around it.
+  @protected
+  Hung? orb(SceneLight light) {
     final r = 10.5 * u;
-    final sun = sunNow(light);
-    if (sun != null) {
-      final low = light.warm;
-      final around = halo ?? blend(const Color(0xFFFFF1BE), const Color(0xFFFFB07C), low);
-      glow(canvas, sun, r * (calm ? 5 : 4.2), around, calm ? 0.26 : 0.6);
-      if (!calm) {
-        canvas.drawCircle(sun, r, Paint()..color = blend(const Color(0xFFFFE88F), const Color(0xFFFFBE6E), low));
-        canvas.drawCircle(sun, r * 0.82, Paint()..color = blend(const Color(0xFFFFF0AE), const Color(0xFFFFCD86), low));
-      }
-      return;
+    if (light.sky.sunAt case final along?) {
+      return Hung('sun', r * 5, () => at(along), (canvas) {
+        final low = light.warm;
+        glow(canvas, Offset.zero, r * (calm ? 5 : 4.2), blend(const Color(0xFFFFF1BE), const Color(0xFFFFB07C), low), calm ? 0.26 : 0.6);
+        if (calm) return;
+        canvas.drawCircle(Offset.zero, r, Paint()..color = blend(const Color(0xFFFFE88F), const Color(0xFFFFBE6E), low));
+        canvas.drawCircle(Offset.zero, r * 0.82, Paint()..color = blend(const Color(0xFFFFF0AE), const Color(0xFFFFCD86), low));
+      });
     }
-    final moon = moonNow(light);
-    if (moon == null || light.night <= 0) return;
-    glow(canvas, moon, r * 3.6, const Color(0xFFBFD3FF), (calm ? 0.12 : 0.3) * light.night);
-    if (!calm) _moon(canvas, moon, r * 0.86, light.sky.moonPhase, light.night);
+    final along = light.sky.moonAt;
+    if (along == null || light.night <= 0) return null;
+    return Hung('moon', r * 3.6, () => at(along), (canvas) {
+      glow(canvas, Offset.zero, r * 3.6, const Color(0xFFBFD3FF), (calm ? 0.12 : 0.3) * light.night);
+      if (!calm) _moon(canvas, Offset.zero, r * 0.86, light.sky.moonPhase, light.night);
+    });
   }
 
   void _moon(Canvas canvas, Offset at, double r, double phase, double shown) {
@@ -307,14 +377,22 @@ abstract class SceneArt {
     ];
   }();
 
-  /// Stars, some brighter than others.
-  void stars(Canvas canvas, double shown) {
+  /// The stars that stand still. Every third one twinkles ([twinkle]).
+  void stars(Canvas canvas, double shown) => _dots(canvas, shown, (i, _) => i % 3 == 0 ? 0 : 0.8);
+
+  /// The others, each in its own time.
+  @protected
+  void twinkling(Canvas canvas, double shown, double t) =>
+      _dots(canvas, shown, (i, phase) => i % 3 == 0 ? 0.55 + 0.45 * math.sin(t * 0.9 + phase) : 0);
+
+  void _dots(Canvas canvas, double shown, double Function(int i, double phase) bright) {
     if (shown <= 0.02) return;
     final paint = Paint();
     for (final (i, (at, r, phase)) in _stars.indexed) {
-      final bright = i % 3 == 0 ? 0.55 + 0.45 * math.sin(phase) : 0.8;
+      final b = bright(i, phase);
+      if (b <= 0) continue;
       final k = among(at);
-      paint.color = const Color(0xFFFFF6E2).withValues(alpha: (calm ? 0.45 : 0.85) * shown * bright * k);
+      paint.color = const Color(0xFFFFF6E2).withValues(alpha: (calm ? 0.45 : 0.85) * shown * b * k);
       canvas.drawCircle(at, r * (0.4 + 0.6 * k), paint);
     }
   }

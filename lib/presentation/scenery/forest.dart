@@ -113,7 +113,6 @@ class ForestArt extends SceneArt {
   void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
     stars(canvas, light.night);
-    sunAndMoon(canvas, light);
   }
 
   @override

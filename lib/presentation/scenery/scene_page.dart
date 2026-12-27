@@ -25,8 +25,9 @@ final cheerProvider = StateProvider<int>((ref) => 0);
 /// from the top. In a plain theme there is just the [child].
 ///
 /// Two live there and keep whoever works here company. A click on the open
-/// picture brings one of them over, and they turn to the mouse. As soon as
-/// there is work to do the picture keeps still (see [SceneClock]).
+/// picture brings one of them over; they have a look at what is new on the
+/// page, and turn to the mouse. Where drawing is not light work the picture
+/// keeps still as soon as there is work to do (see [SceneClock]).
 class ScenePage extends ConsumerStatefulWidget {
   const ScenePage({
     super.key,
@@ -37,6 +38,7 @@ class ScenePage extends ConsumerStatefulWidget {
     this.inset = 0,
     this.answers = true,
     this.moves = true,
+    this.busy = false,
   });
   final Widget child;
 
@@ -44,7 +46,7 @@ class ScenePage extends ConsumerStatefulWidget {
   final double words;
 
   /// Down to here something lies over the sky just now, when that is more
-  /// than [words]: there the picture cannot be clicked.
+  /// than [words]. The sun and all that flies glide below it.
   final double? covered;
 
   /// How wide a panel stands before the right end of the picture.
@@ -56,8 +58,11 @@ class ScenePage extends ConsumerStatefulWidget {
   /// Whether the picture lies open, below [covered], to be clicked on.
   final bool answers;
 
-  /// Whether it may move: only while the page is empty.
+  /// Whether it may move at all.
   final bool moves;
+
+  /// Whether there is work on the page: not on an empty one.
+  final bool busy;
 
   @override
   ConsumerState<ScenePage> createState() => _ScenePageState();
@@ -83,10 +88,16 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     if (down == null || down.pointer != e.pointer) return;
     if ((e.localPosition - down.localPosition).distance > 12 || e.timeStamp - down.timeStamp > const Duration(milliseconds: 450)) return;
     final at = _open(e.localPosition);
-    if (at == null || !widget.moves) return;
+    if (at == null || !widget.moves || (widget.busy && !SceneClock.instance.easy.value)) return;
     _friends.call(at);
     // This click is for them, not work: the picture goes on at once.
     SceneClock.instance.play();
+  }
+
+  @override
+  void didUpdateWidget(ScenePage old) {
+    super.didUpdateWidget(old);
+    if ((widget.covered ?? 0) > (old.covered ?? 0)) _friends.peek();
   }
 
   @override
@@ -117,7 +128,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
             left: -bleed,
             right: 0,
             top: widget.inset,
-            child: IgnorePointer(child: FairyLights(left: (window?.left ?? 0) - bleed, hook: window?.left ?? 0, moves: widget.moves)),
+            child: IgnorePointer(child: FairyLights(left: (window?.left ?? 0) - bleed, hook: window?.left ?? 0, busy: widget.busy)),
           ),
         widget.child,
       ]),
@@ -144,6 +155,8 @@ class _ScenePageState extends ConsumerState<ScenePage> {
           width: window?.width,
           friends: _friends,
           moves: widget.moves,
+          busy: widget.busy,
+          covered: widget.covered ?? widget.words,
           frame: (size) => SceneSpec.page(size, left: left, right: size.width - widget.panel, words: widget.words),
         ),
       ),

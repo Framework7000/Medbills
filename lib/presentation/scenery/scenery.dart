@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueNotifier, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -27,23 +28,42 @@ final sceneLightProvider = Provider<SceneLight>((ref) {
   return SceneLight(Sky.at(now));
 });
 
-/// Moves the picture behind an empty page: one slow clock for all of them.
+/// Moves the pictures: one slow clock for all of them.
 ///
-/// The shop's work comes first. With every key, click and scroll the picture
-/// stands still at once, and moves on only after [quiet]. It stands still
-/// until [start]ed (only main does), while no picture shows, and once nobody
-/// has touched the app for [rest]. Where drawing is slow it goes calmer, and
-/// where that is not enough it stands still for good.
+/// The shop's work comes first, so the clock finds out how long a moving
+/// picture takes to draw on this device. Where it is light work ([easy]) the
+/// picture goes on whatever happens. Elsewhere it stands still with every key,
+/// click and scroll and moves on only after [quiet], goes calmer where drawing
+/// is slow, and where that is not enough stands still for good. It also stands
+/// still until [start]ed (only main does), while no picture shows, and once
+/// nobody has touched the app for [rest].
 class SceneClock extends ChangeNotifier {
-  SceneClock._();
+  SceneClock._() {
+    slowly = _Slowly(this);
+  }
   static final instance = SceneClock._();
 
   static const quiet = Duration(seconds: 4);
-  static const rest = Duration(minutes: 2);
+  static const rest = Duration(minutes: 5);
+
+  /// Whether a moving picture is light work here: under half the time there
+  /// is between two pictures on the screen, with room for all the rest.
+  final easy = ValueNotifier<bool>(false);
+  static const _light = 7.0, _notLight = 10.0;
+
+  /// The same clock at half the pace: for the narrow strips behind titles.
+  late final Listenable slowly;
 
   /// About 16 pictures a second: enough for things that drift. Something
-  /// that comes over gets twice as many for as long as it takes.
-  Duration get step => _step == _normal && _time < _quickTill ? _quick : _step;
+  /// that comes over gets twice as many for as long as it takes, and on a
+  /// computer where it is light work all of it does.
+  Duration get step => _step == _normal && (_time < _quickTill || (easy.value && _plugged)) ? _quick : _step;
+
+  /// A phone lives on its battery.
+  static bool get _plugged => switch (defaultTargetPlatform) {
+        TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux => true,
+        _ => false,
+      };
   Duration _step = _normal;
   static const _normal = Duration(milliseconds: 60),
       _quick = Duration(milliseconds: 32),
@@ -72,7 +92,9 @@ class SceneClock extends ChangeNotifier {
     _took.sort();
     final usual = _took[_took.length ~/ 2];
     _took.clear();
-    if (usual < 12) return;
+    if (usual < _light) easy.value = true;
+    if (usual > _notLight) easy.value = false;
+    if (usual < 12) return _turn();
     _step == _normal && usual < 30 ? _step = _calmer : _tooSlow = true;
     _turn();
   }
@@ -130,6 +152,7 @@ class SceneClock extends ChangeNotifier {
     _still = Duration.zero;
     _step = _normal;
     _tooSlow = false;
+    easy.value = false;
     _quickTill = 0;
     _took.clear();
     _turn();
@@ -154,7 +177,8 @@ class SceneClock extends ChangeNotifier {
   void working() {
     _still = Duration.zero;
     _touched.reset();
-    if (!hasListeners || _tooSlow) return;
+    if (!_wanted || _tooSlow) return;
+    if (easy.value) return _turn();
     _work?.cancel();
     _work = Timer(quiet, _turn);
     if (_timer != null) _turn();
@@ -168,7 +192,7 @@ class SceneClock extends ChangeNotifier {
   }
 
   void _turn() {
-    final go = _started && _shown && !_tooSlow && !_working && hasListeners && _still < rest;
+    final go = _started && _shown && !_tooSlow && (!_working || easy.value) && _wanted && _still < rest;
     final pace = go ? step : null;
     if (pace == _running) return;
     final stops = _running != null && pace == null;
@@ -176,16 +200,22 @@ class SceneClock extends ChangeNotifier {
     _timer?.cancel();
     _timer = pace == null ? null : Timer.periodic(pace, (_) => _tick(pace));
     // As it stands now it is put down as one print.
-    if (stops && hasListeners) notifyListeners();
+    if (stops) notifyListeners();
   }
+
+  /// Somebody shows a picture.
+  bool get _wanted => hasListeners || (slowly as _Slowly).hasListeners;
 
   void _tick(Duration passed) {
     _still += passed;
     if (_still >= rest) return _turn();
     _time += passed.inMilliseconds / 1000;
     notifyListeners();
+    _halves();
     _turn();
   }
+
+  late VoidCallback _halves;
 
   @override
   void addListener(VoidCallback listener) {
@@ -196,8 +226,33 @@ class SceneClock extends ChangeNotifier {
   @override
   void removeListener(VoidCallback listener) {
     super.removeListener(listener);
-    if (!hasListeners) _work?.cancel();
+    if (!_wanted) _work?.cancel();
     _turn();
+  }
+}
+
+class _Slowly extends ChangeNotifier {
+  _Slowly(this._clock) {
+    _clock._halves = _tick;
+  }
+  final SceneClock _clock;
+  bool _second = false;
+
+  void _tick() {
+    if (_second = !_second) notifyListeners();
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _clock._turn();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!_clock._wanted) _clock._work?.cancel();
+    _clock._turn();
   }
 }
 
@@ -212,6 +267,8 @@ class Scenery extends ConsumerStatefulWidget {
     this.width,
     this.friends,
     this.moves = false,
+    this.busy = false,
+    this.covered = 0,
   });
 
   final Place place;
@@ -227,8 +284,15 @@ class Scenery extends ConsumerStatefulWidget {
   /// Who lives in it, if anyone.
   final Friends? friends;
 
-  /// Whether it may move at all: only behind an open, empty page.
+  /// Whether it may move at all.
   final bool moves;
+
+  /// Somebody works before it just now: it goes on only where that is light
+  /// work ([SceneClock.easy]).
+  final bool busy;
+
+  /// Down to here something lies over it (see [SceneArt.covered]).
+  final double covered;
 
   @override
   ConsumerState<Scenery> createState() => _SceneryState();
@@ -236,9 +300,19 @@ class Scenery extends ConsumerStatefulWidget {
 
 class _SceneryState extends ConsumerState<Scenery> {
   final _last = _Standing();
+  final _glide = Glide();
+
+  @override
+  void initState() {
+    super.initState();
+    SceneClock.instance.easy.addListener(_again);
+  }
+
+  void _again() => setState(() {});
 
   @override
   void dispose() {
+    SceneClock.instance.easy.removeListener(_again);
     _last.forget();
     super.dispose();
   }
@@ -247,11 +321,7 @@ class _SceneryState extends ConsumerState<Scenery> {
   Widget build(BuildContext context) {
     // Not behind another page, in a tab that isn't open, or against the
     // wish for stillness.
-    final moves = widget.moves &&
-        ref.watch(appearanceProvider.select((a) => a.motion)) &&
-        !reduceMotion(context) &&
-        TickerMode.valuesOf(context).enabled &&
-        Visibility.of(context);
+    final moves = widget.moves && (!widget.busy || SceneClock.instance.easy.value) && picturesMove(context, ref);
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,
@@ -263,12 +333,81 @@ class _SceneryState extends ConsumerState<Scenery> {
           width: widget.width,
           friends: widget.friends,
           moves: moves,
+          covered: widget.covered,
+          glide: _glide,
           dpr: MediaQuery.devicePixelRatioOf(context),
           last: _last,
         ),
       ),
     );
   }
+}
+
+/// Not behind another page, in a tab that isn't open, or against the wish for
+/// stillness.
+bool picturesMove(BuildContext context, WidgetRef ref) =>
+    ref.watch(appearanceProvider.select((a) => a.motion)) &&
+    !reduceMotion(context) &&
+    TickerMode.valuesOf(context).enabled &&
+    Visibility.of(context);
+
+/// How far down something lies over the sky, following a bill that grows and
+/// shrinks: what hangs there glides, it doesn't jump.
+class Glide {
+  double _from = 0, _to = 0, _since = double.negativeInfinity;
+  static const _takes = 0.7;
+
+  double _at(double t) {
+    final p = ((t - _since) / _takes).clamp(0.0, 1.0);
+    return _from + (_to - _from) * p * p * (3 - 2 * p);
+  }
+
+  /// Where it is at [t] seconds on its way to [goal].
+  double to(double goal, double t) {
+    if (goal != _to) {
+      _from = _at(t);
+      _to = goal;
+      _since = t;
+    }
+    return _at(t);
+  }
+
+  bool moves(double t) => t - _since < _takes;
+
+  /// Where it stands while the picture stands still.
+  double get last => _to;
+}
+
+/// Puts [art] down, the part of it that [shown]: its still layers as prints,
+/// named after [what], and over and between them what moves, as it is at [t].
+void putScene(Canvas canvas, SceneArt art, SceneLight light, double t,
+    {required Rect shown, required double dpr, required Object what, Friends? friends}) {
+  ui.Image layer(String which, Rect part, void Function(Canvas canvas) draw) => Prints.of(
+      (what, art.spec, light, part, dpr, which), part.size, dpr, (c) => draw(c..translate(-part.left, -part.top)));
+  double even(double v) => (v * dpr).roundToDouble() / dpr;
+  canvas
+    ..save()
+    ..clipRect(shown);
+  Prints.put(canvas, layer('behind', shown, (c) => art.behind(c, light)), shown.topLeft, dpr);
+  for (final v in art.veils(light)) {
+    final part = Rect.fromLTRB(v.area.left.floorToDouble(), v.area.top.floorToDouble(), v.area.right, v.area.bottom);
+    if (!part.overlaps(shown.inflate(20 * art.u))) continue;
+    final (dx, dy, clear) = v.at(t);
+    Prints.put(canvas, layer(v.name, part, v.draw), part.topLeft + Offset(dx, dy), dpr, opacity: clear);
+  }
+  art.twinkle(canvas, light, t);
+  for (final thing in art.hung(light)) {
+    final reach = thing.reach.ceilToDouble(), at = thing.at();
+    final print = Prints.of((what, art.spec, light, dpr, thing.name), Size.square(reach * 2), dpr, (c) => thing.draw(c..translate(reach, reach)));
+    Prints.put(canvas, print, Offset(even(at.dx - reach), even(at.dy - reach)), dpr);
+  }
+  art.drift(canvas, light, t);
+  final landTop = (art.landTop.clamp(0, shown.height - 1) * dpr).floor() / dpr;
+  final low = Rect.fromLTRB(shown.left, landTop, shown.right, shown.bottom);
+  Prints.put(canvas, layer('land', low, (c) => art.land(c, light)), low.topLeft, dpr);
+  art.alive(canvas, light, t, friends);
+  if (friends != null) art.company(canvas, light, t, friends);
+  canvas.restore();
 }
 
 /// The picture as it stood when it last stopped, with everyone in it.
@@ -301,6 +440,8 @@ class _ScenePainter extends CustomPainter {
     required this.width,
     required this.friends,
     required this.moves,
+    required this.covered,
+    required this.glide,
     required this.dpr,
     required this.last,
   }) : super(repaint: moves ? SceneClock.instance : null);
@@ -312,6 +453,8 @@ class _ScenePainter extends CustomPainter {
   final double? width;
   final Friends? friends;
   final bool moves;
+  final double covered;
+  final Glide glide;
   final double dpr;
   final _Standing last;
 
@@ -320,45 +463,32 @@ class _ScenePainter extends CustomPainter {
     if (size.isEmpty) return;
     final spec = frame(Size(width ?? size.width, size.height)), art = place.art(spec), clock = SceneClock.instance;
     final shown = Offset(left, 0) & size;
-
-    // The two layers that stand still, as prints of the part that shows.
-    final landTop = (art.landTop.clamp(0, size.height - 1) * dpr).floor() / dpr;
-    ui.Image layer(String which, Rect part, void Function(Canvas canvas) draw) =>
-        Prints.of((place, spec, light, part, dpr, which), part.size, dpr, (c) => draw(c..translate(-part.left, -part.top)));
-    void whole(Canvas canvas, double t) {
-      Prints.put(canvas, layer('behind', shown, (c) => art.behind(c, light)), shown.topLeft, dpr);
+    void whole(Canvas canvas) {
       canvas
         ..save()
-        ..clipRect(shown);
-      art.drift(canvas, light, t);
-      canvas.restore();
-      final low = Rect.fromLTRB(shown.left, landTop, shown.right, shown.bottom);
-      Prints.put(canvas, layer('land', low, (c) => art.land(c, light)), low.topLeft, dpr);
-      canvas
-        ..save()
-        ..clipRect(shown);
-      art.alive(canvas, light, t, friends);
-      if (friends != null) art.company(canvas, light, t, friends!);
+        ..translate(-left, 0);
+      putScene(canvas, art, light, clock.time, shown: shown, dpr: dpr, what: place, friends: friends);
       canvas.restore();
     }
 
     if (moves && clock.isMoving) {
+      art.covered = glide.to(covered, clock.time);
       if (friends != null) {
         art.meet(friends!, clock.time);
-        if (friends!.busy(clock.time)) clock.hurry();
+        if (friends!.busy(clock.time) || glide.moves(clock.time)) clock.hurry();
       }
-      canvas
-        ..save()
-        ..translate(-left, 0);
-      whole(canvas, clock.time);
-      canvas.restore();
-      return;
+      return whole(canvas);
     }
     // One photo of it all. A page that never moves shares it with others.
-    final print = friends == null
-        ? layer('whole', shown, (c) => art.paint(c, light, SceneClock.firstTime))
-        : last.of((place, spec, light, shown, dpr, clock.time),
-            () => Prints.make(size, dpr, (c) => whole(c..translate(-left, 0), clock.time)));
+    final ui.Image print;
+    if (friends == null) {
+      art.covered = 0;
+      print = Prints.of((place, spec, light, shown, dpr, 'whole'), size, dpr,
+          (c) => art.paint(c..translate(-left, 0), light, SceneClock.firstTime));
+    } else {
+      art.covered = glide.last;
+      print = last.of((place, spec, light, shown, dpr, clock.time), () => Prints.make(size, dpr, whole));
+    }
     Prints.put(canvas, print, Offset.zero, dpr);
   }
 
@@ -371,5 +501,6 @@ class _ScenePainter extends CustomPainter {
       old.width != width ||
       old.friends != friends ||
       old.moves != moves ||
+      old.covered != covered ||
       old.dpr != dpr;
 }

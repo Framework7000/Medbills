@@ -668,7 +668,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           panel: panel,
           inset: MediaQuery.paddingOf(context).top,
           answers: _query.isEmpty,
-          moves: _query.isEmpty && rows == 0,
+          busy: _query.isNotEmpty || rows > 0,
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,

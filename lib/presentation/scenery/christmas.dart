@@ -140,10 +140,25 @@ class ChristmasArt extends SceneArt {
   @override
   void behind(Canvas canvas, SceneLight light) {
     sky(canvas, light, _top, words, _low);
-    if (!calm) _aurora(canvas, light);
     stars(canvas, light.night);
-    sunAndMoon(canvas, light);
   }
+
+  /// A faint northern light, on dark nights: two curtains that sway and
+  /// breathe, the one while the other rests.
+  @override
+  List<Veil> veils(SceneLight light) => [
+        if (!calm && light.night >= 0.3 && h - horizon >= 24 * u)
+          for (final part in const [0, 1])
+            Veil(
+              'aurora$part',
+              Rect.fromLTRB(-14 * u, up(0.12) - sunk(0.12) - 68 * u, w + 14 * u, up(0.3) - sunk(0.3) + 68 * u),
+              (canvas) => _aurora(canvas, light, part),
+              (t) {
+                final sway = wave(t, 37 + part * 9, part * 2.6);
+                return (sway * 9 * u, sway * 5 * u + sunk(0.2), 0.72 + 0.28 * wave(t, 17 + part * 4, part * 2.9));
+              },
+            ),
+      ];
 
   @override
   void drift(Canvas canvas, SceneLight light, double t) =>
@@ -190,19 +205,17 @@ class ChristmasArt extends SceneArt {
     if (friends == null) _snowfall(canvas, light, t);
   }
 
-  /// A faint northern light, on dark nights.
-  void _aurora(Canvas canvas, SceneLight light) {
-    if (light.night < 0.3 || h - horizon < 24 * u) return;
+  /// Every second light of it.
+  void _aurora(Canvas canvas, SceneLight light, int part) {
     final n = math.max(4, (w / (86 * u)).round());
     for (final (row, (y, color, a)) in const [(0.12, Color(0xFF45E0A0), 0.17), (0.3, Color(0xFF5B9BF5), 0.13)].indexed) {
-      for (var i = 0; i <= n; i++) {
-        final sway = math.sin(i * 1.1 + row * 2);
+      for (var i = (part + row) % 2; i <= n; i += 2) {
         canvas
           ..save()
-          ..translate((i + 0.3 * row) * w / n + sway * 9 * u, up(y) + math.sin(i * 1.25 + row * 2.2) * 17 * u + sway * 5 * u)
+          ..translate((i + 0.3 * row) * w / n, up(y) - sunk(y) + math.sin(i * 1.25 + row * 2.2) * 17 * u)
           ..rotate(-0.34 + 0.16 * math.sin(i * 1.7))
           ..scale(1.25, 0.36);
-        glow(canvas, Offset.zero, 74 * u, color, a * light.night * (0.72 + 0.28 * math.sin(i * 2.3)));
+        glow(canvas, Offset.zero, 74 * u, color, a * light.night);
         canvas.restore();
       }
     }
@@ -455,6 +468,9 @@ class ChristmasArt extends SceneArt {
       if (more <= 0) continue;
       canvas.drawCircle(_treeAt + at * k, 2.3 * k, paint..color = lamps[i % lamps.length].withValues(alpha: more * (1 + light.night)));
     }
+    // The star on top beats slowly.
+    glow(canvas, _treeAt + const Offset(0, -54) * k, 17 * k, const Color(0xFFFFE28A),
+        (0.12 + 0.16 * light.night) * (0.5 + 0.5 * wave(t, 5.2)));
   }
 
   /// One small coloured lamp, burning as brightly as [on] says.

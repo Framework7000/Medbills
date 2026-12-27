@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -230,6 +231,45 @@ void main() {
       clock.stop();
     });
 
+    testWidgets('but goes on where it is light work', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      clock.start();
+      await tester.pumpWidget(page());
+      await tester.pump(SceneClock.quiet);
+      final usual = clock.step;
+      void frames(int ms) {
+        for (var i = 0; i < 24; i++) {
+          clock.drew(Duration(milliseconds: ms));
+        }
+      }
+
+      frames(9);
+      expect(clock.easy.value, isFalse, reason: 'not light enough to go on while somebody types');
+      frames(4);
+      expect(clock.easy.value, isTrue);
+      expect(clock.step, lessThan(usual), reason: 'and smoother, at a counter');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      expect(clock.isMoving, isTrue);
+      // The strips behind titles go at half the pace.
+      var whole = 0, half = 0;
+      void count() => whole++;
+      void countHalf() => half++;
+      clock.addListener(count);
+      clock.slowly.addListener(countHalf);
+      await tester.pump(clock.step * 40);
+      expect(whole, 40);
+      expect(half, 20);
+      clock.removeListener(count);
+      clock.slowly.removeListener(countHalf);
+      // It has become heavy: work comes first again.
+      frames(11);
+      expect(clock.easy.value, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      expect(clock.isMoving, isFalse);
+      clock.stop();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('and rests when nobody has touched the app for a while', (tester) async {
       clock.start();
       await tester.pumpWidget(page());
@@ -427,7 +467,7 @@ void main() {
 
     testWidgets('Christmas brings lights, snow and a hat, and takes them along again', (tester) async {
       final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'christmas'});
-      final hat = find.descendant(of: find.byType(ShopSign), matching: find.byType(CustomPaint));
+      final hat = find.descendant(of: find.byType(ShopSign), matching: find.byType(Positioned));
       expect(find.byType(FairyLights), findsWidgets);
       expect(hat, findsOneWidget);
       app.read(appearanceProvider.notifier).setPalette(AppPalette.forest);
@@ -522,26 +562,29 @@ void main() {
       });
     }
 
-    testWidgets('in a place the medicines come over the picture, which then stands still', (tester) async {
+    testWidgets('in a place the medicines come over the picture, and what hangs in the sky goes below them', (tester) async {
       final app = await open(tester, const Size(1366, 768), {'appearance.palette': 'sea'});
       Scenery behind() => tester
           .widgetList<Scenery>(find.byType(Scenery))
           .firstWhere((s) => s.friends != null && s.width == 1366);
       expect(find.text('New bill'), findsOneWidget);
-      expect(behind().moves, isTrue);
+      expect(behind().busy, isFalse);
+      final words = behind().covered;
       final stock = app.read(stockIndexProvider).value!.values.where((s) => s.sellableUnits > 0).take(4).toList();
       for (final s in stock) {
         app.read(cartProvider.notifier).addMedicine(s.medicine, s.batches, 1);
       }
       await tester.pumpAndSettle();
       expect(find.text('New bill'), findsNothing);
-      expect(behind().moves, isFalse, reason: 'there is a bill to make');
+      expect(behind().busy, isTrue, reason: 'there is a bill to make');
+      expect(behind().covered, greaterThan(words), reason: 'the sun stands below it');
       app.read(cartProvider.notifier).clear();
       await tester.pumpAndSettle();
-      expect(behind().moves, isTrue);
+      expect(behind().busy, isFalse);
+      expect(behind().covered, words);
       await tester.enterText(find.byType(TextField).first, 'a');
       await tester.pumpAndSettle();
-      expect(behind().moves, isFalse, reason: 'somebody searches');
+      expect(behind().busy, isTrue, reason: 'somebody searches');
       expect(tester.takeException(), isNull);
     });
 
