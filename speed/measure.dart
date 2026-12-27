@@ -14,6 +14,7 @@ import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,8 +32,10 @@ import 'package:nuskha_pms/domain/services/checkout_engine.dart';
 import 'package:nuskha_pms/domain/services/invoice_number.dart';
 import 'package:nuskha_pms/presentation/app.dart';
 import 'package:nuskha_pms/presentation/home_shell.dart';
+import 'package:nuskha_pms/presentation/inventory/inventory_screen.dart' show MedicineDetailScreen;
 import 'package:nuskha_pms/presentation/sales/invoice_view.dart';
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
+import 'package:nuskha_pms/presentation/widgets/wheel_glide.dart';
 import 'package:nuskha_pms/state/appearance.dart';
 import 'package:nuskha_pms/state/providers.dart';
 
@@ -283,7 +286,7 @@ Future<void> main() async {
   final t0 = dev.Timeline.now;
   final launched = int.tryParse(env['SPEED_START'] ?? '');
   if (launched != null) say('from the click to the first line of the app ${wall(t0) ~/ 1000 - launched} ms');
-  WidgetsFlutterBinding.ensureInitialized();
+  ShopBinding.ensureInitialized();
   final look = Appearance(palette: AppPalette.fromName(env['PLACE'] ?? 'christmas'), motion: env['STILL'] != '1');
   final gz = await rootBundle.load('assets/catalogue/india.tsv.gz');
   final aliases = await rootBundle.loadString('assets/catalogue/aliases.tsv');
@@ -442,6 +445,20 @@ Future<void> main() async {
     await tester.fling(find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.vertical).last, const Offset(0, -500), 3000);
     await settle(900);
   });
+  await run('mouse wheel over the stock', () async {
+    final list = find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.vertical).last;
+    final at = tester.getCenter(list);
+    for (var i = 0; i < 24; i++) {
+      GestureBinding.instance.handlePointerEvent(PointerScrollEvent(kind: PointerDeviceKind.mouse, position: at, scrollDelta: Offset(0, i < 14 ? 100 : -100)));
+      await settle(i % 6 == 5 ? 350 : 70);
+    }
+  });
+  await run('stock, only what is low', () async {
+    await tester.tap(find.byType(ChoiceChip).at(1));
+    await settle(500);
+    await tester.tap(find.byType(ChoiceChip).at(0));
+    await settle(500);
+  });
   await run('searching the stock', () async {
     final fields = find.byType(EditableText).evaluate().toList();
     final field = tester.state<EditableTextState>(find.byWidget(fields.first.widget));
@@ -450,6 +467,15 @@ Future<void> main() async {
       await settle(150);
     }
   });
+  await run('a medicine of the stock', () async {
+    await tester.tap(find.descendant(of: find.byType(ListView), matching: find.byType(ListTile)).hitTestable().first);
+    await settle(900);
+  });
+  await run('and back to the stock', () async {
+    Navigator.of(tester.element(find.byType(MedicineDetailScreen))).pop();
+    await settle(400);
+  });
+  say('the picture goes on while somebody works: ${SceneClock.instance.easy.value}, step ${SceneClock.instance.step.inMilliseconds} ms');
   say('memory ${(ProcessInfo.currentRss / 1048576).round()} MB');
   exit(0);
 }
