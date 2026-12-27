@@ -14,6 +14,10 @@ slow as a shop's (`shop.mjs`), and says how long it stood still.
 To compare with an older version see `speed.yml`; one from before 1.7.0 has no
 `ShopBinding`: write `WidgetsFlutterBinding` there.
 
+`seams.dart` draws every place in many sizes with the engine an Android phone
+has and looks for rows, columns and points that don't belong there (job
+`android-pictures`).
+
 On your own machine:
 
     flutter build windows --release -t speed/measure.dart

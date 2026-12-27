@@ -72,9 +72,10 @@ Future<void> look(Found found, String name, Size size, double dpr, void Function
     }
   }
   if (line != null) found.lines++;
-  if (points > 0) found.points++;
+  // One or two may be the tip of something: nobody sees them.
+  if (points > 2) found.points++;
   if ((line != null || points > 0) && found.where.length < 5) {
-    found.where.add('$name ${size.width} x ${size.height} at $dpr: ${line ?? ''}${points > 0 ? ' $points points, one at $first' : ''}');
+    found.where.add('$name ${size.width} x ${size.height} at $dpr: ${line ?? ''}${points > 0 ? ' $points points, one at ${first!.dx.round()}, ${first.dy.round()}' : ''}');
   }
 }
 

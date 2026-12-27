@@ -112,8 +112,9 @@ jobs:
           if ($app.HasExited) { Write-Host "the app closed by itself, exit code $($app.ExitCode)" } else { Stop-Process -Id $app.Id -Force }
           if (-not $ended -or -not (Select-String -Path "$shop\shop.log" -Pattern "^done: all right" -Quiet)) { throw "something is wrong" }
 
-  # The pictures of the places, drawn by the engine an Android phone has: no
-  # stray lines or points in them (speed/seams.dart).
+  # An Android phone: photos of every page (artifact "android-tour"), and the
+  # pictures of the places drawn by its own engine, without stray lines or
+  # points (speed/tour.dart and seams.dart).
   android-pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -128,18 +129,29 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter build apk --release --target-platform android-x64 -t speed/seams.dart
+      - run: |
+          for what in tour seams; do
+            flutter build apk --release --target-platform android-x64 -t speed/$what.dart
+            mv build/app/outputs/flutter-apk/app-release.apk $what.apk
+          done
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Look for stray lines
+      - name: Walk through the app and look for stray lines
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
-          disable-animations: true
+          profile: pixel_6
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back emulated -gpu swiftshader_indirect
-          script: bash .github/scripts/android_seams.sh build/app/outputs/flutter-apk/app-release.apk
+          script: |
+            bash speed/android_tour.sh tour.apk
+            bash speed/android_seams.sh seams.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-tour
+          path: tour
