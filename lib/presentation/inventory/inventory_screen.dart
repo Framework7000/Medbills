@@ -431,7 +431,7 @@ class _BatchCard extends ConsumerWidget {
                           const Pill('Expired', foreground: AppColors.danger, background: AppColors.dangerContainer)
                         else if (days <= StockSummary.expiringSoonDays)
                           Pill(
-                            '$days days left',
+                            '$days day${days == 1 ? '' : 's'} left',
                             foreground: AppColors.warning,
                             background: AppColors.warningContainer,
                           ),

@@ -23,7 +23,7 @@ String describeScannedCode(ScannedCode code, {String? medicineName}) {
         '${code.docTypeLabel} ${code.docNo}'.trim(),
         if (code.docDate != null) DateFormat('d MMM yyyy').format(code.docDate!),
         if (code.totalPaise != null) '₹${money.format(code.totalPaise! / 100)}',
-        if (code.itemCount != null) '${code.itemCount} items',
+        if (code.itemCount != null) '${code.itemCount} item${code.itemCount == 1 ? '' : 's'}',
       ].join(' · ');
     case PackCode():
       return [

@@ -250,7 +250,7 @@ Future<void> _sendBillFromQr(BuildContext context, WidgetRef ref, EInvoiceCode b
             billTotalPaise: bill.totalPaise,
           ),
           ocrText: 'GST e-invoice QR read on ${DeviceFeatures.label}'
-              '${bill.itemCount == null ? '' : ' · ${bill.itemCount} items'}'
+              '${bill.itemCount == null ? '' : ' · ${bill.itemCount} item${bill.itemCount == 1 ? '' : 's'}'}'
               '${bill.irn.isEmpty ? '' : ' · IRN ${bill.irn}'}',
         );
     if (context.mounted) {

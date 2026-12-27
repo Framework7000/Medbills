@@ -470,7 +470,7 @@ class DistributorScreen extends ConsumerWidget {
                 title: Text(b.billNumber.isEmpty ? _dates.format(b.billDate) : 'Bill ${b.billNumber}'),
                 subtitle: '${_dates.format(b.billDate)} · ${b.isCredit ? 'Udhaar' : 'Cash'}${b.isOpening ? ' · old bill' : ''}'
                     '${balances[b.id] == null ? '' : balances[b.id]!.isPaid ? ' · paid' : ' · ${formatRupees(balances[b.id]!.balancePaise)} left'
-                        '${balances[b.id]!.isOverdueAt(now) ? ' (${balances[b.id]!.daysOverdue(now)} days late)' : ''}'}',
+                        '${balances[b.id]!.isOverdueAt(now) ? ' (${balances[b.id]!.daysOverdue(now)} day${balances[b.id]!.daysOverdue(now) == 1 ? '' : 's'} late)' : ''}'}',
                 trailing: Text(formatRupees(b.totalPaise), style: text.titleSmall),
               ),
           ]),

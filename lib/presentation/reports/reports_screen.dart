@@ -484,7 +484,7 @@ class _ReportBody extends ConsumerWidget {
           ],
           const SizedBox(height: Space.m),
           StatGrid(children: [
-            StatTile(label: 'Net sales', icon: PhosphorIconsBold.receipt, paise: t.netSalesPaise, caption: '${t.bills} bills'),
+            StatTile(label: 'Net sales', icon: PhosphorIconsBold.receipt, paise: t.netSalesPaise, caption: '${t.bills} bill${t.bills == 1 ? '' : 's'}'),
             StatTile(
               label: 'Gross profit',
               icon: PhosphorIconsBold.trendUp,
