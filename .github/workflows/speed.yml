@@ -129,9 +129,11 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # Twice, in case a download breaks off.
       - run: |
           for what in tour seams; do
-            flutter build apk --release --target-platform android-x64 -t speed/$what.dart
+            build() { flutter build apk --release --target-platform android-x64 -t speed/$what.dart; }
+            build || { sleep 30; build; }
             mv build/app/outputs/flutter-apk/app-release.apk $what.apk
           done
       - name: Enable KVM for the emulator
