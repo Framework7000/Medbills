@@ -15,6 +15,10 @@ abstract final class Prints {
   static final _kept = <Object, _Print>{};
   static int _bytes = 0;
 
+  /// How many were made: each is work, so it happens once.
+  @visibleForTesting
+  static int made = 0;
+
   /// The print called [key]; made with [draw] the first time it is wanted.
   static ui.Image of(Object key, Size size, double dpr, void Function(Canvas canvas) draw) {
     final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
@@ -23,6 +27,7 @@ abstract final class Prints {
       _kept[key] = found..used = now; // the youngest again
       return found.image;
     }
+    made++;
     final print = _Print(make(size, dpr, draw), now);
     _kept[key] = print;
     _bytes += print.bytes;

@@ -306,7 +306,7 @@ class _RailTop extends StatelessWidget {
             )
           else
             SceneStrip(place: place, edge: AppColors.surface, words: false),
-          if (place == Place.christmas) Positioned(left: 0, right: 0, top: 0, child: FairyLights(hook: screen)),
+          if (place == Place.christmas) Positioned(left: 0, right: 0, top: 0, child: FairyLights(hook: screen, busy: true)),
           const Padding(padding: EdgeInsets.only(right: under), child: Center(child: ShopSign())),
         ]);
       }),

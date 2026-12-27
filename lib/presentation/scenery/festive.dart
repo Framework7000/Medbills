@@ -106,7 +106,7 @@ class FairyLights extends ConsumerWidget {
 
 class _Lights extends CustomPainter {
   _Lights({required this.left, required this.hook, required this.night, required this.moves, required this.dpr})
-      : super(repaint: moves ? SceneClock.instance : null);
+      : super(repaint: moves ? SceneClock.instance.slowly : null);
   final double left;
   final double hook;
   final double night;

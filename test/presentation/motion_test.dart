@@ -201,7 +201,7 @@ void main() {
       frames(60, ms: 40);
       expect(guard.slow.value, isTrue);
       await Future<void>.delayed(Duration.zero);
-      expect((await SharedPreferences.getInstance()).getInt('device.slow'), 1);
+      expect((await SharedPreferences.getInstance()).getInt('device.slow'), 2);
     });
   });
 

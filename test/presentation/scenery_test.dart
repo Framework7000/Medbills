@@ -16,6 +16,7 @@ import 'package:nuskha_pms/presentation/scenery/festive.dart';
 import 'package:nuskha_pms/presentation/scenery/friends.dart';
 import 'package:nuskha_pms/presentation/scenery/light.dart';
 import 'package:nuskha_pms/presentation/scenery/places.dart';
+import 'package:nuskha_pms/presentation/scenery/prints.dart';
 import 'package:nuskha_pms/presentation/scenery/scene_page.dart';
 import 'package:nuskha_pms/presentation/scenery/scenery.dart';
 import 'package:nuskha_pms/presentation/scenery/top_bar.dart';
@@ -314,6 +315,34 @@ void main() {
       expect(clock.isMoving, isFalse, reason: 'and not again');
       clock.stop();
     });
+  });
+
+  testWidgets('a picture that moves is put together from what is already printed', (tester) async {
+    for (final place in Place.values) {
+      for (final hour in const [2, 7, 13, 20]) {
+        final light = at(hour);
+        for (final spec in [
+          SceneSpec.page(const Size(1366, 768), left: 88, words: 270),
+          SceneSpec.bar(const Size(1366, 65)),
+        ]) {
+          final art = place.art(spec), shown = Offset.zero & spec.size;
+          void draw(double t, double covered) {
+            final recorder = ui.PictureRecorder();
+            art.covered = covered;
+            putScene(Canvas(recorder), art, light, t, shown: shown, dpr: 1.25, what: 'test');
+            recorder.endRecording().dispose();
+          }
+
+          draw(40, 0);
+          final made = Prints.made;
+          for (var i = 1; i < 60; i++) {
+            draw(40 + i * 0.37, 270 + i * 3.7); // a bill grows meanwhile
+          }
+          expect(Prints.made, made, reason: '${place.name} at $hour');
+        }
+      }
+    }
+    Prints.clear();
   });
 
   Future<ProviderContainer> open(WidgetTester tester, Size size, Map<String, Object> saved) async {

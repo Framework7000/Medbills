@@ -168,9 +168,14 @@ abstract class SceneArt {
   double up(double p) => _up(p, covered);
   double _up(double p, double covered) => lerpDouble(math.min(covered, horizon * 0.72), horizon, p)!;
 
-  /// How much lower [up] (p) is than under the words alone.
+  /// The same with nothing over the sky but the words: for prints, which must
+  /// not be made anew while a bill grows.
   @protected
-  double sunk(double p) => up(p) - _up(p, spec.clear);
+  double bare(double p) => _up(p, spec.clear);
+
+  /// How much lower things hang just now than they would there.
+  @protected
+  double sunk(double p) => up(p) - bare(p);
 
   /// The whole picture in the light of the moment, as it is at [t] seconds,
   /// with the [friends] that live in it.

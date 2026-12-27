@@ -151,7 +151,7 @@ class ChristmasArt extends SceneArt {
           for (final part in const [0, 1])
             Veil(
               'aurora$part',
-              Rect.fromLTRB(-14 * u, up(0.12) - sunk(0.12) - 68 * u, w + 14 * u, up(0.3) - sunk(0.3) + 68 * u),
+              Rect.fromLTRB(-14 * u, bare(0.12) - 68 * u, w + 14 * u, bare(0.3) + 68 * u),
               (canvas) => _aurora(canvas, light, part),
               (t) {
                 final sway = wave(t, 37 + part * 9, part * 2.6);
@@ -212,7 +212,7 @@ class ChristmasArt extends SceneArt {
       for (var i = (part + row) % 2; i <= n; i += 2) {
         canvas
           ..save()
-          ..translate((i + 0.3 * row) * w / n, up(y) - sunk(y) + math.sin(i * 1.25 + row * 2.2) * 17 * u)
+          ..translate((i + 0.3 * row) * w / n, bare(y) + math.sin(i * 1.25 + row * 2.2) * 17 * u)
           ..rotate(-0.34 + 0.16 * math.sin(i * 1.7))
           ..scale(1.25, 0.36);
         glow(canvas, Offset.zero, 74 * u, color, a * light.night);

@@ -18,7 +18,7 @@ class SpeedGuard {
   final slow = ValueNotifier<bool>(false);
 
   /// Goes up when the app has become faster: every device gets a new chance.
-  static const _round = 1;
+  static const _round = 2;
   static const _key = 'device.slow';
 
   /// A frame that takes longer than this is late for the screen, and then

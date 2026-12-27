@@ -60,7 +60,7 @@ class SpaceArt extends SceneArt {
 
   @override
   List<Veil> veils(SceneLight light) => [
-        Veil('nebula', Rect.fromLTRB(-10 * u, up(0.22) - sunk(0.22) - 62 * u, w + 10 * u, up(0.42) - sunk(0.42) + 62 * u),
+        Veil('nebula', Rect.fromLTRB(-10 * u, bare(0.22) - 62 * u, w + 10 * u, bare(0.42) + 62 * u),
             (canvas) => _nebula(canvas, light), (t) => (wave(t, 60) * 6 * u, sunk(0.33), 0.86 + 0.14 * wave(t, 19))),
       ];
 
@@ -114,7 +114,7 @@ class SpaceArt extends SceneArt {
       ]) {
         canvas
           ..save()
-          ..translate((i + dx) * w / n, up(dy) - sunk(dy))
+          ..translate((i + dx) * w / n, bare(dy))
           ..rotate(-0.22)
           ..scale(1.9, 0.62);
         glow(canvas, Offset.zero, 78 * u, color, a * k);

@@ -44,7 +44,7 @@ class SceneClock extends ChangeNotifier {
   static final instance = SceneClock._();
 
   static const quiet = Duration(seconds: 4);
-  static const rest = Duration(minutes: 5);
+  static Duration get rest => _plugged ? const Duration(minutes: 5) : const Duration(minutes: 2);
 
   /// Whether a moving picture is light work here: under half the time there
   /// is between two pictures on the screen, with room for all the rest.
@@ -59,7 +59,7 @@ class SceneClock extends ChangeNotifier {
   /// computer where it is light work all of it does.
   Duration get step => _step == _normal && (_time < _quickTill || (easy.value && _plugged)) ? _quick : _step;
 
-  /// A phone lives on its battery.
+  /// A phone lives on its battery: there it goes slower and rests sooner.
   static bool get _plugged => switch (defaultTargetPlatform) {
         TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux => true,
         _ => false,

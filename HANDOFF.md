@@ -3,6 +3,23 @@
 Read this first, then `README.md`. Branch: `claude/medbills-repo-t8ueeh`
 (GitHub: Framework7000/Medbills). Everything below is pushed.
 
+## 27 Dec 2026: 1.7.0 — new icon; movement is back, and light
+
+- New app icon (bill + capsule) on every device, in the installer and as the
+  mark inside the app: `scripts/app_icon.js`, `widgets/brand_mark.dart`.
+- Aryan: "achha dikhna chahiye aur lag nahi karna chahiye". What 1.6.0 had
+  dropped is back in a form that costs little: pages and rows come up out of
+  the page's colour (a veil, no fading), amounts count up, the saved bill
+  slides out, a medicine's icon flies to its page, the mouse wheel glides.
+- The picture goes on behind an open bill where the clock finds it light work
+  (`SceneClock.easy`); on a slow machine it keeps still as in 1.6.0.
+- Measured on Windows without a graphics card (`speed/`), everything moving:
+  a frame takes 3 to 5 ms of the 16 there are, 0 to 2 late ones in a step
+  (Settings opened for the first time: 5), typing and scrolling none. A bill
+  of five medicines is saved in 0.2 s, and the app never stands still.
+- On a phone a message no longer lies over the next section's button.
+- Not tried on the shop's own laptop and phone.
+
 ## 26 Dec 2026: 1.6.0 — fast (rules and reasons: CLAUDE.md, "Speed")
 
 - Yash bhaiya: "slow ho gaya" after the Christmas theme. Two causes, both

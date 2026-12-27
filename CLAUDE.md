@@ -95,7 +95,7 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   `git config --global --add safe.directory /home/user/flutter`.
 - `flutter analyze` → must say "No issues found!".
 - Tests as CI runs them: `flutter test $(ls -d test/*/ | grep -v -e _e2e -e _shots)`
-  (517 tests, all must pass; run `test/domain test/data test/state` and
+  (528 tests, all must pass; run `test/domain test/data test/state` and
   `test/presentation` side by side, it halves the wait).
 - Firestore rules in the real emulator:
   `cd firestore_rules_test && npx --yes firebase-tools@13 emulators:exec --project medbills-176df --only firestore "node rules_test.mjs"`
@@ -149,10 +149,17 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   "New supplier bill" pop-up on the counter), screens per area
   (billing, sales, inventory, purchases, accounts, reports, settings, scan,
   customers), `widgets/common.dart` (SectionHeader, MedicineIcon,
-  EmptyState, AsyncBody, Pill…), `widgets/charts.dart` (own charts).
+  EmptyState, AsyncBody, Pill…), `widgets/charts.dart` (own charts),
+  `widgets/motion.dart` (all light movement), `widgets/wheel_glide.dart` (the
+  mouse wheel), `widgets/brand_mark.dart` (the app's mark in one colour).
 - `firestore.rules` + `firestore_rules_test/`: rules proven in the emulator.
 - `speed/`: the app that measures how fast this one is; no part of a release.
 - `scripts/`: admin scripts; need the service-account key **by path only**.
+  `scripts/app_icon.js` is the **app icon** (a bill with a capsule before it,
+  27 Dec 2026): change the drawing there and run `node scripts/app_icon.js`; it
+  writes all icon files (Windows .ico with 15 sizes, small ones drawn apart;
+  Android for every shape and in one colour; Mac, iPhone, web; the installer's
+  pictures). Then change `brand_mark.dart` to match.
 
 ## Features (what exists)
 
@@ -256,14 +263,23 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
   tests started side by side then spoil `build/unit_test_assets`, and the
   first test of every file fails with "ink_sparkle.frag". Cure: remove
   `build/unit_test_assets`.
-- The clock stands still until `main()` starts it: tests never move. **As soon
-  as somebody works (a key, a click, a scroll) the picture stands still**, and
-  it goes on 4 seconds later, only on an empty bill. It rests after 2 minutes
-  without a touch, while hidden, with "remove animations" or the Settings
-  switch off, and slows down or stops on a slow machine.
+- The clock (`SceneClock`) stands still until `main()` starts it: tests never
+  move. It measures what a moving picture costs on this device. **Where that is
+  light work (`easy`, under 7 ms) the picture goes on while somebody works**,
+  behind an open bill and in the strips behind titles (at half the pace).
+  Elsewhere it stands still with every key, click and scroll for 4 seconds and
+  moves only on an empty bill. It rests after 5 minutes without a touch (a
+  phone: 2), while hidden, with "remove animations" or the Settings switch off,
+  and slows down or stops on a slow machine.
+- The sun, the moon and all that flies keep below a bill that grows
+  (`SceneArt.covered`, `Glide`); the friend in the air comes to look at a new
+  medicine, at most every 18 seconds.
 - What stands still is a photo (`prints.dart`): each art file says what is
-  `behind`, what `drift`s, the `land`, and what is `alive`. Never draw a place
-  anew for a frame in which nothing of it moved.
+  `behind`, which large soft things only sway and breathe (`veils`: northern
+  light, sun rays, nebula), what hangs in the sky (`hung`: sun, moon, planet),
+  what `drift`s, the `land`, and what is `alive`. Only what drifts or is alive is
+  drawn live; the rest are prints, put down a little further on (`putScene`).
+  Never draw a place anew for a frame in which nothing of it moved.
 - White words on a picture need 4.5:1 at every hour: `scenery_test.dart`
   measures the pixels for all places and 24 hours. Nothing dark is written
   straight on a picture; lists over it lie on cards.
@@ -300,10 +316,11 @@ then `README.md`, `INSTALL.md`, `catalogue/README.md`.
 After the Christmas theme the counter was slow. Measured, not guessed; these
 rules keep it fast. **A change to the look or to loading is measured again.**
 
-- Whatever changes, the **whole window** is drawn anew. So: no movement while
-  somebody works; costly pictures are printed once; no `Opacity`/`Fade*` over
-  anything large (it doubles the cost); no round `ClipRRect` around whole pages
-  or lists (shape the first row instead).
+- Whatever changes, the **whole window** is drawn anew. So: every movement is
+  short or measured to be light; costly pictures are printed once; no
+  `Opacity`/`Fade*` over anything large (it doubles the cost: lift a *veil* in
+  the page's own colour instead, `Arrive`); no round `ClipRRect` around whole
+  pages or lists (shape the first row instead).
 - **Windows draws with Skia** (`windows/runner/main.cpp`), not with Impeller,
   Flutter's new default: the app opens 1.5 s sooner and no frame is late.
   Skia's price is a jolt of 40–400 ms when something shows for the first time,
@@ -380,13 +397,19 @@ rules keep it fast. **A change to the look or to loading is measured again.**
   loading), `quietDelete`, `OfflineNote`, `SearchOlderButton`.
 - Screenshot tests: set `debugDisableShadows = false` or shadows are drawn
   as thick borders.
-- Motion: minimal, short, and **never in the way of work**. A list, a tab, a
-  filter or a search result is simply there; nothing fades (see "Speed").
-  What is left (`widgets/common.dart`, `widgets/motion.dart`, 50–320 ms):
-  `SlideIn`, `Reveal`, `RollingText` for changing numbers, `DrawnTick` for a
-  saved sale, `ChartEntrance`, cart rows that glide in and light up on a
-  quantity change. All off when the device's "remove animations" is on or the
-  device is slow (`reduceMotion`, `SpeedGuard`). No bouncy or looping ones.
+- Motion: beautiful, short, and **never in the way of work** (Aryan, 27 Dec:
+  "achha dikhna chahiye aur lag nahi karna chahiye"). Everything can be read and
+  clicked from its first moment; no letter typed ever starts one. What there is
+  (`widgets/motion.dart`, `common.dart`, 70–420 ms): `PageBody` (what a page
+  shows comes up below its title; every new page needs it), `Arrivals` +
+  `Arrive` (rows and tiles one after the other, when a page or section opens or
+  a filter is tapped), `TravelRoute` (a medicine's icon flies to its page and
+  back), `PrintedOut` (a saved bill slides out like paper), `CountUpAmount`
+  (never for what the customer pays), `RollingText`, `Reveal`, `DrawnTick`,
+  `ChartEntrance`, cart rows that glide in and light up. The **mouse wheel
+  glides** (`ShopBinding` in `main.dart` hands each notch on in small steps).
+  All off when the device's "remove animations" is on or the device is slow
+  (`reduceMotion`, `SpeedGuard`). No bouncy or looping ones.
 - Colours come from the chosen theme (`AppColors.primary` etc. are mutable,
   so don't make widgets using them `const`).
 
@@ -405,15 +428,10 @@ rules keep it fast. **A change to the look or to loading is measured again.**
 
 ## Open items (update this list)
 
-- **What 1.6.0 gave up for speed** (Aryan asked on 26 Dec; shown to him in
-  pictures): the picture stands still while a bill is open and the friends
-  don't answer or peek then; the strip behind titles never moves; most stars,
-  the aurora and the light under water are still; the moon and sun no longer
-  glide below a long bill; pages, lists and tabs don't fade; amounts don't
-  count up; the saved bill no longer slides out like paper; no icon flies from
-  Stock to the medicine. Colours, pictures and layout are the same (compared
-  pixel by pixel). Windows now draws with Skia and has room to spare, so some
-  of it could come back: only what `speed/` measures without a late frame.
+- **1.7.0 brought back** what 1.6.0 had given up for speed, each part made
+  light and measured again on Windows (HANDOFF.md, 27 Dec). Still as in 1.6.0:
+  most stars stand still (every third one twinkles), pages open without fading
+  into each other, going back takes no time.
 
 - Syrups/liquids with an old stored `unitsPerPack` (30 for a 30 ml bottle):
   **fixed as display only** (Aryan: "purana data ko kuch nai hona chahiye").
