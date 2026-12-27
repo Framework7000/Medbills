@@ -29,6 +29,7 @@ import 'settings/settings_screen.dart';
 import 'theme.dart';
 import 'widgets/brand_mark.dart';
 import 'widgets/common.dart';
+import 'widgets/motion.dart';
 import 'widgets/sleeper.dart';
 
 class _Destination {
@@ -89,10 +90,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final open = i == _index;
     if (open) _opened.add(d.label);
     if (!_opened.contains(d.label)) return const SizedBox();
-    return Sleeper(awake: open, child: TickerMode(enabled: open, child: d.builder()));
+    return Sleeper(awake: open, child: OpenSection(open: open, child: TickerMode(enabled: open, child: d.builder())));
   }
 
   void _select(int i) {
+    // Where a message takes the whole width it would lie over the button of
+    // the next section.
+    if (i != _index && !context.isWide) ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
     setState(() => _index = i);
     ref.read(homeTabProvider.notifier).state = i;
   }
@@ -359,7 +363,7 @@ class _MorePage extends ConsumerWidget {
     final shop = ref.watch(storeProvider).valueOrNull?.name ?? 'MedBills';
     return Scaffold(
       appBar: const TopBar(title: Text('More')),
-      body: ListView(
+      body: PageBody(child: ListView(
         padding: const EdgeInsets.all(Space.l),
         children: [
           Padding(
@@ -392,7 +396,7 @@ class _MorePage extends ConsumerWidget {
             ]),
           ),
         ],
-      ),
+      )),
     );
   }
 }

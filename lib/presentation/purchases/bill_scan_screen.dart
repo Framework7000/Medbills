@@ -27,6 +27,7 @@ import '../../state/providers.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'distributor_field.dart';
 import 'medicine_picker.dart';
 
@@ -365,10 +366,10 @@ class _BillScanListState extends ConsumerState<BillScanList> {
         }
         return Column(children: [
           field,
-          Expanded(child: ListView.separated(
+          Expanded(child: Arrivals(child: ListView.separated(
           itemCount: scans.length,
           separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-          itemBuilder: (context, i) => Builder(builder: (context) {
+          itemBuilder: (context, i) => Arrive(turn: i, child: Builder(builder: (context) {
             final s = scans[i];
             final d = s.draft;
             final (label, fg, bg) = switch (s.status) {
@@ -396,8 +397,8 @@ class _BillScanListState extends ConsumerState<BillScanList> {
               trailing: d.billTotalPaise == null ? null : Text(formatRupees(d.billTotalPaise!), style: text.titleSmall),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BillReviewScreen(scanId: s.id))),
             );
-          }),
-          )),
+          })),
+          ))),
         ]);
       },
     );
@@ -836,7 +837,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
             if (editable && _dirty) TextButton(onPressed: _busy ? null : () => _save(), child: const Text('Save')),
           ],
         ),
-        body: SafeArea(
+        body: PageBody(child: SafeArea(
           child: context.isWide
               ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Expanded(child: Padding(padding: const EdgeInsets.all(Space.l), child: photo(large: true))),
@@ -844,7 +845,7 @@ class _BillReviewScreenState extends ConsumerState<BillReviewScreen> {
                   SizedBox(width: 520, child: details),
                 ])
               : details,
-        ),
+        )),
         bottomNavigationBar: scan.status == BillScanStatus.draft
             ? SafeArea(
                 child: Padding(

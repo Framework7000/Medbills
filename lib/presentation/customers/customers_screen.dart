@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'customer_dialogs.dart';
 
 class CustomersScreen extends ConsumerStatefulWidget {
@@ -43,7 +44,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           ),
         ],
       ),
-      body: AsyncBody<List<CustomerCredit>>(
+      body: PageBody(child: AsyncBody<List<CustomerCredit>>(
         value: customers,
         builder: (list) {
           final q = _query.text.trim().toLowerCase();
@@ -104,7 +105,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             ),
           ]);
         },
-      ),
+      )),
     );
   }
 }
@@ -126,7 +127,7 @@ class CustomerLedgerScreen extends ConsumerWidget {
     }
     return Scaffold(
       appBar: TopBar(title: Text(customer.name, overflow: TextOverflow.ellipsis)),
-      body: SafeArea(
+      body: PageBody(child: SafeArea(
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.all(Space.l),
@@ -183,7 +184,7 @@ class CustomerLedgerScreen extends ConsumerWidget {
             ),
           ),
         ]),
-      ),
+      )),
     );
   }
 }

@@ -20,6 +20,7 @@ import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'sold_medicines_screen.dart';
 
 typedef _Range = Span;
@@ -130,7 +131,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ],
       ),
-      body: Column(children: [
+      body: PageBody(child: Column(children: [
         SizedBox(
           height: 62,
           child: ListView(
@@ -184,7 +185,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
           ),
         ),
-      ]),
+      ])),
     );
   }
 }

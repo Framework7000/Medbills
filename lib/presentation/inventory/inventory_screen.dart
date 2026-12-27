@@ -15,6 +15,7 @@ import '../sales/invoice_view.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'batch_edit_dialog.dart';
 import 'medicine_edit_dialog.dart';
 import 'order_list_screen.dart';
@@ -80,7 +81,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ),
         ],
       ),
-      body: AsyncBody<Map<String, StockSummary>>(
+      body: PageBody(child: AsyncBody<Map<String, StockSummary>>(
         value: index,
         builder: (index) {
           final q = _query.text.trim().toLowerCase();
@@ -134,18 +135,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                           title: all.isEmpty ? 'No medicines in stock yet' : 'Nothing here',
                           message: all.isEmpty ? 'Owners and pharmacists receive stock from Purchases.' : null,
                         )
-                      : ListView.separated(
-                          // Each filter starts at its top.
-                          key: ValueKey(_filter),
-                          itemCount: shown.length,
-                          separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-                          itemBuilder: (context, i) => _StockTile(stock: shown[i]),
+                      : Arrivals(
+                          on: _filter,
+                          child: ListView.separated(
+                            // Each filter starts at its top.
+                            key: ValueKey(_filter),
+                            itemCount: shown.length,
+                            separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
+                            itemBuilder: (context, i) => Arrive(turn: i, child: _StockTile(stock: shown[i])),
+                          ),
                         ),
               ),
             ],
           );
         },
-      ),
+      )),
     );
   }
 }
@@ -166,8 +170,9 @@ class _StockValueBar extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              formatRupees(paise),
+            // Counts up to the figure when the card appears.
+            child: CountUpAmount(
+              paise,
               style: text.titleLarge?.copyWith(color: color ?? Colors.white, fontWeight: FontWeight.w700),
             ),
           ),
@@ -224,7 +229,7 @@ class _StockTile extends StatelessWidget {
       onTap: () =>
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MedicineDetailScreen(medicineId: m.id))),
       // The icon travels to the medicine's own page.
-      leading: MedicineIcon(name: m.name, packLabel: m.packSizeLabel),
+      leading: Hero(tag: 'medicine-${m.id}', child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel)),
       title: Row(
         children: [
           Flexible(child: Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis, textWidthBasis: TextWidthBasis.longestLine)),
@@ -303,7 +308,7 @@ class MedicineDetailScreen extends ConsumerWidget {
             ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
@@ -317,7 +322,7 @@ class MedicineDetailScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
-                          MedicineIcon(name: m.name, packLabel: m.packSizeLabel, size: 36),
+                          Hero(tag: 'medicine-${m.id}', child: MedicineIcon(name: m.name, packLabel: m.packSizeLabel, size: 36)),
                           const SizedBox(width: Space.m),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -364,7 +369,7 @@ class MedicineDetailScreen extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

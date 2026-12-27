@@ -31,7 +31,7 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Settings')),
-      body: Align(
+      body: PageBody(child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -174,7 +174,7 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

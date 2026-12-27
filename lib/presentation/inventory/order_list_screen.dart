@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 /// The shortbook: what is out or running low, how much to order, grouped by
 /// distributor, sent on WhatsApp in one tap.
@@ -47,7 +48,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Order list')),
-      body: AsyncBody(
+      body: PageBody(child: AsyncBody(
         value: stock,
         builder: (index) {
           final lines = OrderList.build(stock: index.values, sales: sales.requireValue.items, purchases: purchases, now: DateTime.now());
@@ -86,7 +87,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
             ),
           );
         },
-      ),
+      )),
     );
   }
 }

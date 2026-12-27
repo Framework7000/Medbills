@@ -1348,11 +1348,11 @@ class _CartRowAnimator extends StatefulWidget {
 }
 
 class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderStateMixin {
-  late final _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..forward();
+  late final _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 190))..forward();
   late final _enterCurve = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
 
   /// Lit up when the quantity changes; the light goes out again.
-  late final _lit = AnimationController(vsync: this, duration: const Duration(milliseconds: 190));
+  late final _lit = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
 
   @override
   void didChangeDependencies() {
@@ -1380,7 +1380,7 @@ class _CartRowAnimatorState extends State<_CartRowAnimator> with TickerProviderS
       animation: Listenable.merge([_enterCurve, _lit]),
       child: widget.child,
       builder: (context, child) => Transform.translate(
-        offset: Offset((1 - _enterCurve.value) * 14, 0),
+        offset: Offset((1 - _enterCurve.value) * 18, 0),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),

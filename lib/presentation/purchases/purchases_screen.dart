@@ -23,6 +23,7 @@ import 'distributor_field.dart';
 import 'medicine_picker.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 class PurchasesScreen extends ConsumerWidget {
   const PurchasesScreen({super.key});
@@ -38,7 +39,7 @@ class PurchasesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Purchases (stock in)')),
-      body: SupplierBillDropZone(
+      body: PageBody(child: SupplierBillDropZone(
         child: context.isWide
             ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(width: 460, child: SingleChildScrollView(padding: const EdgeInsets.all(Space.l), child: form)),
@@ -73,7 +74,7 @@ class PurchasesScreen extends ConsumerWidget {
                   ),
                 ]),
               ),
-      ),
+      )),
     );
   }
 }
@@ -471,11 +472,11 @@ class _PurchaseHistory extends ConsumerWidget {
     }
     final text = Theme.of(context).textTheme;
     final stock = ref.watch(stockIndexProvider).valueOrNull;
-    return ListView.separated(
+    return Arrivals(child: ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: Space.s),
       itemCount: purchases.length,
       separatorBuilder: (_, _) => const Divider(indent: Space.l, endIndent: Space.l),
-      itemBuilder: (context, i) => Builder(builder: (context) {
+      itemBuilder: (context, i) => Arrive(turn: i, child: Builder(builder: (context) {
         final p = purchases[i];
         String units(int u) =>
             PackUnits.describeFor(u, p.unitsPerPack, stock?[p.medicineId]?.medicine.packSizeLabel ?? '');
@@ -491,8 +492,8 @@ class _PurchaseHistory extends ConsumerWidget {
           isThreeLine: true,
           trailing: Text(formatRupees(p.totalCostPaise), style: text.titleSmall),
         );
-      }),
-    );
+      })),
+    ));
   }
 }
 

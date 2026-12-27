@@ -11,6 +11,7 @@ import '../../data/auth_service.dart';
 import '../../data/pharmacy_repository.dart';
 import '../../domain/models/schedule_type.dart';
 import '../../domain/services/medicine_form.dart';
+import '../../domain/services/billing_calculator.dart' show formatRupees;
 import '../../domain/services/checkout_engine.dart';
 import '../../domain/services/fefo_selector.dart';
 import '../../domain/services/stock_summary.dart';
@@ -455,6 +456,28 @@ class AmountRow extends StatelessWidget {
   }
 }
 
+/// A rupee amount that runs up to its value when it appears, and on to a new
+/// one when it changes. Not for what the customer pays: that is right at once.
+class CountUpAmount extends StatelessWidget {
+  const CountUpAmount(this.paise, {super.key, this.style, this.signed = false});
+  final int paise;
+
+  /// Show + or − in front (plus / minus of a period).
+  final bool signed;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: paise.toDouble()),
+        duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) {
+          final p = value.round();
+          return Text(signed ? '${p >= 0 ? '+' : '−'}${formatRupees(p.abs())}' : formatRupees(p), style: style);
+        },
+      );
+}
+
 /// A search box: what is typed filters at once, the small x empties it.
 class SearchBox extends StatelessWidget {
   const SearchBox({super.key, required this.controller, required this.hint, required this.onChanged, this.autofocus = false});
@@ -571,7 +594,7 @@ class DrawnTick extends StatelessWidget {
         label: 'Saved',
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 320),
+          duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 420),
           builder: (_, t, _) =>
               CustomPaint(size: Size.square(size), painter: _TickPainter(t, color, tick ?? AppColors.primary)),
         ),
@@ -685,10 +708,9 @@ class _DoubleClickAreaState extends State<DoubleClickArea> {
 /// Whether motion is turned down (the phone's "remove animations" setting).
 bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-/// Something new coming into its place: it glides up the last few pixels.
-/// It can be read from the first moment, and it never fades: half see-through
-/// a thing takes twice as long to draw. Not for the rows of a list: those are
-/// simply there.
+/// Something new coming into its place, on a picture or on the page: it
+/// glides up the last few pixels and can be read from the first moment. Whole
+/// pages and rows do it with `Arrive`.
 class SlideIn extends StatelessWidget {
   const SlideIn({super.key, required this.child});
   final Widget child;
@@ -698,7 +720,7 @@ class SlideIn extends StatelessWidget {
     if (reduceMotion(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 140),
+      duration: const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
       child: child,
       builder: (context, t, child) => Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
@@ -717,7 +739,7 @@ class RollingText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 110),
+      duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 150),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) => FadeTransition(

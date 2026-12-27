@@ -7,6 +7,7 @@ import '../inventory/inventory_screen.dart' show MedicineDetailScreen;
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 enum _Sort {
   units('Most sold'),
@@ -57,7 +58,7 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Medicines sold')),
-      body: Center(
+      body: PageBody(child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 860),
           child: ListView(
@@ -131,7 +132,7 @@ class _SoldMedicinesScreenState extends State<SoldMedicinesScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

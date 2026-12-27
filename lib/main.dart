@@ -10,6 +10,7 @@ import 'presentation/app.dart';
 import 'presentation/scenery/scenery.dart';
 import 'presentation/theme.dart';
 import 'presentation/widgets/speed_guard.dart';
+import 'presentation/widgets/wheel_glide.dart';
 import 'state/appearance.dart';
 import 'state/providers.dart';
 
@@ -24,7 +25,7 @@ const _firebaseOnWeb = bool.fromEnvironment('ENABLE_FIREBASE_WEB');
 Appearance _look = const Appearance();
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  ShopBinding.ensureInitialized();
   _look = await AppearanceNotifier.load().timeout(const Duration(seconds: 2), onTimeout: () => _look);
   await SpeedGuard.instance.start();
   SceneClock.instance.start();

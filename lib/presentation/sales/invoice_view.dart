@@ -18,6 +18,7 @@ import '../billing/billing_screen.dart' show openBillEditor;
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'return_dialog.dart';
 
 Future<void> showInvoice(BuildContext context, SaleInvoice sale, {bool justCompleted = false}) {
@@ -88,7 +89,7 @@ class InvoiceScreen extends ConsumerWidget {
             ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -103,12 +104,12 @@ class InvoiceScreen extends ConsumerWidget {
                   onBillAgain: justCompleted || sale.isReplaced || sale.fullyReturned ? null : () => billAgain(context, ref, sale),
                 ),
                 const SizedBox(height: Space.l),
-                InvoicePaperView(sale: sale, store: store),
+                PrintedOut(play: justCompleted, child: InvoicePaperView(sale: sale, store: store)),
               ],
             ),
           ),
         ),
-      ),
+      )),
     );
     void close() => Navigator.of(context).maybePop();
     // From the keyboard, straight on to the next customer.

@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'invoice_view.dart';
 import 'medicine_return_dialog.dart';
 import 'return_dialog.dart';
@@ -106,7 +107,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Returns')),
-      body: AsyncBody(
+      body: PageBody(child: AsyncBody(
         value: sales,
         builder: (all) {
           final bills = [
@@ -215,7 +216,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
             ),
           );
         },
-      ),
+      )),
     );
   }
 }

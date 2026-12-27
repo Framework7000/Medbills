@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../domain/services/billing_calculator.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// Colours for chart slices and bars, distinct on white and for most
 /// colour-blind eyes (with the legend always showing the amounts).
@@ -157,7 +158,7 @@ class ChartEntrance extends StatefulWidget {
 }
 
 class _ChartEntranceState extends State<ChartEntrance> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   late final _eased = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
   bool _started = false;
 
@@ -365,8 +366,8 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(signed ? '${paise >= 0 ? '+' : '−'}${formatRupees(paise.abs())}' : formatRupees(paise),
-                  style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
+              child: CountUpAmount(paise,
+                  signed: signed, style: text.titleLarge?.copyWith(color: c, fontWeight: FontWeight.w700)),
             ),
             if (caption != null)
               Text(caption!, style: text.bodySmall?.copyWith(color: AppColors.muted), maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -386,20 +387,20 @@ class StatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       final cols = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
-      // Tiles side by side are equally high.
-      return Column(children: [
+      // Tiles side by side are equally high, and come in one after the other.
+      return Arrivals(child: Column(children: [
         for (var i = 0; i < children.length; i += cols) ...[
           if (i > 0) const SizedBox(height: Space.m),
           IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (var j = i; j < i + cols; j++) ...[
                 if (j > i) const SizedBox(width: Space.m),
-                Expanded(child: j < children.length ? children[j] : const SizedBox()),
+                Expanded(child: j < children.length ? Arrive(turn: j, around: 6, child: children[j]) : const SizedBox()),
               ],
             ]),
           ),
         ],
-      ]);
+      ]));
     });
   }
 }

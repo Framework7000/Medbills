@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'invoice_view.dart';
 
 enum _Show { all, cancelled, credit }
@@ -68,7 +69,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
 
     return Scaffold(
       appBar: const TopBar(title: Text('Bills')),
-      body: Column(children: [
+      body: PageBody(child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 0),
           child: SearchBox(
@@ -155,7 +156,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             },
           ),
         ),
-      ]),
+      ])),
     );
   }
 }
@@ -175,20 +176,25 @@ Widget _byDay(List<SaleInvoice> bills, {Key? key, required bool headings, requir
     rows.addAll(day);
     i += day.length;
   }
-  return ListView.builder(
-    key: key,
-    itemCount: rows.length + (end == null ? 0 : 1),
-    itemBuilder: (context, i) {
-      if (i == rows.length) return end!;
-      final row = rows[i];
-      if (row is List<SaleInvoice>) {
-        return _DayHeading(bills: row, complete: lastDayComplete || !identical(row.last, bills.last));
-      }
-      return Column(children: [
-          _SaleTile(sale: row as SaleInvoice, withDate: !headings, withPerson: people),
-          if (i + 1 < rows.length && rows[i + 1] is SaleInvoice) const Divider(indent: Space.l, endIndent: Space.l),
-        ]);
-    },
+  return Arrivals(
+    on: key,
+    child: ListView.builder(
+      key: key,
+      itemCount: rows.length + (end == null ? 0 : 1),
+      itemBuilder: (context, i) {
+        if (i == rows.length) return end!;
+        final row = rows[i];
+        return Arrive(
+          turn: i,
+          child: row is List<SaleInvoice>
+              ? _DayHeading(bills: row, complete: lastDayComplete || !identical(row.last, bills.last))
+              : Column(children: [
+                  _SaleTile(sale: row as SaleInvoice, withDate: !headings, withPerson: people),
+                  if (i + 1 < rows.length && rows[i + 1] is SaleInvoice) const Divider(indent: Space.l, endIndent: Space.l),
+                ]),
+        );
+      },
+    ),
   );
 }
 

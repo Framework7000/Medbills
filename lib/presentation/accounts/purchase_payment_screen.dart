@@ -12,6 +12,7 @@ import '../scenery/top_bar.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'supplier_dialogs.dart';
 
 final _dates = DateFormat('d MMM yyyy');
@@ -58,7 +59,7 @@ class PurchasePaymentScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: AsyncBody<SupplierLedger>(
+      body: PageBody(child: AsyncBody<SupplierLedger>(
         value: ledgerAsync,
         builder: (ledger) {
           final today = DateTime(now.year, now.month, now.day);
@@ -143,7 +144,7 @@ class PurchasePaymentScreen extends ConsumerWidget {
             );
           });
         },
-      ),
+      )),
     );
   }
 }
@@ -446,7 +447,7 @@ class DistributorScreen extends ConsumerWidget {
         icon: const Icon(PhosphorIconsBold.handCoins),
         label: const Text('Pay'),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 96), children: [
+      body: PageBody(child: ListView(padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 96), children: [
         StatGrid(children: [
           StatTile(label: 'Udhaar owed', paise: a.outstandingPaise, color: AppColors.danger),
           StatTile(label: 'Credit bills', paise: a.creditBilledPaise),
@@ -488,7 +489,7 @@ class DistributorScreen extends ConsumerWidget {
               ),
           ]),
         ),
-      ]),
+      ])),
     );
   }
 }

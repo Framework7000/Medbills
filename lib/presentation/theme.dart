@@ -221,9 +221,9 @@ ThemeData buildTheme() {
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: QuickPages(),
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.windows: QuickPages(atOnce: true),
-      TargetPlatform.macOS: QuickPages(atOnce: true),
-      TargetPlatform.linux: QuickPages(atOnce: true),
+      TargetPlatform.windows: QuickPages(),
+      TargetPlatform.macOS: QuickPages(),
+      TargetPlatform.linux: QuickPages(),
     }),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.surface,
@@ -237,24 +237,22 @@ ThemeData buildTheme() {
   );
 }
 
-/// A page that opens is simply there: at the counter at once, on a phone
-/// after a short glide. The system's own way fades two whole pages into each
-/// other for most of a second, which is time to wait and heavy to draw.
+/// A page that opens is there at once, with its title and the picture behind
+/// it; what it shows comes up by itself ([PageBody]), and something can travel
+/// over from the page before ([Hero]). The system's own way fades two whole
+/// pages into each other for most of a second: time to wait, heavy to draw.
 class QuickPages extends PageTransitionsBuilder {
-  const QuickPages({this.atOnce = false});
-  final bool atOnce;
+  const QuickPages();
 
   @override
-  Duration get transitionDuration => atOnce ? Duration.zero : const Duration(milliseconds: 150);
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  /// Going back takes no time.
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
           Animation<double> secondaryAnimation, Widget child) =>
-      atOnce || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
-          ? child
-          : SlideTransition(
-              position: animation.drive(
-                  Tween(begin: const Offset(0.07, 0), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic))),
-              child: child,
-            );
+      child;
 }

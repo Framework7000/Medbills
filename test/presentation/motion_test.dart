@@ -170,7 +170,7 @@ void main() {
     expect(tester.hasRunningAnimations, isTrue);
     expect(find.descendant(of: find.byType(SlideIn), matching: find.byType(Opacity)), findsNothing);
     expect(find.text('Dolo 650').hitTestable(), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 210));
     expect(tester.hasRunningAnimations, isFalse, reason: 'short');
     await show(tester, const SizedBox());
     await show(tester, const Center(child: SlideIn(child: Text('Dolo 650'))), still: true);
