@@ -175,24 +175,29 @@ class ReefArt extends SceneArt {
       if (i % 2 != part) continue;
       final shine = a * strength;
       for (final (k, share) in const [(1.0, 0.45), (0.5, 0.55)]) {
-        final from = x + dx * 0.42 * u, to = x + dx * 1.5 * u + lean;
-        final half = wide * k * u / 2;
-        canvas.drawPath(
-          Path()
-            ..moveTo(from - half * 0.55, 0)
-            ..lineTo(from + half * 0.55, 0)
-            ..lineTo(to + half * 1.7, h * 0.95)
-            ..lineTo(to - half * 1.7, h * 0.95)
-            ..close(),
-          Paint()
-            ..shader = Gradient.linear(
-              Offset.zero,
-              Offset(0, h * 0.95),
-              // Brightest below the words.
-              [for (final a in open || calm ? const [0.3, 0.0] : const [0.04, 0.07, 0.3, 0.0]) color.withValues(alpha: a * shine * share)],
-              open || calm ? null : [0, math.min(0.5, spec.clear / h), math.min(0.7, spec.clear / h + 0.16), 1],
-            ),
-        );
+        final half = wide * k * u / 2, end = h * 0.95;
+        double middle(double y) => lerpDouble(x + dx * 0.42 * u, x + dx * 1.5 * u + lean, y / end)!;
+        double side(double y) => lerpDouble(half * 0.55, half * 1.7, y / end)!;
+        // Brightest below the words, each part of it by itself (see
+        // [paintSteps]).
+        final steps = [
+          if (open || calm) (0.0, 0.3) else ...[(0.0, 0.04), (math.min(0.5, spec.clear / h), 0.07), (math.min(0.7, spec.clear / h + 0.16), 0.3)],
+          (1.0, 0.0),
+        ];
+        for (var i = 1; i < steps.length; i++) {
+          final from = wholePixel(canvas, steps[i - 1].$1 * end), to = wholePixel(canvas, steps[i].$1 * end);
+          canvas.drawPath(
+            Path()
+              ..moveTo(middle(from) - side(from), from)
+              ..lineTo(middle(from) + side(from), from)
+              ..lineTo(middle(to) + side(to), to)
+              ..lineTo(middle(to) - side(to), to)
+              ..close(),
+            Paint()
+              ..shader = Gradient.linear(Offset(0, from), Offset(0, to),
+                  [for (final s in [steps[i - 1], steps[i]]) color.withValues(alpha: s.$2 * shine * share)]),
+          );
+        }
       }
     }
   }

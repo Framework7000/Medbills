@@ -260,16 +260,14 @@ class _Strip extends CustomPainter {
     // fall between two pixels, no line of it may stay to be seen.
     const over = 1.0, edgeOver = 2.5;
     // Even where the words are, then fading out towards the open picture.
-    void veil(Rect rect, {required bool fromRight, required double even}) => canvas.drawRect(
-          rect,
-          Paint()
-            ..shader = LinearGradient(
-              begin: fromRight ? Alignment.centerRight : Alignment.centerLeft,
-              end: fromRight ? Alignment.centerLeft : Alignment.centerRight,
-              colors: [for (final a in const [1.0, 1.0, 0.5, 0.0]) color.withValues(alpha: _strength * a)],
-              stops: [0, even, even + (1 - even) * 0.5, 1],
-            ).createShader(rect),
-        );
+    void veil(Rect rect, {required bool fromRight, required double even}) {
+      final steps = [
+        for (final (at, a) in [(0.0, 1.0), (even, 1.0), (even + (1 - even) * 0.5, 0.5), (1.0, 0.0)])
+          (fromRight ? rect.right - at * rect.width : rect.left + at * rect.width, color.withValues(alpha: _strength * a)),
+      ];
+      paintSteps(canvas, rect, fromRight ? steps.reversed.toList() : steps, across: true);
+    }
+
     if (!words) {
       canvas.drawRect((Offset.zero & size).inflate(over), Paint()..color = color.withValues(alpha: _strength));
     } else if (wide) {

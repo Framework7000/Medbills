@@ -106,6 +106,44 @@ class SceneSpec {
   int get hashCode => Object.hash(size, horizon, sunLeft, sunRight, sunTop, clear, unit, calm);
 }
 
+/// From colour to colour, down [area] or [across] it, each of [steps] at its
+/// height (or from its left). Beyond the last one it stays as it is.
+///
+/// Every pair of colours is drawn by itself. One gradient over three colours
+/// leaves a stray line on some phones, just where a pair ends and the next one
+/// begins (seen on Android, 27 Dec 2026; `speed/seams.dart` looks for it).
+void paintSteps(Canvas canvas, Rect area, List<(double, Color)> steps, {bool across = false}) {
+  final at = [for (final (p, _) in steps) wholePixel(canvas, p, across: across)];
+  final end = across ? area.right : area.bottom;
+  void part(double from, double to, Color first, Color last) {
+    if (to <= from) return;
+    // With hard edges: each pixel belongs to one part, none lies between two.
+    final paint = Paint()..isAntiAlias = false;
+    if (first == last) {
+      paint.color = last;
+    } else {
+      paint.shader = across
+          ? Gradient.linear(Offset(from, 0), Offset(to, 0), [first, last])
+          : Gradient.linear(Offset(0, from), Offset(0, to), [first, last]);
+    }
+    canvas.drawRect(
+        across ? Rect.fromLTRB(from, area.top, to, area.bottom) : Rect.fromLTRB(area.left, from, area.right, to), paint);
+  }
+
+  // Should an edge be soft all the same, its own colour lies under it.
+  if (steps.every((s) => s.$2.a == 1)) canvas.drawRect(area, Paint()..color = steps[steps.length ~/ 2].$2);
+  for (var i = 1; i < steps.length; i++) {
+    part(at[i - 1], at[i], steps[i - 1].$2, steps[i].$2);
+  }
+  part(at.last, end, steps.last.$2, steps.last.$2);
+}
+
+/// [p] moved to the nearest edge between two pixels of [canvas].
+double wholePixel(Canvas canvas, double p, {bool across = false}) {
+  final m = canvas.getTransform(), scale = m[across ? 0 : 5], shift = m[across ? 12 : 13];
+  return scale == 0 ? p : ((p * scale + shift).roundToDouble() - shift) / scale;
+}
+
 /// Something large and soft that sways and breathes: it is printed once, and
 /// then only put a little further on and a little brighter or paler.
 class Veil {
@@ -293,17 +331,9 @@ abstract class SceneArt {
 
   void sky(Canvas canvas, SceneLight light, Tints top, Tints words, Tints low, {double? bottom}) {
     final end = bottom ?? horizon;
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, h),
-      Paint()
-        ..shader = Gradient.linear(
-          Offset.zero,
-          Offset(0, end),
-          [light.tint(top), light.tint(words), light.tint(low)],
-          // The pale part stays low, under the words.
-          [0, calm ? 0.9 : math.max(0.56, math.min(0.8, spec.clear / end)), 1],
-        ),
-    );
+    // The pale part stays low, under the words.
+    final middle = calm ? 0.9 : math.max(0.56, math.min(0.8, spec.clear / end));
+    paintSteps(canvas, Rect.fromLTWH(0, 0, w, h), [(0, light.tint(top)), (middle * end, light.tint(words)), (end, light.tint(low))]);
   }
 
   /// Where the sun (or, by night, the moon) stands.
@@ -320,16 +350,14 @@ abstract class SceneArt {
 
   void glow(Canvas canvas, Offset at, double radius, Color color, double strength) {
     if (strength <= 0.005) return;
-    canvas.drawCircle(
-      at,
-      radius,
-      Paint()
-        ..shader = Gradient.radial(at, radius, [
-          color.withValues(alpha: strength),
-          color.withValues(alpha: strength * 0.36),
-          color.withValues(alpha: 0),
-        ], [0, 0.42, 1]),
-    );
+    // A wide faint one and a small one over it, each of two colours only (see
+    // [paintSteps]): together it falls to 0.36 of its strength at 0.42 of the
+    // way, and then slowly to nothing.
+    final wide = strength * 0.36 / 0.58;
+    for (final (r, a) in [(radius, wide), (radius * 0.42, (strength - wide) / (1 - wide))]) {
+      canvas.drawCircle(
+          at, r, Paint()..shader = Gradient.radial(at, r, [color.withValues(alpha: a), color.withValues(alpha: 0)]));
+    }
   }
 
   /// The sun or the moon, with the light around it.

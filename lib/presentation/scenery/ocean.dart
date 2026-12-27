@@ -70,11 +70,7 @@ class OceanArt extends SceneArt {
 
     final back = blend(light.land(0xFF1D4A72, 0xFF3AA3CB), haze, 0.34);
     final middle = _middle(light), deep = _deep(light);
-    canvas.drawRect(
-      Rect.fromLTRB(0, horizon, w, h),
-      Paint()
-        ..shader = Gradient.linear(Offset(0, horizon), Offset(0, h), [back, middle, deep], [0, 0.5, 1]),
-    );
+    paintSteps(canvas, Rect.fromLTRB(0, horizon, w, h), [(horizon, back), ((horizon + h) / 2, middle), (h, deep)]);
     _lighthouse(canvas, light);
   }
 
